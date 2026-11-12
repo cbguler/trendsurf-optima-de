@@ -82,3 +82,13 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - Acik sorun: Xetra'daki ABD kaynakli hisselerde (ornek APC.DE) mali tablolar
   USD, fiyat EUR. F/K, PD/DD gibi oranlar icin para birimi uyumu nasil
   saglanacak, "kur cevirme yasagi" ile birlikte karara baglanmali.
+
+### Karar: yabanci para raporlayan sirketlerde oran hesabi (12 Kasim 2026, Bahri)
+
+- Mali tablosu EUR disinda (ornek USD) olan sirketlerde F/K, PD/DD gibi
+  oranlar hesaplanirken mali tablo tutari ECB resmi referans kuruyla EUR'ya
+  cevrilir. Fiyat her zaman Xetra'nin gercek EUR fiyatidir; hicbir fiyat kurla
+  turetilmez. Kur kullanildigi ekranda belirtilir.
+- Faz 0 calistirici testi (run 43243309367): Yahoo temel veri ucu
+  calistiricidan da calisiyor (SAP.DE, APC.DE). filings.xbrl.org
+  calistiricidan 403 veriyor (zaten kullanilmayacak).
