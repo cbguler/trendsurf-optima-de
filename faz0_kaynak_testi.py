@@ -20,6 +20,8 @@ XETRA = ("https://www.cashmarket.deutsche-boerse.com/resource/blob/1528/cfd30f82
 K = [
  ("evren", "xetra_enstruman_listesi", XETRA, "ISIN", H),
  ("fiyat", "yahoo_SAP.DE", "https://query1.finance.yahoo.com/v8/finance/chart/SAP.DE?range=5d&interval=1d", "regularMarketPrice", H),
+ ("temel_yahoo", "yahoo_temel_SAP.DE", "https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/SAP.DE?type=quarterlyTotalRevenue,quarterlyNetIncome,quarterlyStockholdersEquity,annualTotalRevenue,annualNetIncome&period1=1700000000&period2=1900000000", "reportedValue", H),
+ ("temel_yahoo", "yahoo_temel_APC.DE", "https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/APC.DE?type=quarterlyTotalRevenue,quarterlyNetIncome&period1=1700000000&period2=1900000000", "reportedValue", H),
  ("fiyat", "boerse_frankfurt_SAP", "https://api.boerse-frankfurt.de/v1/data/price_information?isin=DE0007164600&mic=XETR", "currency", H),
  ("fiyat", "stooq_SAP", "https://stooq.com/q/d/l/?s=sap.de&i=d", "Date", H),
  ("temel_birincil", "gleif_isin_lei", "https://api.gleif.org/api/v1/lei-records?filter[isin]=DE0007164600", "lei-records", H),

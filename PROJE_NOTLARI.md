@@ -68,3 +68,17 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - Net aciga satis: Bundesanzeiger /nlp robots.txt ile kapali; otomatik alinmaz.
 - Incelenmeyenler: Bundesanzeiger'in okuyucu tarafi kullanim kosullari
   (sayfada yalnizca yayinci AGB'leri var), Fondsdata (fon fiyatlari).
+
+### Karar degisikligi: temel veri kaynagi (12 Kasim 2026, Bahri)
+
+- Otomasyona acik birincil mali tablo kaynagi bulunamadigi icin: Yahoo'dan
+  temel veriye ulasilabiliyorsa Yahoo kullanilir. (Onceki "Yahoo temel veri
+  kaynagi olarak kullanilmaz" karari bununla degisti.) Sirket duyurulari
+  (temettu, genel kurul, birlesme) icin birincil kaynak Bundesanzeiger'dir.
+- Test: Yahoo fundamentals-timeseries ucu (crumb gerektirmez) SAP.DE ve SIE.DE
+  icin ceyreklik ve yillik gelir, net kar, ozkaynak dondurdu (SAP son ceyrek
+  2026-09-30, EUR). quoteSummary ucu crumb istiyor; crumb istegi 429 verdi,
+  bu uca guvenilmez.
+- Acik sorun: Xetra'daki ABD kaynakli hisselerde (ornek APC.DE) mali tablolar
+  USD, fiyat EUR. F/K, PD/DD gibi oranlar icin para birimi uyumu nasil
+  saglanacak, "kur cevirme yasagi" ile birlikte karara baglanmali.
