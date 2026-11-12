@@ -32,3 +32,19 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
   www.cashmarket.deutsche-boerse.com'a tasinmis (301).
 - SEC testleri icin SEC_UA gizli degiskeni (iletisim bilgisi) gerekir;
   tanimli degilse atlanir.
+
+### Faz 0 sonuclari (12 Kasim 2026, calistirici run 43239096061)
+
+- 27 kaynaktan 22'si TAMAM: Xetra listesi, Yahoo (SAP.DE), Boerse Frankfurt
+  fiyat akisi, GLEIF, Unternehmensregister, Bundesanzeiger, EQS, BaFin
+  (yonetici islemleri, oy haklari), ECB, Bundesbank, Eurostat, sekiz haber akisi
+  (Tagesschau ve DW dahil), Kraken, Bitvavo.
+- Sorunlu: Destatis GENESIS (zaman asimi), ESAP (esap.europa.eu adresi
+  cozumlenmiyor; testten cikarildi), Stooq (CSV yerine HTML donuyor),
+  filings.xbrl.org (kosesi parantezleri URL kodlanmadan 403; kodlanirsa 200).
+- SEC testleri atlandi (SEC_UA tanimli degil).
+- filings.xbrl.org'da SAP SE kaydi var ama hic dosyasi yok; indeksteki
+  ulkeler SE, MT, UA, GB, DK, FR, GR, PT, LT. Almanya (DE) ESEF dosyasi yok.
+  Alman sirketleri icin birincil temel veri kaynagi olarak kullanilamaz.
+- ESEF mali tablolari yalnizca yillik rapordur; ceyreklik veri birincil
+  kaynakta makine okunur degildir (acik sorun).
