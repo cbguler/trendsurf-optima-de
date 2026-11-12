@@ -48,3 +48,23 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
   Alman sirketleri icin birincil temel veri kaynagi olarak kullanilamaz.
 - ESEF mali tablolari yalnizca yillik rapordur; ceyreklik veri birincil
   kaynakta makine okunur degildir (acik sorun).
+
+### Faz 0 - Unternehmensregister ve Bundesanzeiger incelemesi (12 Kasim 2026)
+
+- Unternehmensregister: robots.txt arama, yayin ve belge yollarini
+  (/de/suche, /de/search, /de/veroeffentlichung, /de/publication ...) otomatik
+  erisime kapatiyor. Kullanim kosullari (D061, 01/2018) elle goruntulemeye ve
+  kopyalamaya izin veriyor, otomatik toplu erisimden soz etmiyor. Karar:
+  zamanlanmis bot ile taranmaz. Mali tablolar (ESEF/XHTML) burada, ama
+  otomasyona acik bir API yok.
+- Bundesanzeiger: robots.txt yalnizca /nlp (net aciga satis pozisyonlari) ve
+  bakim sayfasini kapatiyor. Arama formu (Wicket, oturumlu, 30 dk) captcha
+  olmadan calisti. SAP SE aramasi: temettu duyurusu (06.05.2026, hisse basi
+  2,50 EUR), genel kurul daveti, birlesme duyurulari dondu; duyuru metni
+  acildi. SAP'nin mali tablolari bu aramada cikmadi.
+- Sonuc: Bundesanzeiger, KAP'in "sirket duyurulari" tarafinin (temettu, genel
+  kurul, birlesme) birincil kaynagi olabilir. Mali tablo (bilanco, gelir
+  tablosu) icin otomasyona acik ucretsiz birincil kaynak bulunamadi.
+- Net aciga satis: Bundesanzeiger /nlp robots.txt ile kapali; otomatik alinmaz.
+- Incelenmeyenler: Bundesanzeiger'in okuyucu tarafi kullanim kosullari
+  (sayfada yalnizca yayinci AGB'leri var), Fondsdata (fon fiyatlari).
