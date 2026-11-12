@@ -92,3 +92,14 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - Faz 0 calistirici testi (run 43243309367): Yahoo temel veri ucu
   calistiricidan da calisiyor (SAP.DE, APC.DE). filings.xbrl.org
   calistiricidan 403 veriyor (zaten kullanilmayacak).
+
+### Karar: veritabani (12 Kasim 2026, Bahri)
+
+- Supabase ucretsiz planinda kisi basina 2 aktif proje siniri dolu oldugu icin
+  Almanya tablolari, mevcut TrendSurf Optima Supabase projesinde ayri bir
+  semada (de) tutulur. Bu, "ayri Supabase projesi" kararinin yerine gecer.
+- Yalitim: Almanya uygulamasi yalnizca "de" semasinda yetkili, ayri bir
+  Postgres rolu (tso_de) ile baglanir; public semasina (Turkiye tablolari)
+  erisimi yoktur. Kullanici tablosu dahil tum tablolar de semasindadir.
+- Bilinen bedel: iki uygulama ayni veritabani kotasini ve baglanti sinirini
+  paylasir. Ileride Pro plana gecilirse sema ayri projeye tasinabilir.
