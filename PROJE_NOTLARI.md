@@ -103,3 +103,13 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
   erisimi yoktur. Kullanici tablosu dahil tum tablolar de semasindadir.
 - Bilinen bedel: iki uygulama ayni veritabani kotasini ve baglanti sinirini
   paylasir. Ileride Pro plana gecilirse sema ayri projeye tasinabilir.
+
+### Faz 1 - veritabani baglantisi (30 Kasim 2026)
+
+- Bahri SQL Editor'de: `de` semasi ve `tso_de` rolu (LOGIN, search_path=de,
+  USAGE+CREATE on de, public'ten REVOKE ALL), sifre Bahri'de.
+- Baglanti: Supabase Session pooler (aws-1-eu-central-1.pooler.supabase.com:5432).
+  Ozel rol icin kullanici adi `tso_de.<proje-kodu>` bicimindedir.
+- Gizli degisken: SUPABASE_DB_URL (GitHub repository secret).
+- db_baglanti_testi.py + .github/workflows/db_baglanti_testi.yml: baglanti, rol,
+  search_path, de semasinda yazma ve public tablolarinin OKUNAMADIGI (yalitim) testi.
