@@ -113,3 +113,9 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - Gizli degisken: SUPABASE_DB_URL (GitHub repository secret).
 - db_baglanti_testi.py + .github/workflows/db_baglanti_testi.yml: baglanti, rol,
   search_path, de semasinda yazma ve public tablolarinin OKUNAMADIGI (yalitim) testi.
+- Test sonucu (30.11.2026, run 46425861812): 7/7 TAMAM. Baglanti (PostgreSQL 17.6),
+  current_user=tso_de, search_path=de, de semasinda tablo olustur/yaz/oku/sil calisiyor;
+  public semasinda hicbir tablo adi bile gorunmuyor, okunamiyor; public'e tablo
+  olusturulamiyor. Veritabani boyutu 174 MB (ucretsiz kota 500 MB, Turkiye ile ortak).
+- Sifre: SQL Editor'de rastgele uretilip dogrudan GitHub secret'ina konuldu; kimsede
+  ayrica kayitli degil. Gerekirse ayni yontemle yenilenir (gizli degisken de guncellenir).
