@@ -1,0 +1,29 @@
+name: Fiyat Gecmisi Yukle
+# Faz 1: Xetra evreninin gunluk fiyat gecmisini Neon'a yazar. Pilot/tam ayrimi fiyat_calistir.json (limit; 0 = hepsi) ile
+# belirlenir. Ilk calistirmalar icin dal tetiklemesi vardir; main'e alininca elle (workflow_dispatch) calisir.
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Enstruman sayisi (bos = fiyat_calistir.json; 0 = hepsi)"
+        required: false
+  push:
+    branches: [faz1-fiyat-gecmisi]
+concurrency:
+  group: fiyat-yukle
+  cancel-in-progress: false
+jobs:
+  yukle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install psycopg2-binary requests
+      - run: python test_fiyat_yukle.py
+      - run: python fiyat_yukle.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
+          PILOT_LIMIT: ${{ github.event.inputs.limit }}
