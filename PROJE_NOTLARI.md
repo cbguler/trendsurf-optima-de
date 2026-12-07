@@ -165,3 +165,27 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - Sonraki adim: fiyat gecmisi (Yahoo chart ucu, Xetra mnemonic + ".DE", gunluk, period1=0). Ornek denemede 58 enstrumandan 55'i
   geldi, para birimi Xetra satiriyla uyustu (USD satirlari USD). 404 donenler: PCFN, WGLD (ETC), XRRL (ETN); bu enstrumanlar
   icin ikinci kaynak/yontem gerekecek.
+
+### Faz 1 - Gunluk fiyat gecmisi (7 Aralik 2026)
+
+- Kaynak ve yontem: Yahoo chart ucu, sembol = Xetra mnemonic + ".DE", `period1=0` ile gunluk (range=max aylik doner, kullanilmaz).
+  Yanit Xetra degilse ya da para birimi Xetra satirindan farkliysa enstruman yazilmaz (durum `mismatch`). Baska borsanin
+  fiyati Xetra fiyati yerine konmaz. USD islem goren Xetra satirlari USD olarak saklanir, kurla cevrilmez.
+- Tablolar (Neon, public): `prices` (instrument_id, d, close real, volume bigint; PK instrument_id+d), `corporate_actions`
+  (temettu ve bolunme, Yahoo olaylari), `price_status` (enstruman basina durum, ilk/son tarih, satir sayisi, not).
+  Kapanis: Yahoo'da bolunmeye gore duzeltilmis, temettuye gore duzeltilmemis. Yahoo degerleri zaten float32 kaynaklidir;
+  4 haneye yuvarlanip real saklanir.
+- Pilot (150 enstruman, 242.052 satir, 76 bayt/satir) tam evren icin ~9 milyon satir, ~650-700 MB diye tahmin ettirdi; tam
+  calisma bunu dogruladi.
+- Tam calisma (run 47843896872, 5.580 enstruman, 1 sa 36 dk): 9.304.623 satir; `prices` 665,5 MB (75 bayt/satir); veritabani
+  680,9 MB (Neon ucretsiz sinir 1 GB; ~340 MB bos). Yukleyici 900 MB'ta kendiliginden durur.
+- Sonuc: ok 5.243 (hisse 1.674, ETF 3.186, ETC 109, ETN 274); fiyat gelmeyen 337:
+  * no_data 332: hisse 70, ETF 53, ETC 100, ETN 109 (HTTP 404 veya bos seri).
+    Hisse no_data'nin tamami 2026'da Xetra'ya yeni kotasyon (cogu 04.06.2026 ve 19.10.2026'da eklenen ABD hisseleri); Yahoo'da
+    Xetra serisi yok ya da bos. ETC/ETN'lerin yaklasik yarisi icin Yahoo'da Xetra kotasyonu yok (ISIN aramasi yalniz Londra,
+    Paris, Stuttgart gibi baska borsalari verdi; bunlar kullanilmaz).
+  * mismatch 5 (ETN): COMS, RAND (borsa YHD), SCHE, SJPL, XBJF (borsa Berlin): Yahoo'da bu sembol baska borsaya ait; yazilmadi.
+- Fiyat gelmeyenler `price_status`'ta kayitli; sonraki gunluk calismalarda yeniden denenir (yeni kotasyonlar zamanla dolabilir).
+- Tahmini buyume: ~5.200 enstruman x 1 satir/is gunu x 75 bayt = ~0,4 MB/gun (~100-140 MB/yil); ~340 MB bos yer yaklasik 2-3 yil
+  yeter (tahmin; olculmus deger degil).
+- Sonraki adim: gunluk guncelleme (is gunleri Xetra kapanisindan sonra, yalniz son ~10 gun yeniden cekilir) ve zamanlama.
