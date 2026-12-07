@@ -119,3 +119,23 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
   olusturulamiyor. Veritabani boyutu 174 MB (ucretsiz kota 500 MB, Turkiye ile ortak).
 - Sifre: SQL Editor'de rastgele uretilip dogrudan GitHub secret'ina konuldu; kimsede
   ayrica kayitli degil. Gerekirse ayni yontemle yenilenir (gizli degisken de guncellenir).
+
+### Faz 1 - Xetra evreni (7 Aralik 2026)
+
+- Faz 0 durumu: tamam (kaynak testi, temel veri ve oran kararlari). Faz 1'de veritabani baglantisi 30.11.2026'da
+  hazirdi (tso_de, de semasi, 7/7). Bu adim: ilk veri tablosu.
+- Kaynak: Xetra "all tradable instruments" CSV (Deutsche Boerse), Faz 0'daki adres; 07.12.2026 tarihli dosya 5.585 kayit:
+  ETF 3.240, hisse (CS) 1.747, ETN 389, ETC 209. Tur dagilimi kapsam kararimizla ayni (sertifika, varant, tek tahvil dosyada yok).
+  Hisselerin tamami EUR; ABD kaynakli 841 (NAM0), Almanya 246+DAX/MDAX/SDAX (42+54+73) vb. Aktif olmayan: 8 kayit
+  (5 PendingDeletion, 3 Inactive).
+- Onemli bulgu: ISIN tekrar edebilir (ayni ETF birden fazla islem satiri: ornek EUR ve USD, farkli Instrument ID ve Mnemonic).
+  Bu yuzden anahtar `instrument_id`, ISIN yalniz indeks. Fiyat takibi ayni ISIN icin satir bazinda yapilir.
+- Tablolar (de semasi): `de.instruments` (kimlik, tur, durum, grup, para birimi, likidite sinifi, listeleme tarihleri,
+  listed/first_seen/last_seen), `de.universe_sync_log` (her yuklemenin ozeti). RLS acik; GRANT yalniz tso_de'ye (de
+  semasi API'ye acik degil, anon/authenticated'a bilerek hic yetki verilmedi).
+- `evren_yukle.py`: indirir, ayristirir (gerekli sutunlar ve liste tarihi dogrulanir), < 4.000 kayit ya da sutun degisimi
+  halinde HICBIR sey yazmaz. Dosyada gorunmeyen enstruman silinmez, `listed=false` olur. Idempotent. Is akisi
+  `evren_yukle.yml` (dal tetiklemesi ilk calistirma icin, sonra elle/zamanlanmis).
+- Test: test_evren_yukle.py 11/11 (ayni ISIN iki satir, kapsam disi tur, bozuk dosya reddi) + gercek dosyayla ayristirma.
+- Acik: ETF'lerin alt turu (hisse/tahvil/emtia ETF'i) Xetra dosyasinda yok (Security Sub Type bos); tahvil ETF'i ayrimi
+  icin ayri kaynak gerekir (sonraki adimlar). Fiyat gecmisi ve temel veri sonraki adimlar.
