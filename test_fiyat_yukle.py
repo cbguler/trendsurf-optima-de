@@ -39,5 +39,21 @@ ok(F.yahoo_ayristir(yanit(zamanlar=[ts(2026, 12, 3), ts(2026, 12, 4), ts(2026, 1
    "gelecek tarihli mum atilir")
 ok(len(F.ornekle(list(range(1000)), 100)) == 100 and F.ornekle(list(range(10)), 0) == list(range(10)), "ornekleme: istenen adet / hepsi")
 ok(F.ornekle(list(range(1000)), 4) == [0, 250, 500, 750], "ornekleme duzenli aralikli")
+
+# --- hedef_mi: hangi enstruman bu calismada cekilir
+D=dt.date
+bu, dun = D(2026, 12, 7), D(2026, 12, 4)
+ok(F.hedef_mi(None, bu, True, False), "durumu olmayan enstruman cekilir")
+ok(not F.hedef_mi(("ok", dun, bu, True), bu, True, False), "bugun kapanistan sonra cekilmis ok: atlanir")
+ok(F.hedef_mi(("ok", dun, bu, False), bu, True, False), "bugun kapanistan ONCE cekilmis, simdi kapanis sonrasi: tekrar cekilir")
+ok(not F.hedef_mi(("ok", dun, bu, False), bu, False, False), "bugun cekilmis, kapanis henuz olmamis: atlanir")
+ok(F.hedef_mi(("ok", dun, dun, True), bu, False, False), "onceki gun cekilmis ok: cekilir")
+ok(not F.hedef_mi(("no_data", None, dun, True), bu, True, False), "no_data pazartesi disinda yeniden denenmez")
+ok(F.hedef_mi(("no_data", None, dun, True), bu, True, True), "no_data pazartesi yeniden denenir")
+ok(F.hedef_mi(("no_data", None, dun, True), bu, True, False, zorla=True), "FORCE_RETRY ile no_data her gun denenir")
+ok(not F.hedef_mi(("mismatch", None, bu, True), bu, True, True), "mismatch ayni gun ikinci kez denenmez")
+ok(F.hedef_mi(("rate_limited", None, bu, True), bu, True, False) and F.hedef_mi(("error", None, bu, True), bu, True, False),
+   "error / rate_limited her zaman yeniden denenir")
+
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 assert all(SONUC)

@@ -1,21 +1,24 @@
 name: Fiyat Gecmisi Yukle
-# Faz 1: Xetra evreninin gunluk fiyat gecmisini Neon'a yazar. Pilot/tam ayrimi fiyat_calistir.json (limit; 0 = hepsi) ile
-# belirlenir. Ilk calistirmalar icin dal tetiklemesi vardir; main'e alininca elle (workflow_dispatch) calisir.
+# Faz 1: Xetra evreninin gunluk fiyatlarini Neon'a yazar (artimli: ilk kurulumda tam gecmis, sonra son ~10 gun).
+# Zamanlama: is gunleri 17:07 UTC = Berlin 18:07 (kis) / 19:07 (yaz); Xetra kapanis muzayedesi 17:35 Berlin'de biter.
+# Zamanlanmis calisma yalniz main dalinda tetiklenir. Dal tetiklemesi dogrulama icindir.
 on:
+  schedule:
+    - cron: "7 17 * * 1-5"
   workflow_dispatch:
     inputs:
       limit:
         description: "Enstruman sayisi (bos = fiyat_calistir.json; 0 = hepsi)"
         required: false
   push:
-    branches: [faz1-fiyat-gecmisi]
+    branches: [faz1-fiyat-gunluk]
 concurrency:
   group: fiyat-yukle
   cancel-in-progress: false
 jobs:
   yukle:
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

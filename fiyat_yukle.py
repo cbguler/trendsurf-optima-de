@@ -6,14 +6,17 @@ Kurallar:
     satirindan farkliysa o enstruman YAZILMAZ (durum 'mismatch'). Baska borsa fiyati Xetra fiyati yerine konmaz.
   * Gunluk veri icin period1/period2 kullanilir (range=max aylik doner). Kapanis oncesi calisirsa bugunun yarim mumu atilir.
   * Kapanis (close) Yahoo'da bolunmeye gore duzeltilmis, temettuye gore duzeltilmemistir; temettu ve bolunmeler ayri tabloda.
-  * Idempotent ve devam edilebilir: ayni gun ikinci calistirma 'ok' olanlari atlar; sonraki gunlerde yalniz son ~10 gun yeniden
-    cekilir (duzeltmeleri yakalamak icin). Veritabani DB_ESIK_MB'ye ulasirsa yazma durur (Neon ucretsiz sinir 1 GB).
+  * Idempotent ve devam edilebilir: bir enstruman, ayni gun kapanistan sonra zaten cekildiyse atlanir; sonraki gunlerde yalniz
+    son ~10 gun yeniden cekilir (duzeltmeleri yakalamak icin). Fiyati gelmeyenler (no_data/mismatch) yalniz pazartesi yeniden
+    denenir (FORCE_RETRY=1 ile her gun). Cekimler ESZAMANLI is parcacigiyla yapilir (GitHub ucretsiz dakika butcesi icin). Veritabani DB_ESIK_MB'ye ulasirsa yazma durur (Neon ucretsiz sinir 1 GB).
 """
 import datetime as dt
 import json
 import os
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 
 BERLIN = ZoneInfo("Europe/Berlin")
@@ -24,6 +27,8 @@ TUR_SIRASI = {"CS": 0, "ETF": 1, "ETC": 2, "ETN": 3}
 YENIDEN_CEKME_GUN = 10
 DB_ESIK_MB = float(os.environ.get("DB_ESIK_MB", "900"))
 BEKLEME_SN = float(os.environ.get("ISTEK_BEKLEME_SN", "0.35"))
+ESZAMANLI = int(os.environ.get("FIYAT_ESZAMANLI", "6"))
+PARCA = 60
 
 SEMA_SQL = """
 create table if not exists prices (
@@ -53,6 +58,7 @@ create table if not exists price_status (
     note          text,
     updated_at    timestamptz not null default now()
 );
+alter table price_status add column if not exists after_close boolean;
 alter table prices enable row level security;
 alter table corporate_actions enable row level security;
 alter table price_status enable row level security;
@@ -110,6 +116,31 @@ def ornekle(liste, adet):
     return [liste[int(i * k)] for i in range(adet)]
 
 
+def hedef_mi(d, bugun, kapanis_sonrasi, pazartesi, zorla=False):
+    """Bu enstruman bu calismada cekilmeli mi? d = (status, last_date, fetched_on, after_close) ya da None."""
+    if d is None:
+        return True
+    durum, _son, cekildi, kapanis_sonrasi_mi = d
+    bugun_cekildi = cekildi == bugun
+    if durum == "ok":
+        return not (bugun_cekildi and (bool(kapanis_sonrasi_mi) or not kapanis_sonrasi))
+    if durum in ("no_data", "mismatch"):
+        return not bugun_cekildi and (pazartesi or zorla)
+    return True       # error / rate_limited: her zaman yeniden dene
+
+
+_yerel = threading.local()
+
+
+def _oturum():
+    s = getattr(_yerel, "s", None)
+    if s is None:
+        import requests
+        s = _yerel.s = requests.Session()
+        s.headers["User-Agent"] = UA
+    return s
+
+
 def indir(sess, sym, period1, period2):
     """(durum_kodu, json|None). 429/5xx icin artan beklemeyle 5 deneme."""
     son = None
@@ -129,133 +160,147 @@ def indir(sess, sym, period1, period2):
         if r.status_code == 404:
             return 404, None
         son = (r.status_code, None)
-        if r.status_code == 429:
-            time.sleep(30 * (deneme + 1))
-        else:
-            time.sleep(5 * (deneme + 1))
+        time.sleep((30 if r.status_code == 429 else 5) * (deneme + 1))
     return (son[0] if son else "hata"), None
 
 
-def baglan(url):
-    import psycopg2
-    c = psycopg2.connect(url, connect_timeout=30)
-    return c
+def _getir(is_):
+    sym, p1 = is_
+    time.sleep(BEKLEME_SN)
+    return indir(_oturum(), sym, p1, int(time.time()) + 86400)
 
 
 def calistir(conn_url, pilot):
-    import requests
+    import psycopg2
     from psycopg2.extras import execute_values
-    conn = baglan(conn_url)
+    conn = psycopg2.connect(conn_url, connect_timeout=30)
     cur = conn.cursor()
     cur.execute(SEMA_SQL)
     conn.commit()
     simdi = dt.datetime.now(BERLIN)
     bugun = simdi.date()
     kapanis_sonrasi = simdi.time() >= dt.time(17, 45)
+    pazartesi = bugun.weekday() == 0
+    zorla = os.environ.get("FORCE_RETRY", "") == "1"
     cur.execute("select instrument_id, mnemonic, currency, instrument_type from instruments "
                 "where listed and mnemonic is not null")
     liste = sorted(cur.fetchall(), key=lambda r: (TUR_SIRASI.get(r[3], 9), r[0]))
     secili = ornekle(liste, pilot)
-    cur.execute("select instrument_id, status, last_date, fetched_on from price_status")
+    cur.execute("select instrument_id, status, last_date, fetched_on, after_close from price_status")
     durum = {r[0]: r[1:] for r in cur.fetchall()}
-    sess = requests.Session()
-    sess.headers["User-Agent"] = UA
-    print(f"Evren {len(liste)}, bu calismada {len(secili)} (pilot={pilot}); bugun {bugun}, kapanis sonrasi={kapanis_sonrasi}")
-    sayim, tur_sayim, satir, atlanan, ardisik_429 = {}, {}, 0, 0, 0
+    hedefler = [r for r in secili if hedef_mi(durum.get(r[0]), bugun, kapanis_sonrasi, pazartesi, zorla)]
+    atlanan = len(secili) - len(hedefler)
+    print(f"Evren {len(liste)}, secili {len(secili)} (pilot={pilot}), cekilecek {len(hedefler)}, atlanan {atlanan}; "
+          f"bugun {bugun} ({['Pzt','Sal','Car','Per','Cum','Cmt','Paz'][bugun.weekday()]}), kapanis sonrasi={kapanis_sonrasi}, "
+          f"eszamanli={ESZAMANLI}")
+    sayim, satir, ardisik_429 = {}, 0, 0
     t0 = time.time()
-    for n, (iid, mn, para, tur) in enumerate(secili, 1):
-        d = durum.get(iid)
-        if d and d[0] == "ok" and d[2] == bugun:
-            atlanan += 1
-            continue
-        sym = mn + ".DE"
-        p1 = 0
-        if d and d[0] == "ok" and d[1]:
-            p1 = int(dt.datetime.combine(d[1] - dt.timedelta(days=YENIDEN_CEKME_GUN), dt.time(0), dt.timezone.utc).timestamp())
-        kod, j = indir(sess, sym, p1, int(time.time()) + 86400)
-        if kod == 200:
-            s = yahoo_ayristir(j, para, bugun, kapanis_sonrasi)
-        elif kod == 404:
-            s = dict(durum="no_data", **{"not": "HTTP 404"}, bars=[], dividends=[], splits=[])
-        elif kod == 429:
-            s = dict(durum="rate_limited", **{"not": "HTTP 429"}, bars=[], dividends=[], splits=[])
-        else:
-            s = dict(durum="error", **{"not": f"HTTP {kod}"}, bars=[], dividends=[], splits=[])
-        ardisik_429 = ardisik_429 + 1 if s["durum"] == "rate_limited" else 0
-        try:
-            if s["durum"] == "ok":
-                execute_values(cur, "insert into prices (instrument_id, d, close, volume) values %s "
-                               "on conflict (instrument_id, d) do update set close=excluded.close, volume=excluded.volume",
-                               [(iid, b[0], b[1], b[2]) for b in s["bars"]], page_size=2000)
-                if s["dividends"]:
-                    execute_values(cur, "insert into corporate_actions (instrument_id, d, kind, amount) values %s "
-                                   "on conflict (instrument_id, d, kind) do update set amount=excluded.amount",
-                                   [(iid, x[0], "dividend", x[1]) for x in s["dividends"]])
-                if s["splits"]:
-                    execute_values(cur, "insert into corporate_actions (instrument_id, d, kind, numerator, denominator) "
-                                   "values %s on conflict (instrument_id, d, kind) do update set "
-                                   "numerator=excluded.numerator, denominator=excluded.denominator",
-                                   [(iid, x[0], "split", x[1], x[2]) for x in s["splits"]])
-                cur.execute("select min(d), max(d), count(*) from prices where instrument_id=%s", (iid,))
-                fd, ld, rc = cur.fetchone()
-                satir += len(s["bars"])
-            else:
-                fd = ld = rc = None
-                if d and d[0] == "ok":      # onceden basarili olan, bu sefer cekilemeyen: eski durum korunur
-                    s["durum"] = "ok"
-                    fd = ld = rc = None
-            if s["durum"] == "ok" and fd is None:
-                cur.execute("update price_status set note=%s, updated_at=now() where instrument_id=%s", ("son deneme basarisiz", iid))
-            else:
-                cur.execute("insert into price_status (instrument_id, symbol, status, first_date, last_date, row_count, "
-                            "fetched_on, note) values (%s,%s,%s,%s,%s,%s,%s,%s) on conflict (instrument_id) do update set "
-                            "symbol=excluded.symbol, status=excluded.status, first_date=excluded.first_date, "
-                            "last_date=excluded.last_date, row_count=excluded.row_count, fetched_on=excluded.fetched_on, "
-                            "note=excluded.note, updated_at=now()",
-                            (iid, sym, s["durum"], fd, ld, rc, bugun, s["not"] or None))
-            conn.commit()
-        except Exception as e:
-            conn.rollback()
-            print("HATA: yazma basarisiz:", type(e).__name__, str(e).splitlines()[0][:200])
-            if "disk" in str(e).lower() or "size" in str(e).lower() or "quota" in str(e).lower():
-                print("Depolama sinirina ulasilmis olabilir; durduruldu.")
-                return 3
-            s["durum"] = "error"
-        sayim[s["durum"]] = sayim.get(s["durum"], 0) + 1
-        k = (tur, s["durum"])
-        tur_sayim[k] = tur_sayim.get(k, 0) + 1
-        if ardisik_429 >= 3:
-            print("UYARI: art arda 3 enstrumanda HTTP 429; calisma durduruldu (kayitlar korunur, sonra devam edilir).")
-            return 2
-        if n % 100 == 0:
-            cur.execute("select pg_database_size(current_database())/1048576.0")
-            mb = cur.fetchone()[0]
-            print(f"  {n}/{len(secili)}  {time.time()-t0:.0f} sn  satir {satir}  veritabani {mb:.0f} MB  {sayim}")
-            if mb >= DB_ESIK_MB:
-                print(f"UYARI: veritabani {mb:.0f} MB >= esik {DB_ESIK_MB:.0f} MB; durduruldu.")
-                return 3
-        time.sleep(BEKLEME_SN)
+    islenen = 0
+    with ThreadPoolExecutor(max_workers=ESZAMANLI) as ex:
+        for b in range(0, len(hedefler), PARCA):
+            parca = hedefler[b:b + PARCA]
+            girdiler = []
+            for iid, mn, para, tur in parca:
+                d = durum.get(iid)
+                p1 = 0
+                if d and d[0] == "ok" and d[1]:
+                    p1 = int(dt.datetime.combine(d[1] - dt.timedelta(days=YENIDEN_CEKME_GUN), dt.time(0),
+                                                 dt.timezone.utc).timestamp())
+                girdiler.append((mn + ".DE", p1))
+            sonuclar = list(ex.map(_getir, girdiler))
+            for (iid, mn, para, tur), (sym, _p1), (kod, j) in zip(parca, girdiler, sonuclar):
+                d = durum.get(iid)
+                if kod == 200:
+                    s = yahoo_ayristir(j, para, bugun, kapanis_sonrasi)
+                elif kod == 404:
+                    s = dict(durum="no_data", **{"not": "HTTP 404"}, bars=[], dividends=[], splits=[])
+                elif kod == 429:
+                    s = dict(durum="rate_limited", **{"not": "HTTP 429"}, bars=[], dividends=[], splits=[])
+                else:
+                    s = dict(durum="error", **{"not": f"HTTP {kod}"}, bars=[], dividends=[], splits=[])
+                ardisik_429 = ardisik_429 + 1 if s["durum"] == "rate_limited" else 0
+                try:
+                    if s["durum"] == "ok":
+                        execute_values(cur, "insert into prices (instrument_id, d, close, volume) values %s "
+                                       "on conflict (instrument_id, d) do update set close=excluded.close, "
+                                       "volume=excluded.volume where prices.close is distinct from excluded.close "
+                                       "or prices.volume is distinct from excluded.volume",
+                                       [(iid, x[0], x[1], x[2]) for x in s["bars"]], page_size=2000)
+                        if s["dividends"]:
+                            execute_values(cur, "insert into corporate_actions (instrument_id, d, kind, amount) values %s "
+                                           "on conflict (instrument_id, d, kind) do update set amount=excluded.amount "
+                                           "where corporate_actions.amount is distinct from excluded.amount",
+                                           [(iid, x[0], "dividend", x[1]) for x in s["dividends"]])
+                        if s["splits"]:
+                            execute_values(cur, "insert into corporate_actions (instrument_id, d, kind, numerator, "
+                                           "denominator) values %s on conflict (instrument_id, d, kind) do update set "
+                                           "numerator=excluded.numerator, denominator=excluded.denominator",
+                                           [(iid, x[0], "split", x[1], x[2]) for x in s["splits"]])
+                        cur.execute("select min(d), max(d), count(*) from prices where instrument_id=%s", (iid,))
+                        fd, ld, rc = cur.fetchone()
+                        satir += len(s["bars"])
+                        basarili = True
+                    elif d and d[0] == "ok":      # onceden basarili, bu sefer cekilemedi: eski durum ve veri korunur
+                        s["durum"] = "ok"
+                        basarili = False
+                    else:
+                        fd = ld = rc = None
+                        basarili = True
+                    if not basarili:
+                        cur.execute("update price_status set note=%s, updated_at=now() where instrument_id=%s",
+                                    ("son deneme basarisiz: " + (s["not"] or ""), iid))
+                    else:
+                        cur.execute("insert into price_status (instrument_id, symbol, status, first_date, last_date, "
+                                    "row_count, fetched_on, after_close, note) values (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                                    "on conflict (instrument_id) do update set symbol=excluded.symbol, "
+                                    "status=excluded.status, first_date=excluded.first_date, "
+                                    "last_date=excluded.last_date, row_count=excluded.row_count, "
+                                    "fetched_on=excluded.fetched_on, after_close=excluded.after_close, "
+                                    "note=excluded.note, updated_at=now()",
+                                    (iid, sym, s["durum"], fd, ld, rc, bugun, kapanis_sonrasi, s["not"] or None))
+                    conn.commit()
+                except Exception as e:
+                    conn.rollback()
+                    print("HATA: yazma basarisiz:", type(e).__name__, str(e).splitlines()[0][:200])
+                    if any(k in str(e).lower() for k in ("disk", "size", "quota")):
+                        print("Depolama sinirina ulasilmis olabilir; durduruldu.")
+                        return 3
+                    s["durum"] = "error"
+                sayim[s["durum"]] = sayim.get(s["durum"], 0) + 1
+                islenen += 1
+            if ardisik_429 >= 3:
+                print("UYARI: art arda 3 enstrumanda HTTP 429; calisma durduruldu (kayitlar korunur, sonra devam edilir).")
+                return 2
+            if (b // PARCA) % 10 == 9:
+                cur.execute("select pg_database_size(current_database())/1048576.0")
+                mb = cur.fetchone()[0]
+                print(f"  {islenen}/{len(hedefler)}  {time.time()-t0:.0f} sn  yeni/degisen satir {satir}  veritabani {mb:.0f} MB  {sayim}")
+                if mb >= DB_ESIK_MB:
+                    print(f"UYARI: veritabani {mb:.0f} MB >= esik {DB_ESIK_MB:.0f} MB; durduruldu.")
+                    return 3
     cur.execute("select count(*) from prices")
     toplam = cur.fetchone()[0]
     cur.execute("select pg_total_relation_size('prices'), pg_database_size(current_database())")
     pb, db = cur.fetchone()
-    print(f"TAMAM: {json.dumps(sayim)}; atlanan {atlanan}; bu calismada yazilan satir {satir}; toplam satir {toplam}; "
-          f"prices tablosu {pb/1048576:.1f} MB ({(pb/toplam if toplam else 0):.0f} bayt/satir), veritabani {db/1048576:.1f} MB; "
-          f"sure {time.time()-t0:.0f} sn")
+    print(f"TAMAM: {json.dumps(sayim)}; atlanan {atlanan}; cekilen satir {satir}; toplam satir {toplam}; "
+          f"prices {pb/1048576:.1f} MB ({(pb/toplam if toplam else 0):.0f} bayt/satir), veritabani {db/1048576:.1f} MB "
+          f"(1024 MB sinirina {1024-db/1048576:.0f} MB kaldi); sure {time.time()-t0:.0f} sn")
     cur.execute("select i.instrument_type, ps.status, count(*) from price_status ps join instruments i using (instrument_id) "
                 "group by 1,2 order by 1,2")
     rows = cur.fetchall()
     for r in rows:
-        print("  ", r)
-    cur.execute("select i.instrument_type, ps.symbol, ps.status, ps.note from price_status ps "
-                "join instruments i using (instrument_id) where ps.status <> 'ok' order by 1, 2 limit 400")
-    for r in cur.fetchall():
-        print("   OK-DEGIL", r)
+        print("   DURUM", r)
+    # Bayat veri: 'ok' ama son fiyat tarihi 6 gunden eski (tatil haric gecikme / kotasyon bitisi supheli)
+    cur.execute("select count(*) from price_status where status='ok' and last_date < %s", (bugun - dt.timedelta(days=6),))
+    bayat = cur.fetchone()[0]
+    cur.execute("select max(d), count(*) filter (where d = (select max(d) from prices)) from prices")
+    son_gun, son_gun_adet = cur.fetchone()
+    print(f"SON FIYAT GUNU: {son_gun} ({son_gun_adet} enstruman); 6 gunden bayat 'ok' enstruman: {bayat}")
     p = os.environ.get("GITHUB_STEP_SUMMARY")
     if p:
         with open(p, "a", encoding="utf-8") as f:
-            f.write(f"## Fiyat gecmisi ({bugun})\n\nToplam satir {toplam}; prices {pb/1048576:.1f} MB; veritabani {db/1048576:.1f} MB\n\n"
-                    "| Tur | Durum | Adet |\n|---|---|---|\n")
+            f.write(f"## Fiyat guncelleme ({bugun})\n\nSon fiyat gunu {son_gun} ({son_gun_adet} enstruman); bayat {bayat}; "
+                    f"toplam satir {toplam}; veritabani {db/1048576:.1f} MB\n\n| Tur | Durum | Adet |\n|---|---|---|\n")
             for r in rows:
                 f.write(f"| {r[0]} | {r[1]} | {r[2]} |\n")
     conn.close()
