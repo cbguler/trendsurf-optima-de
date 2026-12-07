@@ -139,3 +139,19 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - Test: test_evren_yukle.py 11/11 (ayni ISIN iki satir, kapsam disi tur, bozuk dosya reddi) + gercek dosyayla ayristirma.
 - Acik: ETF'lerin alt turu (hisse/tahvil/emtia ETF'i) Xetra dosyasinda yok (Security Sub Type bos); tahvil ETF'i ayrimi
   icin ayri kaynak gerekir (sonraki adimlar). Fiyat gecmisi ve temel veri sonraki adimlar.
+
+### Faz 1 - Veritabani karari: Almanya uygulamasi Neon'a (7 Aralik 2026)
+
+- Karar (Bahri): Turkiye uygulamasi (TSO) Supabase'de kalir; Almanya uygulamasi Neon uzerine kurulur.
+- Gerekce: tum evrenin gunluk fiyat gecmisi tahminen 9,5 milyon satir (tahmini 570-860 MB; 130 enstrumanlik ornekten
+  hesaplandi, olculmus degil). Supabase ucretsiz plan 500 MB ve 174 MB'i TSO ile ortak dolu. Neon ucretsiz plan: proje basina
+  1 GB, 100 proje, toplam 20 GB; sinir asilirsa yazma hatasi verir (hesaplama 5 dk bostan sonra uykuya gecer).
+  Sigmazsa sira: Neon'da ikinci proje, sonra 4 yil, sonra 3 yil derinlik (Bahri'nin siralamasi).
+- Neon projesi: trendsurf-optima-de, AWS Frankfurt (eu-central-1), Postgres 18, havuzlu baglanti. Gizli degisken: NEON_DB_URL
+  (GitHub secret). Parola/baglanti dizesi hicbir yere yazilmaz.
+- Test (neon_baglanti_testi.py + neon_baglanti_testi.yml): 8/8 TAMAM (baglanti, rol neondb_owner, TLS 1.3, bos public
+  semasi, gecici tabloda yazma/okuma, tablo olusturma yetkisi). Not: havuzlayici arkasinda pg_stat_ssl ic baglantiyi
+  gosterir; SSL istemci tarafindan (conn.info) kontrol edilir.
+- Sonraki adimlar: evren tablosunu Neon'a yukle (Neon'da `de` semasi gerekmez, public kullanilir); sonra fiyat gecmisi
+  (Yahoo chart ucu, period1=0 ile gunluk; range=max aylik doner, kullanilmaz). Supabase'deki `de` semasi ve `tso_de` rolu
+  Bahri onayiyla sonra temizlenecek (simdilik dokunulmadi).
