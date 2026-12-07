@@ -155,3 +155,13 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - Sonraki adimlar: evren tablosunu Neon'a yukle (Neon'da `de` semasi gerekmez, public kullanilir); sonra fiyat gecmisi
   (Yahoo chart ucu, period1=0 ile gunluk; range=max aylik doner, kullanilmaz). Supabase'deki `de` semasi ve `tso_de` rolu
   Bahri onayiyla sonra temizlenecek (simdilik dokunulmadi).
+
+### Faz 1 - Evren tablosu Neon'da (7 Aralik 2026)
+
+- `evren_yukle.py` Neon'a tasindi: NEON_DB_URL, tablolar public semasinda (`instruments`, `universe_sync_log`); Supabase'e ozgu
+  GRANT/rol satirlari kaldirildi, RLS ileride Data API acilirsa her seyi reddetsin diye acik birakildi.
+- Neon'a ilk yukleme: 5.585 kayit (ETF 3.240, hisse 1.747, ETN 389, ETC 209), yeni 5.585, listeden cikan 0. Ayristirma testi 11/11.
+- Supabase'deki eski `de.instruments` tablosu artik kullanilmiyor (silme Bahri onayiyla yapilacak).
+- Sonraki adim: fiyat gecmisi (Yahoo chart ucu, Xetra mnemonic + ".DE", gunluk, period1=0). Ornek denemede 58 enstrumandan 55'i
+  geldi, para birimi Xetra satiriyla uyustu (USD satirlari USD). 404 donenler: PCFN, WGLD (ETC), XRRL (ETN); bu enstrumanlar
+  icin ikinci kaynak/yontem gerekecek.
