@@ -247,6 +247,10 @@ def calistir(conn_url, pilot):
     rows = cur.fetchall()
     for r in rows:
         print("  ", r)
+    cur.execute("select i.instrument_type, ps.symbol, ps.status, ps.note from price_status ps "
+                "join instruments i using (instrument_id) where ps.status <> 'ok' order by 1, 2 limit 400")
+    for r in cur.fetchall():
+        print("   OK-DEGIL", r)
     p = os.environ.get("GITHUB_STEP_SUMMARY")
     if p:
         with open(p, "a", encoding="utf-8") as f:
