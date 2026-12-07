@@ -189,3 +189,21 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - Tahmini buyume: ~5.200 enstruman x 1 satir/is gunu x 75 bayt = ~0,4 MB/gun (~100-140 MB/yil); ~340 MB bos yer yaklasik 2-3 yil
   yeter (tahmin; olculmus deger degil).
 - Sonraki adim: gunluk guncelleme (is gunleri Xetra kapanisindan sonra, yalniz son ~10 gun yeniden cekilir) ve zamanlama.
+
+### Faz 1 - Gunluk artimli fiyat guncelleme (7 Aralik 2026)
+
+- `fiyat_yukle.py` artimli calisir: 'ok' enstrumanlar icin yalniz son 10 gun yeniden cekilir (duzeltmeleri yakalamak icin), ayni
+  gun kapanistan sonra zaten cekilmis olanlar atlanir, fiyati gelmeyenler (no_data/mismatch) yalniz pazartesi yeniden denenir
+  (FORCE_RETRY=1 ile her gun). Degismeyen satirlar yeniden yazilmaz (`where ... is distinct from`), boylece sisme olmaz.
+- Zamanlama: `.github/workflows/fiyat_yukle.yml`, is gunleri 17:07 UTC (Berlin 18:07 kis / 19:07 yaz; Xetra kapanis muzayedesi 17:35
+  Berlin'de biter). Zamanlanmis calisma yalniz main dalinda tetiklenir, bu yuzden dal main'e alininca etkinlesir.
+- Ders (performans): ilk surum her enstruman icin ayri veritabani gidis-donusu yapiyordu (GitHub calistiricisi -> Neon Frankfurt);
+  36 dakikada bitmedi, iptal edildi. Cekimler 6 is parcacigiyla paralel, yazma 60'lik gruplar halinde toplu yapilinca 2.198
+  enstruman 212 saniyede islendi (~0,1 sn/enstruman). Tam gunluk calisma tahminen 8-10 dakika (olculmus: 2.198 icin 3,5 dk).
+- Dogrulama (run 47901195752): Xetra kapanisindan sonra, 5.177 enstrumanin 07.12.2026 fiyati var; toplam 9.309.883 satir; prices
+  665,8 MB; veritabani 681,5 MB (1 GB sinirina ~342 MB kaldi); 6 gunden bayat 'ok' enstruman: 9 (incelenecek: kotasyon bitisi mi).
+- GitHub Actions dakika butcesi: ozel depolar icin GitHub Free plani ayda yaklasik 2.000 dakika (GitHub belgesi; kasim 2026'da
+  dolar bazli $12 hakka gecildigini yazan kaynaklar da var, yaklasik ayni). Bu hak TSO is akislariyla ORTAK (ayni hesap).
+  Almanya gunluk guncelleme tahminen ayda ~200-250 dakika. Ilk gun harcama: ~150 dakika (tam yukleme 96 dk, iptal edilen 37 dk, diger).
+- Gozlem: iptalden sonra yapilan push'lar bir sure koşu tetiklemedi; `gh workflow run fiyat_yukle.yml --ref <dal>` ile elle tetiklendi.
+- Sonraki adim: temel veri (Yahoo fundamentals-timeseries; Faz 0 kararlarina gore) ya da bayat 9 enstrumanin incelenmesi.
