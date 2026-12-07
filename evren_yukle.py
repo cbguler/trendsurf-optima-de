@@ -1,11 +1,11 @@
-"""Faz 1 - Xetra evreni: tum islem goren enstrumanlari (hisse, ETF, ETC, ETN) de.instruments tablosuna yukler.
+"""Faz 1 - Xetra evreni: tum islem goren enstrumanlari (hisse, ETF, ETC, ETN) instruments tablosuna yukler (Neon).
 
 Kaynak: Deutsche Boerse "T7 Xetra - all tradable instruments" CSV (resmi liste, kimlik bilgisi gerekmez).
 Kapsam (Bahri, 12.11.2026): hisse (CS), ETF (tahvil ETF'leri dahil), ETC, ETN. Sertifika, varant, vadeli islem ve
 tek tek tahviller kapsam disidir. Fiyat/oran hesaplari bu betikte YOKTUR; yalniz enstruman kimligi ve listeleme durumu.
 
 Guvenlik:
-  * Veritabani yalnizca SUPABASE_DB_URL (tso_de rolu, de semasi) ile baglanir.
+  * Veritabani yalnizca NEON_DB_URL (Almanya uygulamasinin Neon veritabani, public semasi) ile baglanir.
   * Liste beklenmedik sekilde kuculurse (< ASGARI_KAYIT) veya sutunlar degismisse HICBIR sey yazilmaz, cikis kodu 1.
   * Dosyada gorunmeyen enstruman silinmez, listed=false isaretlenir (gecmis ve baglantili veriler korunur).
   * Idempotent: ayni dosya ikinci kez calistirilirsa fark yoktur.
@@ -30,7 +30,7 @@ GEREKLI_SUTUNLAR = ("Instrument", "ISIN", "Instrument ID", "WKN", "Mnemonic", "I
                     "First Trading Date", "Last Trading Date")
 
 SEMA_SQL = """
-create table if not exists de.instruments (
+create table if not exists instruments (
     instrument_id       bigint primary key,
     isin                text not null,
     wkn                 text,
@@ -52,9 +52,9 @@ create table if not exists de.instruments (
     last_seen           date not null,
     updated_at          timestamptz not null default now()
 );
-create index if not exists instruments_isin_idx on de.instruments (isin);
-create index if not exists instruments_type_idx on de.instruments (instrument_type) where listed;
-create table if not exists de.universe_sync_log (
+create index if not exists instruments_isin_idx on instruments (isin);
+create index if not exists instruments_type_idx on instruments (instrument_type) where listed;
+create table if not exists universe_sync_log (
     id              bigserial primary key,
     run_at          timestamptz not null default now(),
     list_date       date,
@@ -66,11 +66,9 @@ create table if not exists de.universe_sync_log (
     status_changed  integer,
     skipped_types   jsonb
 );
-alter table de.instruments enable row level security;
-alter table de.universe_sync_log enable row level security;
-grant select, insert, update, delete on de.instruments to tso_de;
-grant select, insert, update, delete on de.universe_sync_log to tso_de;
-grant usage, select on sequence de.universe_sync_log_id_seq to tso_de;
+-- Neon'da Data API yok; RLS ileride API acilirsa varsayilan olarak her seyi reddetsin diye acik tutulur.
+alter table instruments enable row level security;
+alter table universe_sync_log enable row level security;
 """
 
 
@@ -144,7 +142,7 @@ def yaz(conn, liste_tarihi, kayitlar, atlanan):
     from psycopg2.extras import execute_values
     c = conn.cursor()
     c.execute(SEMA_SQL)
-    c.execute("select instrument_id, status, listed from de.instruments")
+    c.execute("select instrument_id, status, listed from instruments")
     mevcut = {r[0]: (r[1], r[2]) for r in c.fetchall()}
     yeni = [i for i in kayitlar if i not in mevcut]
     durum_degisti = [i for i in kayitlar if i in mevcut and mevcut[i][0] != kayitlar[i]["status"]]
@@ -156,21 +154,21 @@ def yaz(conn, liste_tarihi, kayitlar, atlanan):
     degerler = [tuple(k[a] for a in alanlar) + (liste_tarihi, liste_tarihi) for k in kayitlar.values()]
     sutunlar = ", ".join(alanlar) + ", first_seen, last_seen"
     guncelle = ", ".join(f"{a}=excluded.{a}" for a in alanlar[1:]) + ", listed=true, last_seen=excluded.last_seen, updated_at=now()"
-    execute_values(c, f"insert into de.instruments ({sutunlar}) values %s on conflict (instrument_id) do update set {guncelle}",
+    execute_values(c, f"insert into instruments ({sutunlar}) values %s on conflict (instrument_id) do update set {guncelle}",
                    degerler, page_size=1000)
     if kayip:
-        c.execute("update de.instruments set listed=false, updated_at=now() where instrument_id = any(%s)", (kayip,))
+        c.execute("update instruments set listed=false, updated_at=now() where instrument_id = any(%s)", (kayip,))
     tur_sayim = {}
     for k in kayitlar.values():
         tur_sayim[k["instrument_type"]] = tur_sayim.get(k["instrument_type"], 0) + 1
-    c.execute("insert into de.universe_sync_log (list_date, total, by_type, added, unlisted, relisted, status_changed, "
+    c.execute("insert into universe_sync_log (list_date, total, by_type, added, unlisted, relisted, status_changed, "
               "skipped_types) values (%s,%s,%s,%s,%s,%s,%s,%s)",
               (liste_tarihi, len(kayitlar), json.dumps(tur_sayim), len(yeni), len(kayip), len(tekrar),
                len(durum_degisti), json.dumps(atlanan)))
     conn.commit()
-    c.execute("select instrument_type, count(*) from de.instruments where listed group by 1 order by 1")
+    c.execute("select instrument_type, count(*) from instruments where listed group by 1 order by 1")
     db_sayim = {r[0]: r[1] for r in c.fetchall()}
-    c.execute("select count(*) from de.instruments")
+    c.execute("select count(*) from instruments")
     db_toplam = c.fetchone()[0]
     return dict(db_listeli=db_sayim, db_toplam=db_toplam, toplam=len(kayitlar), tur=tur_sayim, yeni=len(yeni), listeden_cikan=len(kayip),
                 tekrar_listelenen=len(tekrar), durum_degisen=len(durum_degisti))
@@ -186,9 +184,9 @@ def main():
     if toplam < ASGARI_KAYIT:
         print(f"HATA: dosya beklenenden cok kucuk ({toplam} < {ASGARI_KAYIT}); veritabanina yazilmadi.")
         return 1
-    url = os.environ.get("SUPABASE_DB_URL", "").strip()
+    url = os.environ.get("NEON_DB_URL", "").strip()
     if not url:
-        print("KURU CALISMA (SUPABASE_DB_URL yok): veritabanina yazilmadi.")
+        print("KURU CALISMA (NEON_DB_URL yok): veritabanina yazilmadi.")
         return 0
     import psycopg2
     conn = psycopg2.connect(url, connect_timeout=20)
