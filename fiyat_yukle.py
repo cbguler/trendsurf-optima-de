@@ -208,6 +208,7 @@ def calistir(conn_url, pilot):
                                                  dt.timezone.utc).timestamp())
                 girdiler.append((mn + ".DE", p1))
             sonuclar = list(ex.map(_getir, girdiler))
+            fiyat_satirlari, temettu_satirlari, bolunme_satirlari, durum_satirlari, not_satirlari = [], [], [], [], []
             for (iid, mn, para, tur), (sym, _p1), (kod, j) in zip(parca, girdiler, sonuclar):
                 d = durum.get(iid)
                 if kod == 200:
@@ -219,55 +220,51 @@ def calistir(conn_url, pilot):
                 else:
                     s = dict(durum="error", **{"not": f"HTTP {kod}"}, bars=[], dividends=[], splits=[])
                 ardisik_429 = ardisik_429 + 1 if s["durum"] == "rate_limited" else 0
-                try:
-                    if s["durum"] == "ok":
-                        execute_values(cur, "insert into prices (instrument_id, d, close, volume) values %s "
-                                       "on conflict (instrument_id, d) do update set close=excluded.close, "
-                                       "volume=excluded.volume where prices.close is distinct from excluded.close "
-                                       "or prices.volume is distinct from excluded.volume",
-                                       [(iid, x[0], x[1], x[2]) for x in s["bars"]], page_size=2000)
-                        if s["dividends"]:
-                            execute_values(cur, "insert into corporate_actions (instrument_id, d, kind, amount) values %s "
-                                           "on conflict (instrument_id, d, kind) do update set amount=excluded.amount "
-                                           "where corporate_actions.amount is distinct from excluded.amount",
-                                           [(iid, x[0], "dividend", x[1]) for x in s["dividends"]])
-                        if s["splits"]:
-                            execute_values(cur, "insert into corporate_actions (instrument_id, d, kind, numerator, "
-                                           "denominator) values %s on conflict (instrument_id, d, kind) do update set "
-                                           "numerator=excluded.numerator, denominator=excluded.denominator",
-                                           [(iid, x[0], "split", x[1], x[2]) for x in s["splits"]])
-                        cur.execute("select min(d), max(d), count(*) from prices where instrument_id=%s", (iid,))
-                        fd, ld, rc = cur.fetchone()
-                        satir += len(s["bars"])
-                        basarili = True
-                    elif d and d[0] == "ok":      # onceden basarili, bu sefer cekilemedi: eski durum ve veri korunur
-                        s["durum"] = "ok"
-                        basarili = False
-                    else:
-                        fd = ld = rc = None
-                        basarili = True
-                    if not basarili:
-                        cur.execute("update price_status set note=%s, updated_at=now() where instrument_id=%s",
-                                    ("son deneme basarisiz: " + (s["not"] or ""), iid))
-                    else:
-                        cur.execute("insert into price_status (instrument_id, symbol, status, first_date, last_date, "
-                                    "row_count, fetched_on, after_close, note) values (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
-                                    "on conflict (instrument_id) do update set symbol=excluded.symbol, "
-                                    "status=excluded.status, first_date=excluded.first_date, "
-                                    "last_date=excluded.last_date, row_count=excluded.row_count, "
-                                    "fetched_on=excluded.fetched_on, after_close=excluded.after_close, "
-                                    "note=excluded.note, updated_at=now()",
-                                    (iid, sym, s["durum"], fd, ld, rc, bugun, kapanis_sonrasi, s["not"] or None))
-                    conn.commit()
-                except Exception as e:
-                    conn.rollback()
-                    print("HATA: yazma basarisiz:", type(e).__name__, str(e).splitlines()[0][:200])
-                    if any(k in str(e).lower() for k in ("disk", "size", "quota")):
-                        print("Depolama sinirina ulasilmis olabilir; durduruldu.")
-                        return 3
-                    s["durum"] = "error"
+                if s["durum"] == "ok":
+                    fiyat_satirlari += [(iid, x[0], x[1], x[2]) for x in s["bars"]]
+                    temettu_satirlari += [(iid, x[0], "dividend", x[1], None, None) for x in s["dividends"]]
+                    bolunme_satirlari += [(iid, x[0], "split", None, x[1], x[2]) for x in s["splits"]]
+                    durum_satirlari.append((iid, sym, "ok", s["bars"][0][0], s["bars"][-1][0], bugun, kapanis_sonrasi, None))
+                elif d and d[0] == "ok":      # onceden basarili, bu sefer cekilemedi: eski durum ve veri korunur
+                    not_satirlari.append((iid, "son deneme basarisiz: " + (s["not"] or "")))
+                    s["durum"] = "ok"
+                else:
+                    durum_satirlari.append((iid, sym, s["durum"], None, None, bugun, kapanis_sonrasi, s["not"] or None))
                 sayim[s["durum"]] = sayim.get(s["durum"], 0) + 1
                 islenen += 1
+            try:
+                if fiyat_satirlari:
+                    execute_values(cur, "insert into prices (instrument_id, d, close, volume) values %s "
+                                   "on conflict (instrument_id, d) do update set close=excluded.close, volume=excluded.volume "
+                                   "where prices.close is distinct from excluded.close "
+                                   "or prices.volume is distinct from excluded.volume", fiyat_satirlari, page_size=5000)
+                    satir += len(fiyat_satirlari)
+                if temettu_satirlari or bolunme_satirlari:
+                    execute_values(cur, "insert into corporate_actions (instrument_id, d, kind, amount, numerator, denominator) "
+                                   "values %s on conflict (instrument_id, d, kind) do update set amount=excluded.amount, "
+                                   "numerator=excluded.numerator, denominator=excluded.denominator "
+                                   "where (corporate_actions.amount, corporate_actions.numerator, corporate_actions.denominator) "
+                                   "is distinct from (excluded.amount, excluded.numerator, excluded.denominator)",
+                                   temettu_satirlari + bolunme_satirlari, page_size=5000)
+                if durum_satirlari:
+                    execute_values(cur, "insert into price_status (instrument_id, symbol, status, first_date, last_date, "
+                                   "fetched_on, after_close, note) values %s on conflict (instrument_id) do update set "
+                                   "symbol=excluded.symbol, status=excluded.status, "
+                                   "first_date=least(price_status.first_date, excluded.first_date), "
+                                   "last_date=greatest(price_status.last_date, excluded.last_date), "
+                                   "fetched_on=excluded.fetched_on, after_close=excluded.after_close, "
+                                   "note=excluded.note, updated_at=now()", durum_satirlari, page_size=1000)
+                if not_satirlari:
+                    execute_values(cur, "update price_status ps set note=v.note, updated_at=now() from (values %s) as v(iid, note) "
+                                   "where ps.instrument_id=v.iid", not_satirlari)
+                conn.commit()
+            except Exception as e:
+                conn.rollback()
+                print("HATA: toplu yazma basarisiz (bu parca geri alindi):", type(e).__name__, str(e).splitlines()[0][:200])
+                if any(k in str(e).lower() for k in ("disk", "size", "quota")):
+                    print("Depolama sinirina ulasilmis olabilir; durduruldu.")
+                    return 3
+                return 1
             if ardisik_429 >= 3:
                 print("UYARI: art arda 3 enstrumanda HTTP 429; calisma durduruldu (kayitlar korunur, sonra devam edilir).")
                 return 2
@@ -278,6 +275,9 @@ def calistir(conn_url, pilot):
                 if mb >= DB_ESIK_MB:
                     print(f"UYARI: veritabani {mb:.0f} MB >= esik {DB_ESIK_MB:.0f} MB; durduruldu.")
                     return 3
+    cur.execute("update price_status ps set row_count=c.n from (select instrument_id, count(*) n from prices group by 1) c "
+                "where ps.instrument_id=c.instrument_id and ps.status='ok' and ps.row_count is distinct from c.n")
+    conn.commit()
     cur.execute("select count(*) from prices")
     toplam = cur.fetchone()[0]
     cur.execute("select pg_total_relation_size('prices'), pg_database_size(current_database())")
