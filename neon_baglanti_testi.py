@@ -38,9 +38,8 @@ def main():
     c.execute("select current_user, current_database(), current_setting('server_encoding')")
     u, d, enc = c.fetchone()
     kontrol("rol / veritabani / kodlama", True, f"{u} / {d} / {enc}")
-    c.execute("select ssl from pg_stat_ssl where pid = pg_backend_pid()")
-    r = c.fetchone()
-    kontrol("SSL", r and r[0], str(r))
+    # Havuzlayici (pooler) arkasinda pg_stat_ssl ic baglantiyi gosterir; istemci tarafi SSL'e conn.info'dan bakilir.
+    kontrol("SSL (istemci baglantisi)", conn.info.ssl_in_use, str(conn.info.ssl_attribute("protocol")))
     c.execute("select pg_size_pretty(pg_database_size(current_database()))")
     kontrol("veritabani boyutu", True, c.fetchone()[0])
     c.execute("select count(*) from information_schema.tables where table_schema='public'")
