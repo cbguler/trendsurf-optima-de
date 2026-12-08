@@ -269,3 +269,13 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
   stale_price (3 hisse, ornek Berkshire A son fiyat 2021), cok sinifli hisselerde Yahoo hisse sayisi tek sinif olabilir (ornek Berkshire B:
   BRYN F/K 0,01 hatali). Uc degerler (F/K < 2: 14, F/K > 100: 56, PD/DD < 0,1: 9) genelde tek seferlik kar/zarar ya da cok kucuk sirket.
   Ekran/puanlama bayrakli ve uc satirlari ayiklamali; cok sinifli sirketler icin genel bir dogrulama henuz yok.
+- Saglamlastirma (08.12.2026, dal faz1-oran-saglamlastir): valuation_current'a bayraklar eklendi: adr_suspect (1), stale_price (3),
+  multi_class_suspect (10: Berkshire A/B, Sartorius ST/VZ, Sixt ST/VZ, Draegerwerk ST/VZ, Baywa; Yahoo tek hisse sayisini iki sinifa uygulamis),
+  extreme_value, reliable. Cok sinif tespiti: ayni net kar + donem + para birimi + adin ilk 4 harfi ayni olan satirlarin piyasa degerleri
+  %20'den fazla ayriliyorsa supheli (Alphabet, Investor, Maersk, Henkel, VW, Ericsson tutarli). Yahoo degerleri milyona yuvarlar; ad on eki sarti
+  tesadufi esitlikleri eler (ilk surumde 24 supheli, 14'u yanlis alarmdi). Sinir: ayni sirketin yalniz bir sinifi Xetra'da ise tespit edilemez.
+  Sonuc: 1.674 hisseden guvenilir 1.648; guvenilir ve F/K olan 1.266, PD/DD olan 1.561; guvenilir ama uc degerli 51. Ekran yalniz reliable kullanmali.
+- Resmi kaynak arastirmasi (Bahri sorusu, KAP benzeri): Almanya'da KAP gibi tek, yapilandirilmis, API'li kaynak yok. Secenekler: ABD hisseleri icin SEC EDGAR
+  (data.sec.gov, ucretsiz, anahtarsiz, XBRL companyfacts, `filed` yayim tarihi var, ceyreklik 10-Q); AB icin ESEF (yalniz yillik, filings.xbrl.org JSON API,
+  eksik olabilir) ve ESAP (veri toplama 07.2026'da basladi, kamuya erisim 07.2027). Unternehmensregister/Bundesanzeiger resmi ama insan arayuzlu.
+  Karar bekliyor: EDGAR ile ABD hisselerinin mali tablo ve hisse sayisini dogrulamak/ikame etmek.
