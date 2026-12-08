@@ -245,3 +245,13 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - Kalan 7 hisse (Bahri karari: Claude'a birakildi): Xetra adi ile Yahoo adi tek tek karsilastirildi, ayni sirket (kisaltma farki); ISIN aramasi
   zaten birebir ISIN ile yapildigindan bu 7 ISIN icin isim kontrolu atlandi (ISIN_ONAYLI). Sonuc (run 48083393887): ok 1.731 / 1.744;
   296.860 satir; veritabani 711,6 MB. Kalan 13: ISIN aramasinda Alman olmayan kotasyon yok (10 DE, BG, LU, SE) - kabul edildi.
+
+## 08.12.2026 - Faz 1: ECB kurlari (fx_rates)
+- Kaynak: ECB eurofxref-hist.zip (1999'dan bugune, gunluk, 41 para birimi, ucretsiz). Kur birimi: 1 EUR = rate birim yabanci para
+  (yabanci tutari euroya cevirmek icin tutar / rate). Hafta sonu ve TARGET tatillerinde kur yok; oran hesabinda ilgili tarihten
+  onceki en son kur kullanilacak (sonraki adim).
+- Tablo `fx_rates(d, currency, rate, PK(d,currency))`: 222.456 satir, 15,6 MB, veritabani 727,2 MB. Ek indeks kaldirildi (24 MB -> 15,6 MB).
+- RUB kuru ECB'de 01.03.2022'de bitiyor (yayin durduruldu); RUB ile raporlayan 10 deger icin bu tarihten sonra euro cevirimi YAPILAMAZ,
+  uretilmeyecek (veri yok olarak kalir). MYR ve CNY 2005'ten, digerleri 1999'dan.
+- Zamanlama: fx_yukle.yml hafta ici 15:41 UTC (ECB yayini 16:00 CET'ten sonra); artimli (son tarihten 10 gun geri). main'e alininca etkinlesir.
+  Dogrulama kosusu: run 48085726146 (tum gecmis, 9 sn) ve ek indeks sonrasi ikinci kosu, ikisi de basarili.
