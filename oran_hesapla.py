@@ -83,11 +83,11 @@ where i.listed and i.instrument_type = 'CS'
 ),
 grp as (
     -- Ayni sirketin farkli hisse siniflari ayni net kar / donem / para birimini paylasir; bu satirlarin piyasa degerleri birbirine
-    -- yakin olmalidir (ornek Alphabet A ve C). %20'den fazla fark varsa Yahoo hisse sayisi bir sinifa aittir: supheli.
+    -- yakin olmalidir (ornek Alphabet A ve C). Yahoo degerleri milyona yuvarlar; tesadufi esitligi elemek icin adin ilk 4 harfi de ayni olmali. %20'den fazla fark varsa Yahoo hisse sayisi bir sinifa aittir: supheli.
     select ham.*,
            count(*) over w as g_n, min(mcap_eur) over w as g_min, max(mcap_eur) over w as g_max
     from ham
-    window w as (partition by (case when ni_raw is not null then ni_raw end), ni_asof, ni_currency)
+    window w as (partition by (case when ni_raw is not null then ni_raw end), ni_asof, ni_currency, left(upper(name), 4))
 )
 select grp.*,
        (ni_raw is not null and g_n > 1 and g_min is not null and g_min > 0 and g_max / g_min > 1.2) as multi_class_suspect,
