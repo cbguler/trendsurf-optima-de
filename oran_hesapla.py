@@ -10,6 +10,8 @@ Gorunum her okumada guncel veriden hesaplanir (zamanlama gerekmez). Kurallar (Ba
     (hafta sonu, tatil) 10 gune kadar onceki en son kur alinir; daha eskiyse kur yok sayilir ve oran bos kalir (ornegin RUB 2022 sonrasi).
     Net kar TTM oldugu icin tek kurla (TTM donem sonu) cevrilir; ceyrek bazli ortalama kur KULLANILMAZ (yaklasik bir basitlestirme).
   * F/K = mcap_eur / net kar_eur (net kar <= 0 ise bos). PD/DD = mcap_eur / ozkaynak_eur (ozkaynak <= 0 ise bos).
+  * Kalite bayraklari: adr_suspect (adinda ADR gecer; ADR orani bilinmedigi icin fiyat ile hisse sayisi uyusmayabilir),
+    stale_price (son fiyat 7 gunden eski). Bayrakli satirlar HESAPTAN CIKARILMAZ, ekran/puanlama bunlari ayiklamalidir.
   * as_of yayim tarihi DEGILDIR (donem sonudur): bu gorunum yalniz "bugunku durum" icindir, geriye donuk test icin kullanilmaz.
 Gereken ortam degiskeni: NEON_DB_URL.
 """
@@ -51,6 +53,8 @@ select
     fn.rate as ni_fx, ni.value / fn.rate as ni_eur,
     eq.currency as eq_currency, eq.as_of as eq_asof, eq.value as eq_raw,
     fe.rate as eq_fx, eq.value / fe.rate as eq_eur,
+    (i.name ~* '(^|[^A-Z])ADR([^A-Z]|$)') as adr_suspect,
+    (px.price_date < current_date - 7) as stale_price,
     case when ni.value > 0 and fn.rate is not null and sh.value is not null and px.close is not null
               and (i.currency = 'EUR' or fp.rate is not null)
          then (px.close / case when i.currency = 'EUR' then 1.0 else fp.rate end * sh.value) / (ni.value / fn.rate) end as pe,
@@ -98,6 +102,13 @@ def calistir(url):
     print("HISSE KAYNAGI:", cur.fetchall())
     cur.execute("select ni_src, count(*) from valuation_current group by 1 order by 2 desc")
     print("NET KAR KAYNAGI:", cur.fetchall())
+    cur.execute("select count(*) filter (where adr_suspect), count(*) filter (where adr_suspect and pe is not null), "
+                "count(*) filter (where stale_price) from valuation_current")
+    print("BAYRAKLAR (ADR suphesi, ADR ve F/K olan, eski fiyat):", cur.fetchone())
+    cur.execute("select mnemonic, left(name,26), round((mcap_eur/1e9)::numeric,1), round(pe::numeric,1) from valuation_current "
+                "where adr_suspect and mcap_eur is not null order by mcap_eur desc limit 12")
+    for r in cur.fetchall():
+        print("   ADR ORNEK", r)
     cur.execute("select percentile_cont(array[0.05,0.25,0.5,0.75,0.95]) within group (order by pe), "
                 "(select percentile_cont(array[0.05,0.25,0.5,0.75,0.95]) within group (order by pb) from valuation_current) "
                 "from valuation_current")
