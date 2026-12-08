@@ -1,0 +1,27 @@
+name: ECB Kurlari Yukle
+# Faz 1: ECB gunluk euro referans kurlarini (1999'dan bugune) Neon'daki fx_rates tablosuna yazar. ECB kurlari ~16:00 CET'te
+# yayimlar (kis 15:00 UTC, yaz 14:00 UTC); 15:41 UTC her iki durumda da yayindan sonradir. Zamanlanmis calisma yalniz main dalinda
+# tetiklenir; dal tetiklemesi dogrulama icindir.
+on:
+  schedule:
+    - cron: "41 15 * * 1-5"
+  workflow_dispatch:
+  push:
+    branches: [faz1-ecb-kurlar]
+concurrency:
+  group: fx-yukle
+  cancel-in-progress: false
+jobs:
+  yukle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install psycopg2-binary requests
+      - run: python test_fx_yukle.py
+      - run: python fx_yukle.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
