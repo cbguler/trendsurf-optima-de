@@ -231,3 +231,14 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
   RTO1.DE Rentokil). Yahoo bu .DE sembolleri icin mali tablo baglamamis; sirketin ana borsa sembolu (ISIN ile eslestirilerek)
   denenebilir, fakat eslestirme hatasi riski var; Bahri'ya sorulacak.
 - Zamanlama: temel_yukle.yml haftalik (cumartesi 05:23 UTC); main'e alininca etkinlesir. Haftada ~3-4 dakika.
+
+## 08.12.2026 - Faz 1: temel veri, ana borsa kodu ile tamamlama
+- Karar (Bahri): .DE'de verisi olmayan 405 hisse aktif; ana borsa koduyla tamamlanacak. Yalniz mali tablo icindir, fiyat her zaman Xetra fiyatidir.
+- Yontem: Yahoo ISIN aramasi, Alman borsalari (GER, FRA, STU, BER, DUS, HAM, MUN, HAN, XETRA, GETTEX) disarida, en fazla 3 aday;
+  Xetra adi ile Yahoo adinin ilk anlamli kelimesi uyusmuyorsa eslesme KABUL EDILMEZ. Eslesmeler `symbol_map` tablosunda.
+- Sonuc (run 48070936492, 4 dk 25 sn): 385 hisse tamamlandi; toplam ok 1.724 / 1.744 hisse. 295.713 satir, fundamentals 29,4 MB,
+  veritabani 711,5 MB. Ana borsa dagilimi: NYQ 162, NMS 86, STO 20, EBS 18, LSE 13, MIL 12, MCE 12, PAR 11, AMS 9, diger.
+- Kalan 20: 13'unde ISIN aramasinda Alman olmayan kotasyon yok (cogu Alman kucuk sirket); 7'si isim kontrolunde reddedildi
+  (F5, Banco BPM, Richemont, International Paper, DO & CO, CF Industries, Monte dei Paschi: kisaltma farki, ayni sirket gorunuyor;
+  kontrolu gevsetmek ya da elle onaylamak Bahri'ya sorulacak).
+- Para birimi: USD agirlikli; EUR disindaki tablolar icin ECB kuru (fx_rates) sonraki adim.
