@@ -137,6 +137,10 @@ def calistir(url):
                 "where multi_class_suspect order by mcap_eur desc nulls last limit 30")
     for r in cur.fetchall():
         print("   COK SINIF SUPHESI", r)
+    cur.execute("select isin, mnemonic, left(name,20), shares, round(price_eur::numeric,2), price_date, ni_raw from valuation_current "
+                "where multi_class_suspect order by ni_raw, mcap_eur desc limit 24")
+    for r in cur.fetchall():
+        print("   SUPHE AYRINTI", r)
     cur.execute("select mnemonic, left(name,24), round((mcap_eur/1e9)::numeric,2), g_n, round((g_max/g_min)::numeric,2) from valuation_current "
                 "where ni_raw is not null and g_n > 1 and not multi_class_suspect order by mcap_eur desc nulls last limit 12")
     for r in cur.fetchall():
