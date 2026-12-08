@@ -234,6 +234,19 @@ def calistir(url):
     cur.execute("select status, note, count(*) from fundamentals_status where status<>'ok' group by 1,2 order by 3 desc")
     for r in cur.fetchall():
         print("   OK-DEGIL", r)
+    cur.execute("select substr(i.isin,1,2), count(*) from fundamentals_status s join instruments i using (instrument_id) "
+                "where s.status<>'ok' group by 1 order by 2 desc limit 12")
+    print("   OK-DEGIL ULKE:", cur.fetchall())
+    cur.execute("select count(*) filter (where i.first_trading_date >= '2026-01-01'), "
+                "count(*) filter (where i.first_trading_date < '2026-01-01'), "
+                "count(*) filter (where i.status <> 'Active') from fundamentals_status s join instruments i using (instrument_id) "
+                "where s.status<>'ok'")
+    print("   OK-DEGIL (2026'da kotasyon, oncesinden kotasyon, Active olmayan):", cur.fetchone())
+    cur.execute("select s.symbol, i.isin, left(i.name,28) from fundamentals_status s join instruments i using (instrument_id) "
+                "where s.status<>'ok' and i.first_trading_date < '2026-01-01' order by random() limit 25")
+    for r in cur.fetchall():
+        print("   OK-DEGIL ORNEK", r)
+    cur.execute("select count(*) from fundamentals_status s join prices_last l on false") if False else None
     p = os.environ.get("GITHUB_STEP_SUMMARY")
     if p:
         with open(p, "a", encoding="utf-8") as f:
