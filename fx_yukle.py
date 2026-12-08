@@ -32,7 +32,7 @@ create table if not exists fx_rates (
     primary key (d, currency)
 );
 alter table fx_rates enable row level security;
-create index if not exists fx_rates_currency_d on fx_rates (currency, d);
+drop index if exists fx_rates_currency_d;
 """
 
 
