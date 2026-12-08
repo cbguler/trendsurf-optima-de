@@ -207,3 +207,27 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
   Almanya gunluk guncelleme tahminen ayda ~200-250 dakika. Ilk gun harcama: ~150 dakika (tam yukleme 96 dk, iptal edilen 37 dk, diger).
 - Gozlem: iptalden sonra yapilan push'lar bir sure koşu tetiklemedi; `gh workflow run fiyat_yukle.yml --ref <dal>` ile elle tetiklendi.
 - Sonraki adim: temel veri (Yahoo fundamentals-timeseries; Faz 0 kararlarina gore) ya da bayat 9 enstrumanin incelenmesi.
+
+### Faz 1 - Temel veri (8 Aralik 2026)
+
+- Kaynak: Yahoo fundamentals-timeseries (Faz 0 karari, Bahri 12.11.2026). Yalniz hisseler (1.744). Sembol = mnemonic + ".DE".
+  Tablolar (Neon): `fundamentals` (instrument_id, kalem kodu, donem turu A/Q/T, donem sonu, span, para birimi, deger, first_seen,
+  last_changed), `fundamental_items` (kod-ad), `fundamentals_status`. Degerler HAM ve Yahoo'nun para biriminde; kurla cevrilmez
+  (EUR karsiligi oran asamasinda ECB kuruyla). `as_of` mali donem sonudur, YAYIN TARIHI DEGILDIR; first_seen = verinin bize ilk
+  ulastigi gun (ilk yuklemede hepsi 08.12.2026). Gecmise donuk "o gun bilinen veri" testi icin yayin tarihi ayrica gerekecek.
+- BULGU (Faz 0'dan farkli): Yahoo'da TotalRevenue hicbir hisse icin gelmiyor; BasicEPS/DilutedEPS yalniz 5 hissede var. Sonuc:
+  gelir ve hisse basi kar dogrudan YOK. GrossProfit (1.200 hisse) ve CostOfRevenue (1.199) var; gelir = GrossProfit + CostOfRevenue
+  turetmesi mumkun (banka/sigorta gibi sirketlerde ikisi de yok). EPS = net kar / hisse sayisi ile yaklasik hesaplanabilir
+  (donem sonu hisse sayisi, ortalama degil). Bu turetmeler burada YAPILMADI; skor asamasinda "turetilmis" etiketiyle yapilacak.
+- Calisma (run 48067032009, 3 dk 23 sn): 1.339 hisse ok (ceyreklik 1.318, yillik 1.338), 405 hisse "bos yanit". 225.773 deger;
+  yillik 100.828, ceyreklik 99.235, TTM 25.710; `fundamentals` 21,6 MB (100 bayt/satir); veritabani 703 MB.
+  Para birimi dagilimi (deger sayisi): USD 122.494, EUR 90.478, GBP 3.479, SEK 3.103, DKK 2.600, CHF 2.429, CAD 724, CNY 381,
+  MYR 84, AUD 1. Donem uzunluklari yalniz 3M / 12M / TTM (6M yok).
+- Kalem kapsami (hisse sayisi): NetIncome, TotalAssets, StockholdersEquity, PretaxIncome, TotalLiabilities 1.339; Cash 1.337;
+  hisse sayisi 1.336; TaxProvision 1.326; TotalDebt 1.318; FreeCashFlow 1.315; OperatingCashFlow 1.307; InterestExpense 1.299;
+  CapitalExpenditure 1.277; OperatingIncome ve NormalizedEBITDA 1.232; GrossProfit 1.200; CostOfRevenue 1.199; CashDividendsPaid 926.
+- Veri gelmeyen 405 hisse: 370'i 2026'da Xetra'ya yeni kotasyon (ABD kaynakli 241 dahil: ulke dagilimi US 241, SE 21, CH 20,
+  GB 17, NL 16, ES 12, IT 12, FR 11, DE 10, IE 10, AT 8, BE 7); 35'i eski kotasyon (ornek: SIKA.DE, CSF.DE Thales, FMNB.DE Leonardo,
+  RTO1.DE Rentokil). Yahoo bu .DE sembolleri icin mali tablo baglamamis; sirketin ana borsa sembolu (ISIN ile eslestirilerek)
+  denenebilir, fakat eslestirme hatasi riski var; Bahri'ya sorulacak.
+- Zamanlama: temel_yukle.yml haftalik (cumartesi 05:23 UTC); main'e alininca etkinlesir. Haftada ~3-4 dakika.
