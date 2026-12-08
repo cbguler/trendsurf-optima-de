@@ -19,7 +19,8 @@ import os
 import sys
 
 GORUNUM_SQL = """
-create or replace view valuation_current as
+drop view if exists valuation_current;
+create view valuation_current as
 with
 px as (
     select distinct on (instrument_id) instrument_id, d as price_date, close
