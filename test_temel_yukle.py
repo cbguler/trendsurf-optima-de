@@ -40,5 +40,18 @@ ok(not any(x[0] == T.KOD["StockholdersEquity"] for x in s), "NaN deger atlanir")
 ok(T.ayristir({}) == [] and T.ayristir({"timeseries": {"result": None}}) == [], "bos / bozuk yanit bos liste verir")
 ok(len(set(T.KALEMLER)) == len(T.KALEMLER) and T.KALEMLER[0] == "TotalRevenue" and T.KALEMLER[3] == "GrossProfit",
    "kalem kodlari tekil ve sira korunmus (yalniz sona eklenir)")
+# --- ana borsa eslestirme yardimcilari
+ok(T.isim_uyumlu("SIKA AG  NAM.     SF 0,01", "SIKA N") and T.isim_uyumlu("THE VITA COCO CO.INC.-,01", "The Vita Coco Company, Inc."),
+   "isim uyumu: Sika / Vita Coco")
+ok(T.isim_uyumlu("M+T BANK           DL-,50", "M&T Bank Corporation") and T.isim_uyumlu("GARTNER INC. DL -,0005", "Gartner, Inc."),
+   "isim uyumu: M+T Bank, Gartner")
+ok(not T.isim_uyumlu("PRIMORIS SERVICES CORP.", "Apple Inc.") and not T.isim_uyumlu("", "Apple Inc."), "isim uyumsuzsa reddedilir")
+adaylar = T.aday_sec([{"symbol": "NL0015435975.SG", "exchange": "STU", "quoteType": "EQUITY"},
+                      {"symbol": "CPR.MI", "exchange": "MIL", "quoteType": "EQUITY"},
+                      {"symbol": "CPR.DE", "exchange": "GER", "quoteType": "EQUITY"},
+                      {"symbol": "CPR.F", "exchange": "FRA", "quoteType": "EQUITY"},
+                      {"symbol": "XYZ", "exchange": "NMS", "quoteType": "ETF"}, {"exchange": "NMS", "quoteType": "EQUITY"}])
+ok([q["symbol"] for q in adaylar] == ["CPR.MI"], "adaylar: Alman borsalari, ETF ve sembolsuz kayit elenir")
+
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 assert all(SONUC)
