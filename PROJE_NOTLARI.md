@@ -242,3 +242,6 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
   (F5, Banco BPM, Richemont, International Paper, DO & CO, CF Industries, Monte dei Paschi: kisaltma farki, ayni sirket gorunuyor;
   kontrolu gevsetmek ya da elle onaylamak Bahri'ya sorulacak).
 - Para birimi: USD agirlikli; EUR disindaki tablolar icin ECB kuru (fx_rates) sonraki adim.
+- Kalan 7 hisse (Bahri karari: Claude'a birakildi): Xetra adi ile Yahoo adi tek tek karsilastirildi, ayni sirket (kisaltma farki); ISIN aramasi
+  zaten birebir ISIN ile yapildigindan bu 7 ISIN icin isim kontrolu atlandi (ISIN_ONAYLI). Sonuc (run 48083393887): ok 1.731 / 1.744;
+  296.860 satir; veritabani 711,6 MB. Kalan 13: ISIN aramasinda Alman olmayan kotasyon yok (10 DE, BG, LU, SE) - kabul edildi.
