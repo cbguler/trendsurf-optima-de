@@ -12,6 +12,9 @@ Gorunum her okumada guncel veriden hesaplanir (zamanlama gerekmez). Kurallar (Ba
   * F/K = mcap_eur / net kar_eur (net kar <= 0 ise bos). PD/DD = mcap_eur / ozkaynak_eur (ozkaynak <= 0 ise bos).
   * Kalite bayraklari: adr_suspect (adinda ADR gecer; ADR orani bilinmedigi icin fiyat ile hisse sayisi uyusmayabilir),
     stale_price (son fiyat 7 gunden eski). Bayrakli satirlar HESAPTAN CIKARILMAZ, ekran/puanlama bunlari ayiklamalidir.
+  * multi_class_suspect: ayni net kari paylasan (ayni sirketin farkli hisse siniflari) satirlarin piyasa degerleri %20'den fazla ayriliyorsa;
+    extreme_value: F/K < 2 ya da > 200, PD/DD < 0,1 ya da > 100 (hata olmayabilir, tek seferlik kar/zarar olabilir);
+    reliable: fiyat, hisse sayisi ve bayraklar (adr, eski fiyat, cok sinif) acisindan guvenilir. Ekran yalniz reliable satirlari kullanmalidir.
   * as_of yayim tarihi DEGILDIR (donem sonudur): bu gorunum yalniz "bugunku durum" icindir, geriye donuk test icin kullanilmaz.
 Gereken ortam degiskeni: NEON_DB_URL.
 """
@@ -43,7 +46,8 @@ sh as (
     from fundamentals f join fundamental_items k on k.code = f.item
     where f.ptype in ('Q', 'A') and k.name in ('OrdinarySharesNumber', 'ShareIssued') and f.value > 0
     order by f.instrument_id, f.as_of desc, (k.name = 'ShareIssued')
-)
+),
+ham as (
 select
     i.instrument_id, i.isin, i.mnemonic, i.name, i.currency as price_currency,
     px.price_date, px.close as price_raw,
@@ -75,7 +79,22 @@ left join lateral (select case when ni.currency = 'EUR' then 1.0 else
 left join lateral (select case when eq.currency = 'EUR' then 1.0 else
                        (select r.rate from fx_rates r where r.currency = eq.currency and r.d <= eq.as_of
                         and r.d >= eq.as_of - 10 order by r.d desc limit 1) end as rate) fe on true
-where i.listed and i.instrument_type = 'CS';
+where i.listed and i.instrument_type = 'CS'
+),
+grp as (
+    -- Ayni sirketin farkli hisse siniflari ayni net kar / donem / para birimini paylasir; bu satirlarin piyasa degerleri birbirine
+    -- yakin olmalidir (ornek Alphabet A ve C). %20'den fazla fark varsa Yahoo hisse sayisi bir sinifa aittir: supheli.
+    select ham.*,
+           count(*) over w as g_n, min(mcap_eur) over w as g_min, max(mcap_eur) over w as g_max
+    from ham
+    window w as (partition by (case when ni_raw is not null then ni_raw end), ni_asof, ni_currency)
+)
+select grp.*,
+       (ni_raw is not null and g_n > 1 and g_min is not null and g_min > 0 and g_max / g_min > 1.2) as multi_class_suspect,
+       (coalesce(pe, 0) > 200 or (pe is not null and pe < 2) or coalesce(pb, 0) > 100 or (pb is not null and pb < 0.1)) as extreme_value,
+       (mcap_eur is not null and not adr_suspect and not stale_price
+        and not (ni_raw is not null and g_n > 1 and g_min is not null and g_min > 0 and g_max / g_min > 1.2)) as reliable
+from grp;
 """
 
 
@@ -110,6 +129,18 @@ def calistir(url):
                 "where adr_suspect and mcap_eur is not null order by mcap_eur desc limit 12")
     for r in cur.fetchall():
         print("   ADR ORNEK", r)
+    cur.execute("select count(*) filter (where multi_class_suspect), count(*) filter (where reliable), "
+                "count(*) filter (where reliable and pe is not null), count(*) filter (where reliable and pb is not null), "
+                "count(*) filter (where reliable and extreme_value), count(*) filter (where not reliable) from valuation_current")
+    print("GUVENILIRLIK (cok sinif suphesi, guvenilir, guvenilir+F/K, guvenilir+PD/DD, guvenilir+uc deger, guvenilmez):", cur.fetchone())
+    cur.execute("select mnemonic, left(name,24), round((mcap_eur/1e9)::numeric,2), round(pe::numeric,2), g_n from valuation_current "
+                "where multi_class_suspect order by mcap_eur desc nulls last limit 30")
+    for r in cur.fetchall():
+        print("   COK SINIF SUPHESI", r)
+    cur.execute("select mnemonic, left(name,24), round((mcap_eur/1e9)::numeric,2), g_n, round((g_max/g_min)::numeric,2) from valuation_current "
+                "where ni_raw is not null and g_n > 1 and not multi_class_suspect order by mcap_eur desc nulls last limit 12")
+    for r in cur.fetchall():
+        print("   COK SINIF TUTARLI", r)
     cur.execute("select percentile_cont(array[0.05,0.25,0.5,0.75,0.95]) within group (order by pe), "
                 "(select percentile_cont(array[0.05,0.25,0.5,0.75,0.95]) within group (order by pb) from valuation_current) "
                 "from valuation_current")

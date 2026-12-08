@@ -4,7 +4,7 @@ name: Oran Gorunumu
 on:
   workflow_dispatch:
   push:
-    branches: [faz1-oranlar]
+    branches: [faz1-oran-saglamlastir]
 concurrency:
   group: oran-hesapla
   cancel-in-progress: false
