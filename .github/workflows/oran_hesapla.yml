@@ -1,0 +1,23 @@
+name: Oran Gorunumu
+# Faz 1: valuation_current gorunumunu olusturur/gunceller (sema) ve saglik raporu basar. Gorunum her okumada guncel veriden
+# hesaplandigi icin zamanlama yoktur; yalniz elle ya da dal tetiklemesiyle calisir.
+on:
+  workflow_dispatch:
+  push:
+    branches: [faz1-oranlar]
+concurrency:
+  group: oran-hesapla
+  cancel-in-progress: false
+jobs:
+  gorunum:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install psycopg2-binary
+      - run: python oran_hesapla.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
