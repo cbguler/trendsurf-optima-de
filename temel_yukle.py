@@ -199,6 +199,11 @@ def _ara(isin):
     return []
 
 
+# Isim kontrolunde kisaltma farki yuzunden reddedilen, Xetra adi ile Yahoo adi karsilastirilarak ayni sirket oldugu elle dogrulanan ISIN'ler
+# (08.12.2026): F5, Banco BPM, Monte dei Paschi, Richemont, International Paper, DO & CO, CF Industries.
+ISIN_ONAYLI = {"US3156161024", "IT0005218380", "IT0005508921", "CH0210483332", "US4601461035", "AT0000818802", "US1252691001"}
+
+
 def _coz(girdi):
     """(iid, isin, xetra_adi) -> ('ok', sembol, borsa, yahoo_adi, degerler) | ('yok'|'isim', not)"""
     iid, isin, ad = girdi
@@ -208,7 +213,7 @@ def _coz(girdi):
     isim_hata = None
     for q in adaylar[:3]:
         yahoo_ad = q.get("longname") or q.get("shortname") or ""
-        if not isim_uyumlu(ad, yahoo_ad):
+        if isin not in ISIN_ONAYLI and not isim_uyumlu(ad, yahoo_ad):
             isim_hata = f"isim uyusmuyor: {ad[:20]} / {yahoo_ad[:30]}"
             continue
         kod, j = _getir(q["symbol"])
