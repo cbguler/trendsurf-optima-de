@@ -255,3 +255,17 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
   uretilmeyecek (veri yok olarak kalir). MYR ve CNY 2005'ten, digerleri 1999'dan.
 - Zamanlama: fx_yukle.yml hafta ici 15:41 UTC (ECB yayini 16:00 CET'ten sonra); artimli (son tarihten 10 gun geri). main'e alininca etkinlesir.
   Dogrulama kosusu: run 48085726146 (tum gecmis, 9 sn) ve ek indeks sonrasi ikinci kosu, ikisi de basarili.
+
+## 08.12.2026 - Faz 1: valuation_current (euro bazli F/K ve PD/DD)
+- `oran_hesapla.py` SQL gorunumunu olusturur (her okumada guncel veriden hesaplanir, zamanlama yok); calistirma: `oran_hesapla.yml` (elle/dal).
+- Kurallar: fiyat = Xetra son kapanis; piyasa degeri = fiyat x donem sonu hisse sayisi (OrdinarySharesNumber); net kar = TTM
+  NetIncomeCommonStockholders (yoksa NetIncome); ozkaynak = son Q/A StockholdersEquity. Mali tablo tutari kendi as_of tarihindeki ECB kuruyla
+  euroya cevrilir (tatilde 10 gune kadar onceki kur; daha eskiyse oran bos). TTM net kar tek kurla cevrilir (ceyrek ortalama kur kullanilmaz).
+  F/K net kar <= 0 ise, PD/DD ozkaynak <= 0 ise bos. as_of yayim tarihi degil: yalniz "bugunku durum" icin, geriye donuk test icin degil.
+- Sonuc (run, 08.12): 1.674 hisse; piyasa degeri 1.661; F/K 1.277; PD/DD 1.572. Net kar para birimi: USD 872, EUR 658, GBP 35, SEK 33, CHF 33,
+  DKK 20; kuru bulunamayan yok. Bos nedenleri: net kar <= 0 378, ozkaynak <= 0 89, net kar yok 16, ozkaynak yok 10, hisse sayisi yok 13.
+  F/K yuzdelikleri (5/25/50/75/95): 6,3 / 13,1 / 21,1 / 33,6 / 90,9. PD/DD: 0,48 / 1,3 / 2,6 / 5,7 / 16,8.
+- Bilinen sinirlar (bayrak/uyari, hesaptan cikarilmadi): adr_suspect (1 hisse: Alibaba ADR, fiyat ADR basina, hisse sayisi adi hisse; mcap sisik),
+  stale_price (3 hisse, ornek Berkshire A son fiyat 2021), cok sinifli hisselerde Yahoo hisse sayisi tek sinif olabilir (ornek Berkshire B:
+  BRYN F/K 0,01 hatali). Uc degerler (F/K < 2: 14, F/K > 100: 56, PD/DD < 0,1: 9) genelde tek seferlik kar/zarar ya da cok kucuk sirket.
+  Ekran/puanlama bayrakli ve uc satirlari ayiklamali; cok sinifli sirketler icin genel bir dogrulama henuz yok.
