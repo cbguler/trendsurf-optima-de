@@ -1,11 +1,12 @@
-"""Faz 1 - veri saklama kurali (Bahri karari, 10.12.2026): 10 yillik veri tutulur; her yeni yila girerken en eski yil silinir.
-Yil Y'de tutulan veri: tarih >= (Y-10)-01-01. Ornek: 2026'da 2016-01-01'den itibaren; 01.01.2027'de 2016 silinir.
-Yil icinde pencere 10'dan 11 takvim yilina buyur (yil basinda 10 tam yil, yil sonunda 11)."""
+"""Faz 1 - veri saklama kurali (Bahri karari, 10.12.2026): tam 10 yillik pencere, AYLIK takip.
+Her ayin 1'inde (zamanlanmis calisma gecikse de ayni ay icinde sonuc ayni) (yil-10) yilinin ayni ayinin 1'inden onceki her sey silinir.
+Ornek: 01.01.2027'de 2017-01-01'den onceki (Aralik 2016) silinir; 01.02.2027'de Ocak 2017 silinir. Her ay tam bir ay silinir.
+Pencere hep 10 yil + icinde bulunulan ay kadardir."""
 import datetime as dt
 
 SAKLAMA_YIL = 10
 
 
 def kesim_tarihi(bugun, yil=SAKLAMA_YIL):
-    """Bu tarihten (dahil) onceki veriler saklanmaz."""
-    return dt.date(bugun.year - yil, 1, 1)
+    """Bu tarihten (dahil) onceki veriler saklanmaz: (yil - 10) yilinin bugunun ayindaki 1'i."""
+    return dt.date(bugun.year - yil, bugun.month, 1)

@@ -1,4 +1,4 @@
-"""Faz 1 - yillik temizlik: saklama.kesim_tarihi'nden eski satirlari siler (10 yillik pencere).
+"""Faz 1 - aylik temizlik: saklama.kesim_tarihi'nden eski satirlari siler (10 yillik pencere, her ayin 1'inde bir ay).
 Varsayilan RAPOR modudur (hicbir sey silmez, tablo basina silinecek satir sayisini yazdirir). Silmek icin ortam degiskeni UYGULA=1.
 Guvenlik: tek calismada toplam fiyat satirinin %40'indan fazlasi silinecekse durur (hata korumasi); bilincli ilk temizlik icin ZORLA=1.
 DELETE dosya boyutunu kuculmez; bos sayfalar sonraki eklemelerde yeniden kullanilir (VACUUM ile isaretlenir).
@@ -28,11 +28,13 @@ def guvenli_mi(silinecek, toplam, oran=GUVENLI_ORAN):
 
 
 def yil_araliklari(en_eski, kesim):
-    """[en_eski yili ... kesim yilinin basi) araligini yil yil boler: [(baslangic, bitis_haric)]. Buyuk silmeyi parcalara boler."""
+    """[en_eski, kesim) araligini yil yil boler: [(baslangic, bitis_haric)]. Buyuk silmeyi parcalara boler; kesim ayni yil icindeyse tek aralik."""
     cikti = []
-    for y in range(en_eski.year, kesim.year):
+    for y in range(en_eski.year, kesim.year + 1):
         b = max(dt.date(y, 1, 1), en_eski)
-        cikti.append((b, dt.date(y + 1, 1, 1)))
+        e = min(dt.date(y + 1, 1, 1), kesim)
+        if b < e:
+            cikti.append((b, e))
     return cikti
 
 

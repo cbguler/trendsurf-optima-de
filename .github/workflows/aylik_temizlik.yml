@@ -1,9 +1,9 @@
-name: Yillik Temizlik
-# 10 yillik saklama kurali (saklama.py): her yil 2 Ocak'ta en eski yili siler. Elle calistirilirsa varsayilan RAPOR modudur (silmez); silmek icin uygula=true.
+name: Aylik Temizlik
+# 10 yillik saklama kurali (saklama.py): her ayin 1'inde en eski ayi siler (10 yillik pencere, aylik takip). Elle calistirilirsa varsayilan RAPOR modudur (silmez); silmek icin uygula=true.
 # Dal tetiklemesi her zaman RAPOR modundadir. Zamanlanmis calisma yalniz main dalinda tetiklenir.
 on:
   schedule:
-    - cron: "23 3 2 1 *"
+    - cron: "23 3 1 * *"
   workflow_dispatch:
     inputs:
       uygula:
@@ -13,10 +13,10 @@ on:
         description: "true ise %40 guvenlik sinirini asar (yalniz bilincli ilk temizlik)"
         default: "false"
   push:
-    branches: [faz1-saklama]
-    paths: [saklama.py, yillik_temizlik.py, test_yillik_temizlik.py, .github/workflows/yillik_temizlik.yml]
+    branches: [faz1-saklama-aylik]
+    paths: [saklama.py, aylik_temizlik.py, test_aylik_temizlik.py, .github/workflows/aylik_temizlik.yml]
 concurrency:
-  group: yillik-temizlik
+  group: aylik-temizlik
 jobs:
   temizlik:
     runs-on: ubuntu-latest
@@ -27,8 +27,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install psycopg2-binary
-      - run: python test_yillik_temizlik.py
-      - run: python yillik_temizlik.py
+      - run: python test_aylik_temizlik.py
+      - run: python aylik_temizlik.py
         env:
           NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
           UYGULA: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.uygula == 'true')) && '1' || '0' }}
