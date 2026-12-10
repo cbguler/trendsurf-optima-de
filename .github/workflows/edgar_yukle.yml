@@ -1,0 +1,26 @@
+name: EDGAR Yukle
+# Faz 1: ABD/Kanada ISIN'li hisseler icin SEC EDGAR XBRL verisi (ozkaynak, net kar, hisse sayisi, yayim tarihi) ve Yahoo ile karsilastirma.
+# Gerekli secret'lar: NEON_DB_URL ve SEC_USER_AGENT ("Ad Soyad eposta" - SEC iletisim kurali). Elle ya da dal tetiklemesiyle calisir.
+on:
+  workflow_dispatch:
+  push:
+    branches: [faz1-edgar]
+    paths: [edgar_yukle.py, test_edgar_yukle.py, .github/workflows/edgar_yukle.yml]
+concurrency:
+  group: edgar-yukle
+  cancel-in-progress: false
+jobs:
+  yukle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install psycopg2-binary requests
+      - run: python test_edgar_yukle.py
+      - run: python edgar_yukle.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
