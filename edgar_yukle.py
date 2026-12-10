@@ -351,6 +351,14 @@ select i.mnemonic, left(i.name, 20), m.ticker, f.as_of, f.value, f.filed, f.form
 from edgar_facts f join instruments i using (instrument_id) join edgar_map m using (instrument_id)
 where f.concept = 2 and (i.name ilike 'BERKSHIRE%' or i.name ilike 'ALPHABET%' or i.name ilike 'SHOPIFY%')
 order by i.mnemonic, f.filed desc limit 12"""),
+    ("COK SINIFLI SIRKETLER: EDGAR'da hangi kavram var (kavram, adet)", """
+select i.mnemonic, left(i.name, 18), m.ticker, m.how, array_agg(distinct f.concept order by f.concept), count(*)
+from instruments i join edgar_map m using (instrument_id) left join edgar_facts f using (instrument_id)
+where i.name ilike 'BERKSHIRE%' or i.name ilike 'ALPHABET%' or i.name ilike 'SHOPIFY%' or i.name ilike 'LIBERTY%' or i.name ilike 'LENNAR%'
+group by 1, 2, 3, 4 order by 1"""),
+    ("DOGRULAMAYLA ESLESENLER", """
+select i.mnemonic, left(i.name, 22), m.ticker, left(m.sec_name, 24), m.how from edgar_map m join instruments i using (instrument_id)
+where m.how like 'finansal%' order by i.mnemonic"""),
     ("YAHOO DAHA YENI OZKAYNAK (EDGAR'da en yeni donem eski)", """
 with e as (select distinct on (instrument_id) instrument_id, as_of, form from edgar_facts where concept = 0
            order by instrument_id, as_of desc),
