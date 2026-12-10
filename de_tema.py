@@ -1,0 +1,24 @@
+"""Faz 1 ekran - gorunum: Turkiye uygulamasiyla ayni renk paleti (acik zemin #f0f4f8, kenar cubugu #d0e4ff, lacivert #1b2a4a)."""
+
+CSS = """<style>
+.stApp,[data-testid="stAppViewContainer"],.main,.block-container{background:#f0f4f8!important;}
+.block-container{padding-top:4rem!important;}
+[data-testid="stSidebar"]{background:#d0e4ff!important;border-right:1px solid #e0eeff!important;}
+[data-testid="stSidebar"] small,[data-testid="stSidebar"] label,[data-testid="stSidebar"] p{color:#1b2a4a!important;}
+[data-testid="stSidebar"] hr{border-color:#e0eeff!important;}
+.block-container span,.block-container label,.block-container p,.block-container li{color:#1b2a4a;}
+h1,h2,h3,h4{color:#1b2a4a!important;font-weight:700!important;}
+h1{font-size:26px!important;} h2{font-size:20px!important;} h3{font-size:16px!important;}
+[data-testid="metric-container"],[data-testid="stMetric"]{background:#fff!important;border:1px solid #c8d6e8!important;border-radius:8px!important;padding:10px 14px!important;}
+[data-testid="stMetricLabel"] p{color:#4a5a7a!important;font-size:12px!important;font-weight:600!important;}
+[data-testid="stMetricValue"]{color:#1b2a4a!important;font-size:22px!important;font-weight:800!important;}
+[data-testid="stDataFrame"]{background:#fff!important;border-radius:8px!important;}
+.stButton>button{background:#1b2a4a!important;color:#fff!important;border:none!important;border-radius:6px!important;font-weight:700!important;}
+.demo-banner{background:#8a5e00;color:#fff;padding:6px 12px;border-radius:6px;font-weight:700;margin-bottom:10px;}
+.demo-banner *{color:#fff!important;}
+</style>"""
+
+RENK_CIZGI = "#2c3e6b"
+RENK_HACIM = "#9db4d8"
+RENK_ARTI = "#1a7a3a"
+RENK_EKSI = "#b71c1c"

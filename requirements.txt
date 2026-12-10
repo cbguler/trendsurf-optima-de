@@ -1,0 +1,5 @@
+# Streamlit Cloud icin ekran bagimliliklari (yukleyici is akislari kendi pip komutlarini kullanir)
+streamlit>=1.50
+pandas>=2.0
+plotly>=5.18
+psycopg2-binary>=2.9

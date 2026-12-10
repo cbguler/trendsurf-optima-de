@@ -1,0 +1,131 @@
+"""Gelistirme araci (uretimde KULLANILMAZ): ekran sorgularini denemek icin yerel bir Postgres'e SENTETIK veri yukler.
+Adlar ve degerler uydurmadir ("Musterbeispiel AG 01" ...), gercek piyasa verisi degildir. Kullanim: python ekran_test_verisi.py "<dsn>"
+Gercek sema: yukleyicilerin SEMA_SQL'leri ve oran_hesapla.GORUNUM_SQL (ayni tanimlar)."""
+import datetime as dt
+import random
+import sys
+
+import edgar_gecmis
+import edgar_yukle
+import evren_yukle
+import fiyat_yukle
+import fx_yukle
+import oran_hesapla
+import temel_yukle
+
+
+def yukle(dsn, seed=7):
+    import psycopg2
+    from psycopg2.extras import execute_values
+    rnd = random.Random(seed)
+    conn = psycopg2.connect(dsn)
+    cur = conn.cursor()
+    for modul in (evren_yukle, fiyat_yukle, fx_yukle, temel_yukle, edgar_yukle, edgar_gecmis):
+        cur.execute(modul.SEMA_SQL)
+    cur.execute("create table if not exists depo_olcum (olculdu timestamptz primary key default now(), db_bayt bigint not null, "
+                "fiyat_satir bigint not null, son_fiyat_gunu date)")
+    for tab in ("instruments", "prices", "price_status", "fx_rates", "fundamentals", "fundamental_items", "fundamentals_status",
+                "corporate_actions", "edgar_facts", "edgar_ttm", "edgar_ttm_hist", "edgar_eq_hist", "depo_olcum"):
+        cur.execute(f"truncate {tab}")
+    bugun = dt.date.today()
+    gunler = []
+    d = bugun - dt.timedelta(days=3 * 365)
+    while d <= bugun:
+        if d.weekday() < 5:
+            gunler.append(d)
+        d += dt.timedelta(days=1)
+    son_gun = gunler[-1]
+    execute_values(cur, "insert into fundamental_items (code, name) values %s", [(i, k) for i, k in enumerate(temel_yukle.KALEMLER)])
+    kod = temel_yukle.KOD
+    enst = []   # (id, isin, mnemonic, name, tip, para)
+    n = 0
+    paralar = ["EUR"] * 24 + ["USD"] * 6 + ["CHF"] * 3 + ["GBP"] * 2
+    for k in range(1, 36):
+        n += 1
+        ad = f"Musterbeispiel AG {k:02d}"
+        if k == 5:
+            ad = "Beispiel Holding ADR"
+        enst.append((n, f"DE000TEST{n:04d}", f"MB{n:02d}", ad, "CS", paralar[(k - 1) % len(paralar)]))
+    for k, tip in enumerate(["ETF"] * 6 + ["ETC"] * 3 + ["ETN"] * 3, 1):
+        n += 1
+        enst.append((n, f"IE00TEST{n:04d}", f"FN{n:02d}", f"Beispielfonds {tip} {k:02d}", tip, "EUR"))
+    execute_values(cur, "insert into instruments (instrument_id, isin, mnemonic, name, instrument_type, status, currency, country, listed, first_seen, last_seen) values %s",
+                   [(i, isin, m, ad, tip, "Active", para, "DE", True, bugun, bugun) for i, isin, m, ad, tip, para in enst])
+    fiyatlar, durum = [], []
+    fiyat_taban = {}
+    for i, isin, m, ad, tip, para in enst:
+        if i == 36 + 0 and False:
+            continue
+        taban = rnd.uniform(5, 300)
+        bas = rnd.randint(0, 200) if i % 11 == 0 else 0     # bazi enstrumanlarin gecmisi kisa
+        bitis = len(gunler) - (15 if i == 7 else 0)         # bir hissenin fiyati eski (stale)
+        p = taban
+        fiyat_taban[i] = taban
+        for gi in range(bas, bitis):
+            p *= 1 + rnd.gauss(0.0003, 0.015)
+            fiyatlar.append((i, gunler[gi], round(p, 4), rnd.randint(1000, 900000)))
+        durum.append((i, m + ".DE", "ok", gunler[bas], gunler[bitis - 1], bugun, True, None))
+    n_fiyat_yok = len(enst)       # fiyatsiz bir ETC
+    n += 1
+    cur.execute("insert into instruments (instrument_id, isin, mnemonic, name, instrument_type, status, currency, country, listed, first_seen, last_seen) "
+                "values (%s,%s,%s,%s,'ETC','Active','EUR','DE',true,%s,%s)", (n, f"DE000TEST{n:04d}", "FNX", "Beispiel ETC ohne Kurs", bugun, bugun))
+    execute_values(cur, "insert into prices (instrument_id, d, close, volume) values %s", fiyatlar, page_size=5000)
+    execute_values(cur, "insert into price_status (instrument_id, symbol, status, first_date, last_date, fetched_on, after_close, note) values %s", durum)
+    # kurlar (1 EUR = x yabanci para)
+    kur = {"USD": 1.08, "CHF": 0.96, "GBP": 0.86, "JPY": 160.0, "SEK": 11.2, "NOK": 11.6}
+    kur_satir = []
+    for para, r0 in kur.items():
+        r = r0
+        for g in gunler[-(3 * 260):]:
+            r *= 1 + rnd.gauss(0, 0.004)
+            kur_satir.append((g, para, round(r, 5)))
+    execute_values(cur, "insert into fx_rates (d, currency, rate) values %s", kur_satir, page_size=5000)
+    # temel veri: ilk 28 hisse icin (Yahoo benzeri); 29-35 eksik
+    ful, durum_f = [], []
+    hisseler = [e for e in enst if e[4] == "CS"]
+    for i, isin, m, ad, tip, para in hisseler[:28]:
+        sh = rnd.uniform(20e6, 900e6)
+        ni0 = fiyat_taban[i] * sh / rnd.uniform(8, 35) * (kur.get(para, 1.0) if para != 'EUR' else 1.0)
+        eq0 = ni0 * rnd.uniform(4, 14)
+        for yil in (2023, 2024, 2025):
+            ful.append((i, kod["NetIncome"], "A", dt.date(yil, 12, 31), "12M", para, ni0 * (0.8 + 0.1 * (yil - 2023)), bugun))
+            ful.append((i, kod["StockholdersEquity"], "A", dt.date(yil, 12, 31), "12M", para, eq0 * (0.85 + 0.07 * (yil - 2023)), bugun))
+        ful.append((i, kod["NetIncome"], "T", dt.date(2026, 9, 30), "TTM", para, ni0, bugun))
+        ful.append((i, kod["StockholdersEquity"], "Q", dt.date(2026, 9, 30), "3M", para, eq0, bugun))
+        ful.append((i, kod["OrdinarySharesNumber"], "Q", dt.date(2026, 9, 30), "3M", para, sh, bugun))
+        durum_f.append((i, m + ".DE", "ok", bugun, 6, dt.date(2026, 9, 30), dt.date(2025, 12, 31), para, None))
+    execute_values(cur, "insert into fundamentals (instrument_id, item, ptype, as_of, span, currency, value, first_seen, last_changed) values %s",
+                   [x + (x[-1],) for x in ful])
+    execute_values(cur, "insert into fundamentals_status (instrument_id, symbol, status, fetched_on, n_values, latest_q, latest_a, currency, note) values %s", durum_f)
+    # iki hisse icin EDGAR (USD) verisi ve gecmis seriler; ayrica coklu sinif cifti (iki hisse ayni net kar)
+    usd = [h for h in hisseler if h[5] == "USD"][:2]
+    for i, isin, m, ad, tip, para in usd:
+        ni0 = rnd.uniform(500e6, 3000e6)
+        for q in range(12):
+            donem = dt.date(2024 + q // 4, 3 * (q % 4) + 3, 28 if q % 4 in (0,) else 30)
+            if donem > bugun:
+                continue
+            filed = donem + dt.timedelta(days=rnd.randint(28, 45))
+            cur.execute("insert into edgar_eq_hist (instrument_id, as_of, value, filed) values (%s,%s,%s,%s) on conflict do nothing",
+                        (i, donem, ni0 * 6 * (1 + 0.02 * q), filed))
+            cur.execute("insert into edgar_ttm_hist (instrument_id, as_of, value, filed, method) values (%s,%s,%s,%s,%s) on conflict do nothing",
+                        (i, donem, ni0 * (1 + 0.03 * q), filed, "FY" if donem.month == 12 else "FY+YTD-YTDpy"))
+    # temettu ve bolunme
+    ca = []
+    for i, isin, m, ad, tip, para in hisseler[:20]:
+        for yil in (2023, 2024, 2025):
+            ca.append((i, dt.date(yil, 5, 15), "dividend", round(rnd.uniform(0.2, 3.0), 2), None, None))
+    ca.append((hisseler[3][0], dt.date(2025, 7, 1), "split", None, 2.0, 1.0))
+    execute_values(cur, "insert into corporate_actions (instrument_id, d, kind, amount, numerator, denominator) values %s", ca)
+    cur.execute("insert into depo_olcum (olculdu, db_bayt, fiyat_satir, son_fiyat_gunu) values (now() - interval '1 day', 700000000, 9000000, %s), (now(), 705000000, 9004000, %s)",
+                (son_gun, son_gun))
+    cur.execute(oran_hesapla.GORUNUM_SQL)
+    conn.commit()
+    cur.execute("select count(*), count(*) filter (where reliable), count(pe), count(pb) from valuation_current")
+    sonuc = cur.fetchone()
+    conn.close()
+    return sonuc
+
+
+if __name__ == "__main__":
+    print("yuklendi (hisse, guvenilir, F/K, PD/DD):", yukle(sys.argv[1]))

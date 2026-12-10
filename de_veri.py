@@ -1,0 +1,137 @@
+"""Faz 1 ekran - veri katmani. Yalniz OKUR (salt okunur oturum). Streamlit'e bagimli degildir; her fonksiyon (url, ...) alir ve pandas DataFrame dondurur.
+Onbellekleme app.py'de st.cache_data ile yapilir. Tum tutarlar avro bazli valuation_current gorunumunden gelir (bkz. oran_hesapla.py)."""
+import datetime as dt
+
+import pandas as pd
+
+CS = "CS"
+FON_TURLERI = ("ETF", "ETC", "ETN")
+
+
+def _sorgu(url, sql, params=None):
+    import psycopg2
+    conn = psycopg2.connect(url, connect_timeout=20)
+    try:
+        conn.set_session(readonly=True, autocommit=True)
+        cur = conn.cursor()
+        cur.execute(sql, params)
+        kolonlar = [c[0] for c in cur.description]
+        return pd.DataFrame(cur.fetchall(), columns=kolonlar)
+    finally:
+        conn.close()
+
+
+OZET_SQL = """
+select count(*) filter (where listed) as toplam,
+       count(*) filter (where listed and instrument_type = 'CS') as hisse,
+       count(*) filter (where listed and instrument_type = 'ETF') as etf,
+       count(*) filter (where listed and instrument_type = 'ETC') as etc,
+       count(*) filter (where listed and instrument_type = 'ETN') as etn,
+       (select max(last_date) from price_status) as son_fiyat,
+       (select max(d) from fx_rates) as son_kur,
+       (select count(*) from valuation_current) as fiyatli_hisse,
+       (select count(*) from valuation_current where reliable) as guvenilir
+from instruments
+"""
+
+HISSE_SQL = """
+select v.instrument_id, v.isin, v.mnemonic, v.name, v.price_currency, v.price_date, v.price_eur, v.mcap_eur, v.pe, v.pb,
+       v.adr_suspect, v.stale_price, v.multi_class_suspect, v.extreme_value, v.reliable,
+       (v.ni_raw is null or v.eq_raw is null) as eksik_temel,
+       v.ni_eur, v.eq_eur, v.shares, v.ni_asof, v.eq_asof, v.sh_asof, v.ni_src, v.eq_src, v.sh_src, v.price_raw,
+       case when p1.close > 0 then (v.price_raw / p1.close - 1) * 100 end as d1,
+       case when pm.close > 0 then (v.price_raw / pm.close - 1) * 100 end as m1,
+       case when py.close > 0 then (v.price_raw / py.close - 1) * 100 end as y1
+from valuation_current v
+left join lateral (select close from prices where instrument_id = v.instrument_id and d < v.price_date order by d desc limit 1) p1 on true
+left join lateral (select close from prices where instrument_id = v.instrument_id and d <= v.price_date - 30 order by d desc limit 1) pm on true
+left join lateral (select close from prices where instrument_id = v.instrument_id and d <= v.price_date - 365 order by d desc limit 1) py on true
+order by v.mcap_eur desc nulls last, v.name
+"""
+
+FON_SQL = """
+select i.instrument_id, i.isin, i.mnemonic, i.name, i.instrument_type as tur, i.currency, px.d as price_date, px.close as price_raw,
+       case when pr.close > 0 then (px.close / pr.close - 1) * 100 end as d1
+from instruments i
+left join lateral (select d, close from prices where instrument_id = i.instrument_id order by d desc limit 1) px on true
+left join lateral (select close from prices where instrument_id = i.instrument_id and d < px.d order by d desc limit 1) pr on true
+where i.listed and i.instrument_type = any(%s)
+order by i.instrument_type, i.name
+"""
+
+FIYAT_SQL = "select d, close, volume from prices where instrument_id = %s and d >= %s order by d"
+
+TEMEL_GECMIS_SQL = """
+select 'ni' as kalem, as_of, filed as yayim, value, 'EDGAR' as kaynak, 'USD' as para from edgar_ttm_hist where instrument_id = %(i)s
+union all
+select 'eq', as_of, filed, value, 'EDGAR', 'USD' from edgar_eq_hist where instrument_id = %(i)s
+union all
+select case when k.name in ('NetIncome', 'NetIncomeCommonStockholders') then 'ni' else 'eq' end, f.as_of, null::date, f.value, 'Yahoo', f.currency
+from fundamentals f join fundamental_items k on k.code = f.item
+where f.instrument_id = %(i)s and f.ptype = 'A' and k.name in ('NetIncome', 'StockholdersEquity')
+order by 1, 2
+"""
+
+TEMETTU_SQL = ("select d, kind, amount, numerator, denominator from corporate_actions where instrument_id = %s order by d desc limit 60")
+
+KUR_SQL = """
+select currency, d, rate, lag_rate from (
+    select currency, d, rate, lag(rate) over (partition by currency order by d) as lag_rate,
+           row_number() over (partition by currency order by d desc) as rn
+    from fx_rates where d >= (select max(d) from fx_rates) - 40) z
+where rn = 1 order by currency
+"""
+
+KUR_GECMIS_SQL = "select d, rate from fx_rates where currency = %s and d >= %s order by d"
+
+SAGLIK_SQL = {
+    "gun": "select d, count(*) as adet from prices where d >= (select max(last_date) from price_status) - 20 group by 1 order by 1 desc limit 10",
+    "durum": "select status, count(*) as adet from price_status group by 1 order by 2 desc",
+    "temel": "select status, count(*) as adet from fundamentals_status group by 1 order by 2 desc",
+    "db": "select pg_database_size(current_database()) / 1048576.0 as mb",
+    "olcum": "select olculdu, db_bayt / 1048576.0 as mb, fiyat_satir from depo_olcum order by olculdu desc limit 12",
+}
+
+
+def ozet(url):
+    return _sorgu(url, OZET_SQL).iloc[0].to_dict()
+
+
+def hisseler(url):
+    return _sorgu(url, HISSE_SQL)
+
+
+def fonlar(url):
+    return _sorgu(url, FON_SQL, (list(FON_TURLERI),))
+
+
+def fiyat_gecmisi(url, instrument_id, gun):
+    bas = dt.date.today() - dt.timedelta(days=gun)
+    return _sorgu(url, FIYAT_SQL, (int(instrument_id), bas))
+
+
+def temel_gecmisi(url, instrument_id):
+    return _sorgu(url, TEMEL_GECMIS_SQL, {"i": int(instrument_id)})
+
+
+def temettuler(url, instrument_id):
+    return _sorgu(url, TEMETTU_SQL, (int(instrument_id),))
+
+
+def kurlar(url):
+    return _sorgu(url, KUR_SQL)
+
+
+def kur_gecmisi(url, para, gun):
+    return _sorgu(url, KUR_GECMIS_SQL, (para, dt.date.today() - dt.timedelta(days=gun)))
+
+
+def saglik(url):
+    """Saglik raporu tablolari sozlugu; tablo yoksa (ornegin depo_olcum henuz olusmadiysa) bos DataFrame."""
+    cikti = {}
+    for ad, sql in SAGLIK_SQL.items():
+        try:
+            cikti[ad] = _sorgu(url, sql)
+        except Exception:
+            cikti[ad] = pd.DataFrame()
+    return cikti
