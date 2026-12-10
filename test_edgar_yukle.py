@@ -41,5 +41,21 @@ ok(h["MSFT"] == (789019, "MICROSOFT CORP") and len(h) == 2, "ticker haritasi oku
 ok(E.cik_bul(h, "BRK.B")[0] == 1067983 and E.cik_bul(h, "msft")[0] == 789019 and E.cik_bul(h, "YOK") is None and E.cik_bul(h, None) is None,
    "ticker yazim varyantlari (BRK.B / BRK-B) bulunur")
 
+import temel_yukle as T
+bas = [(1652044, "Alphabet Inc.", T._norm("Alphabet Inc.")), (1067983, "BERKSHIRE HATHAWAY INC", T._norm("BERKSHIRE HATHAWAY INC")),
+       (5, "Berkshire Hathaway Energy Co", T._norm("Berkshire Hathaway Energy Co")), (7, "Apple Inc.", T._norm("Apple Inc."))]
+a = E.ad_adaylari("ALPHABET INC.CL.A DL-,00", bas)
+ok([c[0] for c in a] == [1652044], "ad adaylari: ilk anlamli sozcukle bulunur")
+ok([c[0] for c in E.ad_adaylari("BERKSHIRE HATHAWAY A DL", bas)] == [1067983, 5] and E.ad_adaylari("", bas) == [] and E.ad_adaylari("XQZ CORP", bas) == [],
+   "ad adaylari: birden cok aday, bos ad ve bulunamayan ad")
+
+ref = {"eq": {dt.date(2026, 9, 30): 100.0}, "ni": {dt.date(2025, 12, 31): [20.0, 19.0]}}
+dv = [(0, dt.date(2026, 9, 30), E.SIFIR_TARIH, 100.2, dt.date(2026, 11, 1), "10-Q"),
+      (0, dt.date(2026, 6, 30), E.SIFIR_TARIH, 100.0, dt.date(2026, 8, 1), "10-Q"),
+      (1, dt.date(2025, 12, 31), dt.date(2025, 1, 1), 19.05, dt.date(2026, 2, 1), "10-K"),
+      (1, dt.date(2026, 9, 30), dt.date(2026, 7, 1), 7.0, dt.date(2026, 11, 1), "10-Q")]
+ok(E.eslesme_say(dv, ref) == 2, "finansal eslesme: ozkaynak (%0,5 icinde) + yillik net kar (iki Yahoo degerinden biri); ceyreklik net kar ve farkli tarih sayilmaz")
+ok(E.eslesme_say(dv, {"eq": {dt.date(2026, 9, 30): 150.0}, "ni": {}}) == 0, "farkli degerler eslesme saymaz")
+
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

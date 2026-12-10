@@ -38,8 +38,10 @@ create table if not exists edgar_map (
     cik           integer not null,
     ticker        text,
     sec_name      text,
-    resolved_on   date not null
+    resolved_on   date not null,
+    how           text
 );
+alter table edgar_map add column if not exists how text;
 create table if not exists edgar_facts (
     instrument_id integer  not null,
     concept       smallint not null,   -- 0 StockholdersEquity, 1 NetIncomeLoss, 2 EntityCommonStockSharesOutstanding
@@ -186,22 +188,76 @@ def ticker_adaylari(isin, yahoo_sembolu):
     return adaylar[:4]
 
 
-def coz(girdi, harita):
-    """(iid, isin, ad, yahoo_sembolu) -> ('ok', cik, ticker, sec_adi) | ('yok', not)."""
+def ad_adaylari(ad, basliklar, en_fazla=4):
+    """Xetra adinin ilk anlamli sozcugunu iceren SEC sirket basliklari (tekil CIK)."""
+    import temel_yukle as T
+    tok = None
+    for x in (ad or "").replace("+", " ").replace("&", " ").replace(".", " ").replace("-", " ").split():
+        n = T._norm(x)
+        if len(n) >= 3 and n not in T.DURDURMA and not n.isdigit():
+            tok = n[:5]
+            break
+    if not tok:
+        return []
+    out, gorulen = [], set()
+    for cik, baslik, norm in basliklar:
+        if tok in norm and cik not in gorulen:
+            gorulen.add(cik)
+            out.append((cik, None, baslik))
+            if len(out) >= en_fazla:
+                break
+    return out
+
+
+def coz(girdi, harita, basliklar):
+    """(iid, isin, ad, yahoo_sembolu) -> ('ok', cik, ticker, sec_adi) | ('aday', [(cik, ticker, sec_adi)]) | ('yok', not).
+    'aday': isim kontrolunu gecemedi ya da ticker bulunamadi; finansal dogrulamaya gonderilir."""
     import temel_yukle as T
     iid, isin, ad, ys = girdi
     adaylar = ticker_adaylari(isin, ys)
-    if not adaylar:
-        return ("yok", "ABD borsasi ticker'i bulunamadi")
-    isim_hata = None
+    bulunan = []
     for t in adaylar:
         b = cik_bul(harita, t)
         if not b:
             continue
         if T.isim_uyumlu(ad, b[1]):
             return ("ok", b[0], t, b[1])
-        isim_hata = f"isim uyusmuyor: {ad[:20]} / {b[1][:30]}"
-    return ("yok", isim_hata or "SEC ticker listesinde yok")
+        bulunan.append((b[0], t, b[1]))
+    if not bulunan:
+        bulunan = ad_adaylari(ad, basliklar)
+    if bulunan:
+        return ("aday", bulunan)
+    return ("yok", "ABD borsasi ticker'i bulunamadi" if not adaylar else "SEC ticker listesinde yok")
+
+
+def yahoo_referans(cur, idler):
+    """{iid: {'eq': {as_of: deger}, 'ni': {as_of: [degerler]}}} - Yahoo USD ozkaynak (Q/A) ve yillik net kar."""
+    ref = {i: {"eq": {}, "ni": {}} for i in idler}
+    if not idler:
+        return ref
+    cur.execute("select f.instrument_id, k.name, f.ptype, f.as_of, f.value from fundamentals f join fundamental_items k on k.code = f.item "
+                "where f.instrument_id = any(%s) and f.currency = 'USD' and ((k.name = 'StockholdersEquity' and f.ptype in ('Q', 'A')) "
+                "or (k.name in ('NetIncome', 'NetIncomeCommonStockholders') and f.ptype = 'A'))", (list(idler),))
+    for iid, ad, pt, as_of, val in cur.fetchall():
+        if ad == "StockholdersEquity":
+            ref[iid]["eq"][as_of] = val
+        else:
+            ref[iid]["ni"].setdefault(as_of, []).append(val)
+    return ref
+
+
+def eslesme_say(degerler, ref):
+    """EDGAR degerleri (ayikla ciktisi) ile Yahoo referansi ayni donem sonunda %0,5 icinde kac kez uyusuyor."""
+    n = 0
+    for kod, as_of, bas, val, _f, _form in degerler:
+        if kod == 0:
+            y = ref["eq"].get(as_of)
+            if y and abs(val / y - 1) < 0.005:
+                n += 1
+        elif kod == 1 and 350 <= (as_of - bas).days <= 380:
+            if any(y and abs(val / y - 1) < 0.005 for y in ref["ni"].get(as_of, [])):
+                n += 1
+    return n
 
 
 def _sec_cek(girdi):
@@ -342,6 +398,8 @@ def calistir(url, ua):
         print(f"HATA: SEC ticker listesi alinamadi (HTTP {kod}). User-Agent kabul edilmemis olabilir; hicbir sey yazilmadi.")
         return 4
     harita = cik_haritasi(tj)
+    import temel_yukle as T
+    basliklar = [(int(v['cik_str']), str(v['title']), T._norm(str(v['title']))) for v in tj.values() if 'cik_str' in v and 'title' in v]
     print(f"SEC ticker listesi: {len(harita)} sembol")
     cur.execute("select i.instrument_id, i.isin, i.name, m.yahoo_symbol from instruments i "
                 "left join symbol_map m using (instrument_id) where i.listed and i.instrument_type = 'CS' "
@@ -357,20 +415,40 @@ def calistir(url, ua):
         bekleyen = [h for h in hisseler if h[0] not in mevcut]
         for b in range(0, len(bekleyen), PARCA):
             parca = bekleyen[b:b + PARCA]
-            sonuc = list(ex.map(lambda g: coz(g, harita), parca))
-            haritalar, durumlar = [], []
+            sonuc = list(ex.map(lambda g: coz(g, harita, basliklar), parca))
+            haritalar, durumlar, adayli = [], [], []
             for (iid, isin, ad, _ys), s in zip(parca, sonuc):
-                if s[0] == "ok":
-                    haritalar.append((iid, s[1], s[2], s[3][:80], bugun))
+                if s[0] == "aday":
+                    adayli.append((iid, s[1]))
+                elif s[0] == "ok":
+                    haritalar.append((iid, s[1], s[2], s[3][:80], bugun, "isim"))
                     mevcut[iid] = s[1]
                     sayim["eslesti"] += 1
                 else:
                     durumlar.append((iid, "no_map", bugun, None, (s[1] or "")[:120]))
                     yok_say[s[1].split(":")[0]] = yok_say.get(s[1].split(":")[0], 0) + 1
+            # finansal dogrulama: isim kontrolunu gecemeyen adaylar, Yahoo ile ayni donemde >= 2 deger uyusursa kabul edilir
+            if adayli:
+                ref = yahoo_referans(cur, [a[0] for a in adayli])
+                cekilecek = sorted({c[0] for _i, ad_ in adayli for c in ad_})
+                facts = {}
+                for cik, kod_, j_ in ex.map(lambda c: (c, *sec_getir(ua, FACTS_URL.format(cik=c))), cekilecek):
+                    facts[cik] = ayikla(j_, bugun) if kod_ == 200 and j_ else []
+                for iid, ad_ in adayli:
+                    en_iyi = max(((eslesme_say(facts.get(c[0], []), ref[iid]), c) for c in ad_), key=lambda z: z[0])
+                    if en_iyi[0] >= 2:
+                        c = en_iyi[1]
+                        haritalar.append((iid, c[0], c[1], c[2][:80], bugun, f"finansal dogrulama ({en_iyi[0]} deger)"))
+                        mevcut[iid] = c[0]
+                        sayim["eslesti"] += 1
+                        sayim["dogrulama"] = sayim.get("dogrulama", 0) + 1
+                    else:
+                        durumlar.append((iid, "no_map", bugun, None, ("aday dogrulanamadi: " + "; ".join(x[2][:25] for x in ad_))[:120]))
+                        yok_say["aday dogrulanamadi"] = yok_say.get("aday dogrulanamadi", 0) + 1
             if haritalar:
-                execute_values(cur, "insert into edgar_map (instrument_id, cik, ticker, sec_name, resolved_on) values %s "
+                execute_values(cur, "insert into edgar_map (instrument_id, cik, ticker, sec_name, resolved_on, how) values %s "
                                "on conflict (instrument_id) do update set cik=excluded.cik, ticker=excluded.ticker, "
-                               "sec_name=excluded.sec_name, resolved_on=excluded.resolved_on", haritalar)
+                               "sec_name=excluded.sec_name, resolved_on=excluded.resolved_on, how=excluded.how", haritalar)
             if durumlar:
                 execute_values(cur, "insert into edgar_status (instrument_id, status, fetched_on, n_values, note) values %s "
                                "on conflict (instrument_id) do update set status=excluded.status, fetched_on=excluded.fetched_on, "
