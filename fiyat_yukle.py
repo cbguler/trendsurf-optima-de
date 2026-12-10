@@ -19,6 +19,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 
+from saklama import kesim_tarihi
+
 BERLIN = ZoneInfo("Europe/Berlin")
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/124.0.0.0 Safari/537.36")
@@ -202,7 +204,7 @@ def calistir(conn_url, pilot):
             girdiler = []
             for iid, mn, para, tur in parca:
                 d = durum.get(iid)
-                p1 = 0
+                p1 = int(dt.datetime.combine(kesim_tarihi(bugun), dt.time(0), dt.timezone.utc).timestamp())   # yeni enstruman: yalniz saklama penceresi
                 if d and d[0] == "ok" and d[1]:
                     p1 = int(dt.datetime.combine(d[1] - dt.timedelta(days=YENIDEN_CEKME_GUN), dt.time(0),
                                                  dt.timezone.utc).timestamp())

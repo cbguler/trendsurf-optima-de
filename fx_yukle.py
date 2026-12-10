@@ -19,6 +19,8 @@ import sys
 import time
 import zipfile
 
+from saklama import kesim_tarihi
+
 URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.zip"
 UA = {"User-Agent": "Mozilla/5.0 (trendsurf-optima-de; veri-yukleme)"}
 GERI_GUN = 10      # artimli calismada kac gun geriden yeniden yazilir
@@ -102,7 +104,7 @@ def calistir(url):
     conn.commit()
     cur.execute("select max(d) from fx_rates")
     mevcut = cur.fetchone()[0]
-    esik = (mevcut - dt.timedelta(days=GERI_GUN)) if mevcut else dt.date(1900, 1, 1)
+    esik = (mevcut - dt.timedelta(days=GERI_GUN)) if mevcut else kesim_tarihi(dt.datetime.now(dt.timezone.utc).date())
     yazilacak = [x for x in satirlar if x[0] >= esik]
     t0 = time.time()
     try:
