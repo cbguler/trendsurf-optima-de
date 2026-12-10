@@ -346,3 +346,14 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - Hata duzeltildi: yil_araliklari, kesim silinecek en eski verinin yiliyla ayni yildaysa bos liste donuyordu (hicbir sey silinmezdi); test eklendi.
 - Gecis (Bahri karari, secenek 1): birikmis 11 aylik fazla veri (Ocak-Kasim 2016) birlikte bir kez silinir: kesim 01.12.2016. Rapor: prices 316.888 (%4,7), corporate_actions 1.434, fx_rates 7.316, fundamentals 1 satir. Birlestirmeden sonra workflow `uygula=true` ile calistirilacak.
 - Boyut tahmini (DOGRULANMADI; 5.240 enstruman sabit, 1,32 milyon satir/yil, 75 bayt/satir varsayimi): kalici durumda fiyat ~990 MB + diger ~90 MB = ~1,08 GB; gercek buyume depo_olcum kayitlarindan izlenecek.
+
+## 10.12.2026 - Faz 1: Streamlit ekrani v0.1 (dal faz1-ekran)
+- Istek (Bahri): Turkiye uygulamasina benzer arayuz; ek olarak Turkce, Almanca, Ingilizce dil secimi.
+- Dosyalar: app.py (ekran), de_i18n.py (3 dilli metinler, tr/de 1.234,56 - en 1,234.56 sayi bicimi, tarih), de_tema.py (Turkiye ile ayni palet: zemin #f0f4f8, kenar cubugu #d0e4ff, lacivert #1b2a4a), de_veri.py (salt okunur veri katmani; oturum readonly), .streamlit/config.toml, logo.png ve favicon.png (Turkiye uygulamasindan), requirements.txt (Streamlit Cloud).
+- Sayfalar: Ana Sayfa (sayilar, en cok yukselen/dusen 8 guvenilir hisse), Hisseler (arama, yalniz guvenilir, piyasa degeri/F-K/PD-DD filtreleri, siralama; satir secince fiyat+hacim grafigi, avro piyasa degeri/F-K/PD-DD, temel veriler, EDGAR yayim tarihli gecmis, temettu ve bolunmeler), ETF/ETC/ETN, Doviz Kurlari (ECB), Veri Sagligi, Yardim.
+- Dil: kenar cubugundan secilir, URL'de ?dil=de ile de acilir; varsayilan Turkce. Metinler de_i18n.py'de tek yerde; test_de_i18n.py her metnin uc dilde dolu ve yer tutucularin ayni oldugunu denetler.
+- Fiyat grafigi KAPANIS cizgisidir (mum degil): veritabaninda acilis/yuksek/dusuk yok. Donemler 1 ay - 10 yil.
+- Testler: test_de_i18n.py 11/11; test_ekran.py (yerel Postgres + sentetik veri, ekran_test_verisi.py ile) 26/26: sorgular, salt okunur oturum, 6 sayfa x 3 dil hatasiz. Sentetik veri yalniz gelistirme icin; EKRAN_DEMO=1 ile ekranda "DEMO VERISI" seridi cikar (uretimde bu degisken tanimli degil).
+- Gercek veride dogrulama (Ekran Kontrol workflow'u, salt okunur): 1.674 fiyatli hisse, 1.648 guvenilir, F/K 1.280, PD/DD 1.572 (valuation_current ile ayni); 3.838 fon (3.240 ETF, 389 ETN, 209 ETC; 269 fiyatsiz); hisse listesi 4,0 sn, fiyat gecmisi 10 yil 1,5 sn, kurlar 1,3 sn, saglik 5,5 sn. Ekran sonuclari 10 dk (saglik 30 dk) onbellekte tutulur.
+- Bilinen sinirlar: grafik tarih ekseni ay adlari Ingilizce gelir (Plotly); ADR/cok sinifli hisse sayisi sorunlari ekranda kalite etiketiyle gosterilir; giris/kullanici yonetimi YOK - uygulama Streamlit Cloud'da ozel (yalniz davet edilen e-postalar) yayinlanmali.
+- Siradaki: Streamlit Cloud'a dagitim (Bahri): repo cbguler/trendsurf-optima-de, ana dosya app.py, Secrets'a NEON_DB_URL, paylasimi ozel yap.
