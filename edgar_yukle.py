@@ -306,11 +306,13 @@ select count(*) as cift,
        count(*) filter (where abs(e.toplam / y.value - 1) < 0.05 or abs(e.en_buyuk / y.value - 1) < 0.05) as ikisinden_biri,
        count(*) filter (where e.n > 1) as cok_sinif_gorunen
 from e join y using (instrument_id)"""),
-    ("YAYIM GECIKMESI (filed - as_of, gun): form ailesine gore medyan ve %90", """
+    ("YAYIM GECIKMESI (ILK bildirim tarihi - as_of, gun): ilk bildirimin form ailesine gore medyan ve %90", """
+with ilk as (select instrument_id, as_of, min(filed) as filed, (array_agg(form order by filed))[1] as form
+             from edgar_facts where concept = 0 group by 1, 2)
 select case when form like '10-K%' or form like '20-F%' or form like '40-F%' then 'yillik' else 'ceyreklik' end as tur,
        count(*), percentile_cont(0.5) within group (order by filed - as_of) as medyan,
-       percentile_cont(0.9) within group (order by filed - as_of) as yuzde90
-from edgar_facts where concept = 0 group by 1"""),
+       percentile_cont(0.9) within group (order by filed - as_of) as yuzde90, max(filed - as_of) as en_uzun
+from ilk where as_of >= current_date - 730 group by 1"""),
 ]
 
 UYUMSUZ_SQL = [
