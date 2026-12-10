@@ -24,3 +24,4 @@ jobs:
         env:
           NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          RAPOR_SADECE: ${{ github.event_name == 'push' && '1' || '' }}

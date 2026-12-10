@@ -283,6 +283,47 @@ where f.concept = 2 and (i.name ilike 'BERKSHIRE%' or i.name ilike 'ALPHABET%') 
 ]
 
 
+
+EK_SQL = [
+    ("ESLESMEYEN", """
+select i.mnemonic, i.isin, left(i.name, 24), s.status, left(coalesce(s.note, ''), 70)
+from instruments i left join edgar_status s using (instrument_id) left join edgar_map m using (instrument_id)
+where i.listed and i.instrument_type = 'CS' and left(i.isin, 2) in ('US', 'CA') and (m.instrument_id is null or s.status <> 'ok')
+order by s.status, i.mnemonic"""),
+    ("BERKSHIRE / ALPHABET / SHOPIFY", """
+select i.mnemonic, left(i.name, 20), m.ticker, f.as_of, f.value, f.filed, f.form
+from edgar_facts f join instruments i using (instrument_id) join edgar_map m using (instrument_id)
+where f.concept = 2 and (i.name ilike 'BERKSHIRE%' or i.name ilike 'ALPHABET%' or i.name ilike 'SHOPIFY%')
+order by i.mnemonic, f.filed desc limit 12"""),
+    ("YAHOO DAHA YENI OZKAYNAK (EDGAR'da en yeni donem eski)", """
+with e as (select distinct on (instrument_id) instrument_id, as_of, form from edgar_facts where concept = 0
+           order by instrument_id, as_of desc),
+y as (select f.instrument_id, max(f.as_of) as as_of from fundamentals f join fundamental_items k on k.code = f.item
+      where k.name = 'StockholdersEquity' and f.ptype in ('Q', 'A') group by 1)
+select i.mnemonic, left(i.name, 20), e.as_of, e.form, y.as_of, (select max(x.as_of) from edgar_facts x where x.instrument_id = e.instrument_id and x.concept = 1)
+from e join y using (instrument_id) join instruments i using (instrument_id) where e.as_of < y.as_of order by y.as_of desc limit 12"""),
+    ("EDGAR'DA OZKAYNAK HIC YOK", """
+select count(*) from edgar_status s where s.status = 'ok' and not exists
+    (select 1 from edgar_facts f where f.instrument_id = s.instrument_id and f.concept = 0)"""),
+]
+
+
+def rapor(cur):
+    for baslik, sql in KIYAS_SQL:
+        cur.execute(sql)
+        kolonlar = [d[0] for d in cur.description]
+        for r in cur.fetchall():
+            print("KIYAS", baslik, dict(zip(kolonlar, r)))
+    for baslik, sql in UYUMSUZ_SQL:
+        cur.execute(sql)
+        for r in cur.fetchall():
+            print("  ", baslik, r)
+    for baslik, sql in EK_SQL:
+        cur.execute(sql)
+        for r in cur.fetchall():
+            print("  ", baslik, r)
+
+
 def calistir(url, ua):
     import psycopg2
     from psycopg2.extras import execute_values
@@ -292,6 +333,10 @@ def calistir(url, ua):
     cur.execute(SEMA_SQL)
     conn.commit()
     bugun = dt.datetime.now(dt.timezone.utc).date()
+    if os.environ.get("RAPOR_SADECE") == "1":
+        rapor(cur)
+        conn.close()
+        return 0
     kod, tj = sec_getir(ua, TICKER_URL)
     if kod != 200:
         print(f"HATA: SEC ticker listesi alinamadi (HTTP {kod}). User-Agent kabul edilmemis olabilir; hicbir sey yazilmadi.")
@@ -384,15 +429,7 @@ def calistir(url, ua):
     db = cur.fetchone()[0]
     print(f"TAMAM: {json.dumps(durum_say)}; eslesmeyen {len(hisseler) - len(mevcut)}; edgar_facts {n} satir, {boyut/1048576:.1f} MB; "
           f"veritabani {db/1048576:.1f} MB; sure {time.time()-t0:.0f} sn")
-    for baslik, sql in KIYAS_SQL:
-        cur.execute(sql)
-        kolonlar = [d[0] for d in cur.description]
-        for r in cur.fetchall():
-            print("KIYAS", baslik, dict(zip(kolonlar, r)))
-    for baslik, sql in UYUMSUZ_SQL:
-        cur.execute(sql)
-        for r in cur.fetchall():
-            print("  ", baslik, r)
+    rapor(cur)
     p = os.environ.get("GITHUB_STEP_SUMMARY")
     if p:
         with open(p, "a", encoding="utf-8") as f:
