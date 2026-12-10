@@ -279,3 +279,23 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
   (data.sec.gov, ucretsiz, anahtarsiz, XBRL companyfacts, `filed` yayim tarihi var, ceyreklik 10-Q); AB icin ESEF (yalniz yillik, filings.xbrl.org JSON API,
   eksik olabilir) ve ESAP (veri toplama 07.2026'da basladi, kamuya erisim 07.2027). Unternehmensregister/Bundesanzeiger resmi ama insan arayuzlu.
   Karar bekliyor: EDGAR ile ABD hisselerinin mali tablo ve hisse sayisini dogrulamak/ikame etmek.
+
+## 10.12.2026 - Faz 1: SEC EDGAR (ABD/Kanada ISIN'li hisseler) ve Yahoo karsilastirmasi
+- Zamanlanmis kosular (kontrol): fiyat (08.12 slotu 09.12 02:30 UTC'de) ve kur kosulari basarili, fakat GitHub zamanlamasi 9-14 saat gecikiyor;
+  09.12 fiyat slotu 10.12 06:20 UTC'ye kadar hic calismadi. Yahoo gunluk barlarinda son gunun kapanisi saatlerce bos geliyor (09.12 bari 14 saat sonra bile None);
+  kod bos kapanisi atiyor, sonraki kosu 10 gunluk ust uste bindirmeyle dolduruyor. 08.12 icin yalniz 448/5.243 enstrumanin son gunu 08.12 idi (dogrulanmadi varsayim:
+  Yahoo son gun kapanisini ertesi gun isliyor, fiyatlar 1 gun geriden gelebilir). `saglik_kontrol.py` (salt okunur rapor) eklendi.
+- SEC kurali: iletisim e-postali User-Agent zorunlu (yoksa 403). GitHub secret `SEC_USER_AGENT` (Bahri ekledi). E-posta kodda yok.
+- `edgar_yukle.py`: ISIN (US/CA) -> ticker (symbol_map ya da Yahoo ISIN aramasi) -> SEC CIK; SEC adi ile Xetra adi uyusmazsa ya da ticker yoksa aday SEC sirketleri
+  Yahoo ile FINANSAL DOGRULAMA'ya girer (ayni donem sonunda >= 2 deger %0,5 icinde uyusursa kabul). Sonuc: 842 hisseden 833 eslesti (816 isimle, 17 finansal dogrulamayla:
+  Alphabet, Berkshire, HP, IBM, 3M, GE Aerospace, AT&T, PG&E ...), 830'unda us-gaap verisi var; eslesmeyen 9 (IFRS/40-F/20-F: BioNTech, Alibaba ADR, Kinross, Eldorado,
+  Nutrien vb. ya da yeni: Anthropic). Yanlis adaylar dogrulamada elendi (Barrick->Abacus, Sernova->Sinovac, Energy Fuels->Eaton Vance).
+- Tablolar: edgar_map, edgar_facts (86.988 satir, 9,9 MB; ozkaynak, net kar sureli, kapak hisse sayisi; as_of, start, value, filed, form), edgar_status. Veritabani 737,8 MB.
+- Karsilastirma (Yahoo vs EDGAR): ozkaynak 644 ayni-tarihli cift, %98,3 (633) %0,5 icinde, %99,1 (638) %5 icinde; yillik net kar 2.670 cift, %99,2 %0,5 icinde;
+  hisse sayisi 702 cift, %95,7 (672) %5 icinde (uyumsuzlar iki yonlu, ornek Waters EDGAR 98,3M / Yahoo 196,5M).
+  Yahoo 52/53 haftalik mali takvimli sirketlerde donem sonunu ay sonuna yuvarliyor (26.09 -> 30.09; Apple, Cisco, AMD, Intel, Pfizer ...): Yahoo as_of tam donem sonu degil.
+- YAYIM GECIKMESI (ilk bildirim tarihi - donem sonu): ceyreklik medyan 34 gun (%90: 39), yillik medyan 51 gun (%90: 59). Geriye donuk testte as_of + bu gecikme kullanilabilir;
+  EDGAR'da gercek `filed` tarihi var.
+- SINIR: companyfacts cok sinifli sirketlerde (Alphabet, Berkshire, Shopify, Liberty, Lennar) kapak hisse sayisini VERMIYOR (boyutlu veri disarida); bu sirketlerin hisse sayisi
+  EDGAR'dan alinamiyor, cok sinif sorunu EDGAR ile cozulmedi.
+- Karar bekliyor: EDGAR'i ABD hisselerinde esas alma (valuation_current'ta ozkaynak/net kar/hisse sayisi, EDGAR varsa onu kullan, yoksa Yahoo) ve haftalik zamanlama.
