@@ -321,3 +321,11 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
   yayim gecikmesi medyan 36, %90 55 gun; Yahoo karsilastirmasi: yillik net kar 3.065 donemde %1 icinde 2.980 (%97,2); TTM 1.278 donemde 1.261 (%98,7); ozkaynak 5.906 donemde 5.750 %0,5 icinde (%97,4).
 - Uzun gecikmeli satirlar: 254 sirkette 507 donem, ilk yayim 120 gunden sonra (en uzun 955 gun). Neden: sirket o donemde halka acik/XBRL'li degildi (ornegin SPAC birlesmesi) ve veri ilk kez sonraki bir bildirimde karsilastirma olarak gorundu. Yayim tarihi dogru tutuldugu icin look-ahead yok, backtest o tarihten once kullanmaz.
 - Depo: veritabani 763,6 MB / 1024 MB (kalan ~260 MB). Fiyat buyumesi tahmini ~0,4 MB/gun (DOGRULANMADI, olculecek).
+
+## 10.12.2026 - Faz 1: depo olcumu (dal faz1-depo-olcum)
+- saglik_kontrol.py artik depo raporu da veriyor ve her calismada `depo_olcum` tablosuna (zaman, db_bayt, fiyat_satir, son_fiyat_gunu) bir satir yaziyor; gercek buyume bu kayitlardan okunacak.
+- Olcum (10.12.2026): veritabani 763,6 MB. prices 666,2 MB (tablo 463,6 + indeks 202,4), 9.315.614 satir, satir basina 75 bayt, 24 Mart 1995'ten beri. Digerleri: edgar_facts 30,1; fundamentals 29,5; fx_rates 15,6; corporate_actions 4,5; edgar gecmis 2x2,4.
+- Fiyat buyumesi: son ~60 gunde gunluk ortalama 4.871 yeni satir = ~0,35 MB/gun = ~88 MB/yil (252 islem gunu). Yillik satir: 2016 346.650 ... 2025 870.709, 2026 1.020.473 (enstruman sayisi 1.421 -> 5.242).
+- Karar (Bahri): 10 yillik veri tutulur, her yeni yila girerken en eski yil silinir. Takvim kurali onerisi: yil Y'de `d >= (Y-10)-01-01` tutulur (2026'da 2016'dan itibaren). Fiyat satiri: 2016+ = 6.677.991 satir (~478 MB, simdikinden ~188 MB az).
+- DIKKAT: DELETE dosya boyutunu kuculmez (Neon boyutu dosya boyutuna gore sayar); bos kalan sayfalar sonraki eklemelerde yeniden kullanilir. VACUUM FULL / yeni tabloya kopya gecici iki kat yer ister (666 + 478 MB > 1 GB), bu yuzden uygulanamaz. Bu yuzden silme ile boyut hemen dusmez, ~188 MB'lik alan sonraki ~2 yilin buyumesini karsilar.
+- Tahmin (DOGRULANMADI, varsayim: enstruman sayisi 5.240 sabit, 1,32 milyon satir/yil, 75 bayt/satir): fiyat tablosu 10 yil kurali ile 2030 sonunda ~780 MB, kalici durumda (her yil tam doluyken, 11 takvim yili) ~1,09 GB; digerleri ~90 MB. Yani ~2033-2035'ten sonra 1 GB'a sigmaz; o zamana kadar olculerek yeniden bakilir.
