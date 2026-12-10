@@ -338,3 +338,11 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - Yukleyiciler pencereye uyduruldu: fiyat_yukle yeni enstrumani yalniz kesimden itibaren ceker (onceden tum gecmis), fx_yukle ilk yuklemede yalniz kesimden itibaren yazar. EDGAR ayikla 3650 gunluk kayan pencere olarak kaldi (kesimden dar, cakisma yok).
 - Ilk temizlik henuz UYGULANMADI (Bahri onayi bekliyor): `Yillik Temizlik` workflow'u uygula=true ve zorla=false ile (%28,3 < %40).
 - Not: DELETE dosya boyutunu kuculmez; ~188 MB'lik bos alan sonraki ~2 yilin buyumesini karsilar. Yillik 2 Ocak temizligi ayni mantikla yeniden kullanilacak alan acar.
+
+## 10.12.2026 - Faz 1: saklama kurali aylik takip (dal faz1-saklama-aylik) - onceki yillik kurali gunceller
+- Ilk silme (yillik kurala gore, kesim 01.01.2016) yapildi: prices 2.637.623, corporate_actions 9.584, fx_rates 135.886 satir; veritabani dosyasi 763,6 MB (kuculmez).
+- Karar (Bahri): pencere TAM 10 yil, aylik takip. Her ayin 1'inde `kesim = (yil-10) yilinin ayni ayinin 1'i`; kesimden onceki her sey silinir, yani her ay tam bir ay. Ornek: 01.01.2027 -> Aralik 2016 silinir; 01.02.2027 -> Ocak 2017. Ayni ay icinde kesim ayni (gecikmeli zamanlanmis calisma sonucu degistirmez). Pencere hep 10 yil + icinde bulunulan ay.
+- Dosya adlari: aylik_temizlik.py, test_aylik_temizlik.py, .github/workflows/aylik_temizlik.yml (zamanlama `23 3 1 * *`; elle calistirilinca varsayilan RAPOR, silmek icin uygula=true). Yukleyiciler (fiyat_yukle, fx_yukle) ayni kesim_tarihi'ni kullanir.
+- Hata duzeltildi: yil_araliklari, kesim silinecek en eski verinin yiliyla ayni yildaysa bos liste donuyordu (hicbir sey silinmezdi); test eklendi.
+- Gecis (Bahri karari, secenek 1): birikmis 11 aylik fazla veri (Ocak-Kasim 2016) birlikte bir kez silinir: kesim 01.12.2016. Rapor: prices 316.888 (%4,7), corporate_actions 1.434, fx_rates 7.316, fundamentals 1 satir. Birlestirmeden sonra workflow `uygula=true` ile calistirilacak.
+- Boyut tahmini (DOGRULANMADI; 5.240 enstruman sabit, 1,32 milyon satir/yil, 75 bayt/satir varsayimi): kalici durumda fiyat ~990 MB + diger ~90 MB = ~1,08 GB; gercek buyume depo_olcum kayitlarindan izlenecek.
