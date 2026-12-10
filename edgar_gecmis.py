@@ -109,6 +109,15 @@ def calistir(url):
 
 
 RAPOR_SQL = [
+    ("TESHIS: yayim tarihi donem sonundan once olan satirlar", """
+select 'ttm', i.mnemonic, h.as_of, h.filed, h.method, h.value from edgar_ttm_hist h join instruments i using (instrument_id) where h.filed < h.as_of
+union all
+select 'ozkaynak', i.mnemonic, h.as_of, h.filed, '', h.value from edgar_eq_hist h join instruments i using (instrument_id) where h.filed < h.as_of limit 10"""),
+    ("TESHIS: gecikmesi 120 gunden uzun satirlar (sayi, en eski donem sonu, en yeni donem sonu)", """
+select count(*), min(as_of), max(as_of), count(distinct instrument_id) from edgar_ttm_hist where filed - as_of > 120"""),
+    ("TESHIS: gecikmesi 120 gunden uzun en uzun 8 TTM satiri", """
+select i.mnemonic, h.as_of, h.filed, h.filed - h.as_of, h.method from edgar_ttm_hist h join instruments i using (instrument_id)
+where h.filed - h.as_of > 120 order by h.filed - h.as_of desc limit 8"""),
     ("DERINLIK: en eski donem sonu ve sirket basina medyan donem sayisi", """
 select min(as_of), max(as_of), count(distinct instrument_id),
        (select percentile_cont(0.5) within group (order by n) from (select count(*) n from edgar_ttm_hist group by instrument_id) z)
