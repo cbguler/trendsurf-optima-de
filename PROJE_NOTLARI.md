@@ -329,3 +329,12 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - Karar (Bahri): 10 yillik veri tutulur, her yeni yila girerken en eski yil silinir. Takvim kurali onerisi: yil Y'de `d >= (Y-10)-01-01` tutulur (2026'da 2016'dan itibaren). Fiyat satiri: 2016+ = 6.677.991 satir (~478 MB, simdikinden ~188 MB az).
 - DIKKAT: DELETE dosya boyutunu kuculmez (Neon boyutu dosya boyutuna gore sayar); bos kalan sayfalar sonraki eklemelerde yeniden kullanilir. VACUUM FULL / yeni tabloya kopya gecici iki kat yer ister (666 + 478 MB > 1 GB), bu yuzden uygulanamaz. Bu yuzden silme ile boyut hemen dusmez, ~188 MB'lik alan sonraki ~2 yilin buyumesini karsilar.
 - Tahmin (DOGRULANMADI, varsayim: enstruman sayisi 5.240 sabit, 1,32 milyon satir/yil, 75 bayt/satir): fiyat tablosu 10 yil kurali ile 2030 sonunda ~780 MB, kalici durumda (her yil tam doluyken, 11 takvim yili) ~1,09 GB; digerleri ~90 MB. Yani ~2033-2035'ten sonra 1 GB'a sigmaz; o zamana kadar olculerek yeniden bakilir.
+
+## 10.12.2026 - Faz 1: 10 yillik saklama kurali (dal faz1-saklama)
+- Karar (Bahri): 10 yillik veri tutulur, her yeni yila girerken en eski yil silinir. Kural saklama.py'de: yil Y'de `tarih >= (Y-10)-01-01` tutulur (2026'da 2016-01-01; 01.01.2027'de 2016 silinir). Pencere yil icinde 10'dan 11 takvim yilina buyur.
+- yillik_temizlik.py: fiyat, kurumsal islemler, kur, temel veri, EDGAR tablolarindan kesimden eski satirlari siler (yil yil parcali), price_status.first_date'i gunceller, VACUUM (ANALYZE) calistirir.
+  Varsayilan RAPOR modudur (silmez). Silme: workflow'u elle `uygula=true` ile ya da 2 Ocak zamanlamasiyla. Guvenlik: tek seferde fiyat satirlarinin %40'indan fazlasi silinecekse durur (ZORLA=1 ile asilir).
+- Rapor (10.12.2026, silinmedi): prices 2.637.623 satir (%28,3; 9.315.614 -> 6.677.991), corporate_actions 9.584, fx_rates 135.886 (%61,1; ~9,5 MB); fundamentals ve EDGAR tablolari 0 (zaten 2016'dan itibaren).
+- Yukleyiciler pencereye uyduruldu: fiyat_yukle yeni enstrumani yalniz kesimden itibaren ceker (onceden tum gecmis), fx_yukle ilk yuklemede yalniz kesimden itibaren yazar. EDGAR ayikla 3650 gunluk kayan pencere olarak kaldi (kesimden dar, cakisma yok).
+- Ilk temizlik henuz UYGULANMADI (Bahri onayi bekliyor): `Yillik Temizlik` workflow'u uygula=true ve zorla=false ile (%28,3 < %40).
+- Not: DELETE dosya boyutunu kuculmez; ~188 MB'lik bos alan sonraki ~2 yilin buyumesini karsilar. Yillik 2 Ocak temizligi ayni mantikla yeniden kullanilacak alan acar.
