@@ -60,6 +60,15 @@ create table if not exists edgar_status (
     note          text,
     updated_at    timestamptz default now()
 );
+create table if not exists edgar_ttm (
+    instrument_id integer primary key,
+    as_of         date not null,              -- son bildirilen donemin sonu
+    value         double precision not null,  -- son 12 ay net kar (TURETILMIS: FY + YTD - onceki yil YTD)
+    filed         date not null,              -- son donemin ILK bildirim (dosyalama) tarihi
+    method        text not null,              -- FY ya da FY+YTD-YTDpy
+    updated_at    timestamptz default now()
+);
+alter table edgar_ttm enable row level security;
 alter table edgar_map enable row level security;
 alter table edgar_facts enable row level security;
 alter table edgar_status enable row level security;
@@ -150,6 +159,50 @@ def ayikla(j, bugun, yil=YIL_SINIRI):
             goruldu.add(anahtar)
             cikti.append((kod, bitis, baslangic, float(val), filed, x.get("form")))
     return cikti
+
+
+def _sinif(as_of, start):
+    n = (as_of - start).days
+    if 350 <= n <= 380:
+        return "FY"
+    if 260 <= n <= 280:
+        return "9M"
+    if 170 <= n <= 190:
+        return "6M"
+    if 80 <= n <= 100:
+        return "3M"
+    return None
+
+
+def ttm_hesapla(satirlar):
+    """[(as_of, start, deger, filed)] net kar kayitlarindan son 12 ay net kar.
+    Son donem yillik ise o deger; degilse YTD (3/6/9 ay) + onceki mali yil - onceki yilin ayni donem YTD'si (TURETILMIS).
+    Eksik parca varsa None. Donuste (as_of, ttm, ilk_bildirim_tarihi, yontem)."""
+    d = {}
+    for as_of, bas, val, filed in satirlar:
+        e = d.get((as_of, bas))
+        if e is None:
+            d[(as_of, bas)] = [val, filed, filed]
+        else:
+            if filed > e[1]:
+                e[0], e[1] = val, filed
+            if filed < e[2]:
+                e[2] = filed
+    ent = [(a, b, v[0], v[2], _sinif(a, b)) for (a, b), v in d.items()]
+    ent = [x for x in ent if x[4]]
+    if not ent:
+        return None
+    son = max(x[0] for x in ent)
+    en_uzun = max((x for x in ent if x[0] == son), key=lambda x: (x[0] - x[1]).days)
+    a, b, v, f, s = en_uzun
+    if s == "FY":
+        return (a, v, f, "FY")
+    onceki_ytd = [x for x in ent if x[4] == s and abs((a - x[0]).days - 365) <= 8 and abs((b - x[1]).days - 365) <= 8]
+    onceki_fy = [x for x in ent if x[4] == "FY" and abs((x[0] - (b - dt.timedelta(days=1))).days) <= 10]
+    if not onceki_ytd or not onceki_fy:
+        return None
+    fy = max(onceki_fy, key=lambda x: x[0])
+    return (a, fy[2] + v - onceki_ytd[0][2], f, "FY+YTD-YTDpy")
 
 
 def cik_haritasi(j):
@@ -306,6 +359,13 @@ select count(*) as cift,
        count(*) filter (where abs(e.toplam / y.value - 1) < 0.05 or abs(e.en_buyuk / y.value - 1) < 0.05) as ikisinden_biri,
        count(*) filter (where e.n > 1) as cok_sinif_gorunen
 from e join y using (instrument_id)"""),
+    ("NET KAR TTM (turetilmis): EDGAR TTM ile Yahoo TTM NetIncome (donem sonu 5 gun icinde)", """
+select count(*) as cift, count(*) filter (where abs(e.value / nullif(y.value, 0) - 1) < 0.01) as uyumlu_yuzde_bir,
+       count(*) filter (where abs(e.value / nullif(y.value, 0) - 1) < 0.05) as uyumlu_yuzde_bes,
+       (select count(*) from edgar_ttm) as edgar_ttm_sirket, (select count(*) from edgar_ttm where method = 'FY') as yillik_donemde
+from edgar_ttm e join (select distinct on (f.instrument_id) f.instrument_id, f.as_of, f.value from fundamentals f
+      join fundamental_items k on k.code = f.item where k.name = 'NetIncome' and f.ptype = 'T' and f.currency = 'USD'
+      order by f.instrument_id, f.as_of desc) y on y.instrument_id = e.instrument_id and abs(y.as_of - e.as_of) <= 5"""),
     ("YAYIM GECIKMESI (ILK bildirim tarihi - as_of, gun): ilk bildirimin form ailesine gore medyan ve %90", """
 with ilk as (select instrument_id, as_of, min(filed) as filed, (array_agg(form order by filed))[1] as form
              from edgar_facts where concept = 0 group by 1, 2)
@@ -470,12 +530,15 @@ def calistir(url, ua):
         satir, durum_say = 0, {}
         for b in range(0, len(hedef), PARCA):
             parca = hedef[b:b + PARCA]
-            degerler, durumlar = [], []
+            degerler, durumlar, ttmler = [], [], []
             for iid, kod, j in ex.map(_sec_cek, parca):
                 if kod == 200 and j:
                     v = ayikla(j, bugun)
                     if v:
                         degerler += [(iid,) + x for x in v]
+                        tt = ttm_hesapla([(x[1], x[2], x[3], x[4]) for x in v if x[0] == 1])
+                        if tt:
+                            ttmler.append((iid,) + tt)
                         durumlar.append((iid, "ok", bugun, len(v), None))
                         durum_say["ok"] = durum_say.get("ok", 0) + 1
                     else:
@@ -492,6 +555,10 @@ def calistir(url, ua):
                     execute_values(cur, "insert into edgar_facts (instrument_id, concept, as_of, start_d, value, filed, form) "
                                    "values %s on conflict do nothing", [(d[0], d[1], d[2], d[3], d[4], d[5], d[6]) for d in degerler],
                                    page_size=5000)
+                if ttmler:
+                    execute_values(cur, "insert into edgar_ttm (instrument_id, as_of, value, filed, method) values %s "
+                                   "on conflict (instrument_id) do update set as_of=excluded.as_of, value=excluded.value, "
+                                   "filed=excluded.filed, method=excluded.method, updated_at=now()", ttmler)
                 execute_values(cur, "insert into edgar_status (instrument_id, status, fetched_on, n_values, note) values %s "
                                "on conflict (instrument_id) do update set status=case when edgar_status.status='ok' and "
                                "excluded.status<>'ok' then edgar_status.status else excluded.status end, "

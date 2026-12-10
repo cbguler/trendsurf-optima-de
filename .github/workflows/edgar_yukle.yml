@@ -1,10 +1,12 @@
 name: EDGAR Yukle
 # Faz 1: ABD/Kanada ISIN'li hisseler icin SEC EDGAR XBRL verisi (ozkaynak, net kar, hisse sayisi, yayim tarihi) ve Yahoo ile karsilastirma.
-# Gerekli secret'lar: NEON_DB_URL ve SEC_USER_AGENT ("Ad Soyad eposta" - SEC iletisim kurali). Elle ya da dal tetiklemesiyle calisir.
+# Gerekli secret'lar: NEON_DB_URL ve SEC_USER_AGENT ("Ad Soyad eposta" - SEC iletisim kurali). Haftalik zamanlama (cumartesi); elle ya da dal tetiklemesiyle de calisir. Zamanlanmis calisma yalniz main dalinda tetiklenir; dal tetiklemesi yalniz rapor modudur.
 on:
+  schedule:
+    - cron: "37 6 * * 6"
   workflow_dispatch:
   push:
-    branches: [faz1-edgar]
+    branches: [faz1-edgar-esas]
     paths: [edgar_yukle.py, test_edgar_yukle.py, .github/workflows/edgar_yukle.yml]
 concurrency:
   group: edgar-yukle

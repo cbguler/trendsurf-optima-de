@@ -57,5 +57,21 @@ dv = [(0, dt.date(2026, 9, 30), E.SIFIR_TARIH, 100.2, dt.date(2026, 11, 1), "10-
 ok(E.eslesme_say(dv, ref) == 2, "finansal eslesme: ozkaynak (%0,5 icinde) + yillik net kar (iki Yahoo degerinden biri); ceyreklik net kar ve farkli tarih sayilmaz")
 ok(E.eslesme_say(dv, {"eq": {dt.date(2026, 9, 30): 150.0}, "ni": {}}) == 0, "farkli degerler eslesme saymaz")
 
+D = dt.date
+q = [(D(2025, 12, 31), D(2025, 1, 1), 400.0, D(2026, 2, 10)), (D(2026, 9, 30), D(2026, 1, 1), 330.0, D(2026, 11, 5)),
+     (D(2025, 9, 30), D(2025, 1, 1), 280.0, D(2025, 11, 5)), (D(2026, 9, 30), D(2026, 7, 1), 120.0, D(2026, 11, 5)),
+     (D(2026, 6, 30), D(2026, 1, 1), 210.0, D(2026, 8, 5)), (D(2025, 12, 31), D(2025, 1, 1), 401.0, D(2026, 3, 1))]
+r = E.ttm_hesapla(q)
+ok(r is not None and r[0] == D(2026, 9, 30) and r[1] == 401.0 + 330.0 - 280.0 and r[2] == D(2026, 11, 5) and r[3] == "FY+YTD-YTDpy",
+   f"TTM = son FY (yeniden bildirilen son deger) + YTD - onceki yil YTD; ilk bildirim tarihi: {r}")
+ok(E.ttm_hesapla([(D(2025, 12, 31), D(2025, 1, 1), 400.0, D(2026, 2, 10))]) == (D(2025, 12, 31), 400.0, D(2026, 2, 10), "FY"),
+   "son donem yillikse TTM = yillik deger")
+ok(E.ttm_hesapla([(D(2026, 9, 30), D(2026, 1, 1), 330.0, D(2026, 11, 5))]) is None, "onceki yil YTD / onceki FY yoksa TTM yok")
+ok(E.ttm_hesapla([]) is None and E.ttm_hesapla([(D(2026, 9, 30), D(2026, 6, 1), 5.0, D(2026, 11, 5))]) is None, "bos ya da tanimsiz sure: TTM yok")
+q52 = [(D(2025, 9, 27), D(2024, 9, 29), 100.0, D(2025, 11, 1)), (D(2026, 6, 27), D(2025, 9, 28), 80.0, D(2026, 8, 1)),
+       (D(2025, 6, 28), D(2024, 9, 29), 70.0, D(2025, 8, 1))]
+r2 = E.ttm_hesapla(q52)
+ok(r2 is not None and r2[1] == 100.0 + 80.0 - 70.0, f"52/53 haftalik takvim (birkac gun kayma) toleransi: {r2}")
+
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

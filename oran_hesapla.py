@@ -4,7 +4,10 @@ Gorunum her okumada guncel veriden hesaplanir (zamanlama gerekmez). Kurallar (Ba
   * Fiyat: Xetra'daki son kapanis (prices). Xetra para birimi EUR degilse ECB kuruyla euroya cevrilir.
   * Piyasa degeri (mcap_eur) = fiyat_eur x hisse sayisi. Hisse sayisi: son donemin OrdinarySharesNumber'i, yoksa ShareIssued
     (kaynak `sh_src` sutununda). Hisse sayisi donem sonundaki degerdir, bugunku degil.
-  * Net kar: son TTM NetIncomeCommonStockholders (ayni donemde ya da daha yeniyse), yoksa TTM NetIncome (`ni_src`).
+  * KAYNAK SECIMI (10.12.2026 karari): ABD/Kanada hisselerinde EDGAR varsa ve donemi Yahoo'dan en fazla 15 gun eski degilse EDGAR, yoksa Yahoo.
+    EDGAR net kar TTM'i TURETILMISTIR (son FY + YTD - onceki yil YTD); kaynak sutunlari ni_src / eq_src / sh_src, yayim tarihleri
+    ni_filed / eq_filed / sh_filed (yalniz EDGAR satirlarinda dolu). EDGAR degerleri USD'dir, ECB kuruyla euroya cevrilir.
+  * Net kar (Yahoo): son TTM NetIncomeCommonStockholders (ayni donemde ya da daha yeniyse), yoksa TTM NetIncome (`ni_src`).
   * Ozkaynak: en son ceyreklik ya da yillik StockholdersEquity.
   * Mali tablo tutari, kendi para biriminden euroya, KENDI DONEM SONUNDAKI (as_of) ECB kuruyla cevrilir; o tarihte kur yoksa
     (hafta sonu, tatil) 10 gune kadar onceki en son kur alinir; daha eskiyse kur yok sayilir ve oran bos kalir (ornegin RUB 2022 sonrasi).
@@ -29,23 +32,64 @@ px as (
     select distinct on (instrument_id) instrument_id, d as price_date, close
     from prices order by instrument_id, d desc
 ),
-ni as (
+ni_y as (
     select distinct on (f.instrument_id) f.instrument_id, f.as_of, f.currency, f.value, k.name as src
     from fundamentals f join fundamental_items k on k.code = f.item
     where f.ptype = 'T' and k.name in ('NetIncomeCommonStockholders', 'NetIncome')
     order by f.instrument_id, f.as_of desc, (k.name = 'NetIncome')
 ),
-eq as (
+eq_y as (
     select distinct on (f.instrument_id) f.instrument_id, f.as_of, f.currency, f.value
     from fundamentals f join fundamental_items k on k.code = f.item
     where f.ptype in ('Q', 'A') and k.name = 'StockholdersEquity'
     order by f.instrument_id, f.as_of desc
 ),
-sh as (
+sh_y as (
     select distinct on (f.instrument_id) f.instrument_id, f.as_of, f.value, k.name as src
     from fundamentals f join fundamental_items k on k.code = f.item
     where f.ptype in ('Q', 'A') and k.name in ('OrdinarySharesNumber', 'ShareIssued') and f.value > 0
     order by f.instrument_id, f.as_of desc, (k.name = 'ShareIssued')
+),
+ed_ni as (
+    select instrument_id, as_of, value, filed from edgar_ttm
+),
+ed_eq as (
+    select distinct on (instrument_id) instrument_id, as_of, value,
+           min(filed) over (partition by instrument_id, as_of) as filed
+    from edgar_facts where concept = 0 order by instrument_id, as_of desc, filed desc
+),
+ed_sh as (
+    select instrument_id, max(as_of) as as_of, max(value) as value, max(filed) as filed
+    from (select z.*, max(filed) over (partition by instrument_id) as mf, count(*) over (partition by instrument_id, filed) as n
+          from (select distinct instrument_id, as_of, filed, value from edgar_facts where concept = 2 and value > 0) z) w
+    where filed = mf and n = 1 group by instrument_id
+),
+-- Kaynak secimi: EDGAR (resmi, yayim tarihli) varsa ve donemi Yahoo'dan en fazla 15 gun eski degilse EDGAR, yoksa Yahoo.
+ni as (
+    select instrument_id, case when ke then e_as_of else y_as_of end as as_of, case when ke then 'USD' else y_cur end as currency,
+           case when ke then e_val else y_val end as value,
+           case when ke then 'EDGAR TTM (turetilmis)' else y_src end as src, case when ke then e_filed end as filed
+    from (select coalesce(e.instrument_id, y.instrument_id) as instrument_id, e.as_of as e_as_of, e.value as e_val, e.filed as e_filed,
+                 y.as_of as y_as_of, y.currency as y_cur, y.value as y_val, y.src as y_src,
+                 (e.instrument_id is not null and (y.as_of is null or e.as_of >= y.as_of - 15)) as ke
+          from ed_ni e full join ni_y y on y.instrument_id = e.instrument_id) z
+),
+eq as (
+    select instrument_id, case when ke then e_as_of else y_as_of end as as_of, case when ke then 'USD' else y_cur end as currency,
+           case when ke then e_val else y_val end as value, case when ke then 'EDGAR' else 'Yahoo' end as src,
+           case when ke then e_filed end as filed
+    from (select coalesce(e.instrument_id, y.instrument_id) as instrument_id, e.as_of as e_as_of, e.value as e_val, e.filed as e_filed,
+                 y.as_of as y_as_of, y.currency as y_cur, y.value as y_val,
+                 (e.instrument_id is not null and (y.as_of is null or e.as_of >= y.as_of - 15)) as ke
+          from ed_eq e full join eq_y y on y.instrument_id = e.instrument_id) z
+),
+sh as (
+    select instrument_id, case when ke then e_as_of else y_as_of end as as_of, case when ke then e_val else y_val end as value,
+           case when ke then 'EDGAR kapak sayfasi' else y_src end as src, case when ke then e_filed end as filed
+    from (select coalesce(e.instrument_id, y.instrument_id) as instrument_id, e.as_of as e_as_of, e.value as e_val, e.filed as e_filed,
+                 y.as_of as y_as_of, y.value as y_val, y.src as y_src,
+                 (e.instrument_id is not null and (y.as_of is null or e.as_of >= y.as_of - 15)) as ke
+          from ed_sh e full join sh_y y on y.instrument_id = e.instrument_id) z
 ),
 ham as (
 select
@@ -65,7 +109,8 @@ select
          then (px.close / case when i.currency = 'EUR' then 1.0 else fp.rate end * sh.value) / (ni.value / fn.rate) end as pe,
     case when eq.value > 0 and fe.rate is not null and sh.value is not null and px.close is not null
               and (i.currency = 'EUR' or fp.rate is not null)
-         then (px.close / case when i.currency = 'EUR' then 1.0 else fp.rate end * sh.value) / (eq.value / fe.rate) end as pb
+         then (px.close / case when i.currency = 'EUR' then 1.0 else fp.rate end * sh.value) / (eq.value / fe.rate) end as pb,
+    ni.filed as ni_filed, eq.src as eq_src, eq.filed as eq_filed, sh.filed as sh_filed
 from instruments i
 join px on px.instrument_id = i.instrument_id
 left join ni on ni.instrument_id = i.instrument_id
@@ -102,6 +147,8 @@ def calistir(url):
     import psycopg2
     conn = psycopg2.connect(url, connect_timeout=30)
     cur = conn.cursor()
+    import edgar_yukle
+    cur.execute(edgar_yukle.SEMA_SQL)
     cur.execute(GORUNUM_SQL)
     conn.commit()
     cur.execute("select count(*), count(price_eur), count(shares), count(ni_eur), count(eq_eur), count(mcap_eur), count(pe), count(pb) "
@@ -118,6 +165,12 @@ def calistir(url):
                 "count(*) filter (where ni_raw is null), count(*) filter (where eq_raw is null), count(*) filter (where shares is null) "
                 "from valuation_current")
     print("BOS NEDENLERI (net kar<=0, ozkaynak<=0, net kar yok, ozkaynak yok, hisse sayisi yok):", cur.fetchone())
+    cur.execute("select eq_src, count(*) from valuation_current group by 1 order by 2 desc")
+    print("OZKAYNAK KAYNAGI:", cur.fetchall())
+    cur.execute("select count(*) filter (where ni_filed is not null), count(*) filter (where eq_filed is not null), "
+                "count(*) filter (where sh_filed is not null), percentile_cont(0.5) within group (order by current_date - ni_filed), "
+                "percentile_cont(0.5) within group (order by current_date - sh_filed) from valuation_current")
+    print("EDGAR YAYIM TARIHLI (net kar, ozkaynak, hisse; medyan yas gun: net kar, hisse):", cur.fetchone())
     cur.execute("select sh_src, count(*) from valuation_current group by 1 order by 2 desc")
     print("HISSE KAYNAGI:", cur.fetchall())
     cur.execute("select ni_src, count(*) from valuation_current group by 1 order by 2 desc")
