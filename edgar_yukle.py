@@ -4,7 +4,7 @@ Amac: Yahoo verisini resmi kaynakla karsilastirmak ve YAYIM TARIHINI (`filed`) e
   * Eslestirme: Xetra ISIN -> ABD ticker (symbol_map ya da Yahoo ISIN aramasi) -> SEC company_tickers.json ile CIK;
     SEC sirket adi ile Xetra adi karsilastirilir, uyusmayan eslesme kabul edilmez. Sonuc `edgar_map` tablosunda.
   * Veri: data.sec.gov/api/xbrl/companyfacts/CIK##########.json; us-gaap StockholdersEquity (anlik), NetIncomeLoss (sureli),
-    dei EntityCommonStockSharesOutstanding (kapak sayfasi hisse sayisi). Yalniz 10-K/10-Q/20-F/40-F ailesi, son 4 yil.
+    dei EntityCommonStockSharesOutstanding (kapak sayfasi hisse sayisi). Yalniz 10-K/10-Q/20-F/40-F ailesi, son 10 yil.
     `edgar_facts`: her degerin donem sonu (as_of), baslangici, tutari, yayim tarihi (filed), formu.
   * SEC kurali: saniyede en fazla 10 istek ve iletisim bilgisi iceren User-Agent. Ortam degiskeni SEC_USER_AGENT
     ("Ad Soyad eposta" bicimi) zorunludur; yoksa calisma baslamaz.
@@ -24,7 +24,7 @@ FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
 ISTEK_ARALIGI = 0.13          # sn; ~7,5 istek/sn (SEC siniri 10)
 ESZAMANLI = 4
 PARCA = 40
-YIL_SINIRI = 4
+YIL_SINIRI = 10
 FORMLAR = {"10-K", "10-K/A", "10-KT", "10-Q", "10-Q/A", "20-F", "20-F/A", "40-F", "40-F/A"}
 KAVRAMLAR = {("us-gaap", "StockholdersEquity", "USD"): 0,
              ("us-gaap", "NetIncomeLoss", "USD"): 1,
