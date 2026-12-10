@@ -116,12 +116,12 @@ def sayfa_home():
     a = st.columns(5)
     for c, (k, key) in zip(a, [("toplam", "m_total"), ("hisse", "m_stocks"), ("etf", "m_etf"), ("etc", "m_etc"), ("etn", "m_etn")]):
         c.metric(t(key), n(o[k], 0))
+    h = c_hisseler(URL)
     b = st.columns(4)
-    b[0].metric(t("m_priced"), n(o["fiyatli_hisse"], 0))
-    b[1].metric(t("m_reliable"), n(o["guvenilir"], 0))
+    b[0].metric(t("m_priced"), n(len(h), 0))
+    b[1].metric(t("m_reliable"), n(int(h["reliable"].sum()) if not h.empty else 0, 0))
     b[2].metric(t("m_last_price"), dtm(o["son_fiyat"]))
     b[3].metric(t("m_last_fx"), dtm(o["son_kur"]))
-    h = c_hisseler(URL)
     if not h.empty:
         son = h["price_date"].max()
         gh = h[h["reliable"] & (h["price_date"] == son) & h["d1"].notna()]

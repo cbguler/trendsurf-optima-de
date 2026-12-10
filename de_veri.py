@@ -28,9 +28,7 @@ select count(*) filter (where listed) as toplam,
        count(*) filter (where listed and instrument_type = 'ETC') as etc,
        count(*) filter (where listed and instrument_type = 'ETN') as etn,
        (select max(last_date) from price_status) as son_fiyat,
-       (select max(d) from fx_rates) as son_kur,
-       (select count(*) from valuation_current) as fiyatli_hisse,
-       (select count(*) from valuation_current where reliable) as guvenilir
+       (select max(d) from fx_rates) as son_kur
 from instruments
 """
 
