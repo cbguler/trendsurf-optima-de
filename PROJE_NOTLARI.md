@@ -299,3 +299,13 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - SINIR: companyfacts cok sinifli sirketlerde (Alphabet, Berkshire, Shopify, Liberty, Lennar) kapak hisse sayisini VERMIYOR (boyutlu veri disarida); bu sirketlerin hisse sayisi
   EDGAR'dan alinamiyor, cok sinif sorunu EDGAR ile cozulmedi.
 - Karar bekliyor: EDGAR'i ABD hisselerinde esas alma (valuation_current'ta ozkaynak/net kar/hisse sayisi, EDGAR varsa onu kullan, yoksa Yahoo) ve haftalik zamanlama.
+
+## 10.12.2026 - Faz 1: EDGAR esas kaynak (dal faz1-edgar-esas)
+- Karar (Bahri onayi): ABD/Kanada hisselerinde ozkaynak, net kar ve hisse sayisi icin EDGAR varsa ve donemi Yahoo'dan en fazla 15 gun eski degilse EDGAR esas, yoksa Yahoo.
+- Net kar TTM EDGAR'da yoktur, TURETILIR: son FY + YTD - onceki yil ayni donem YTD (52/53 haftalik takvim icin birkac gun tolerans); son donem yillikse FY.
+  `edgar_ttm` tablosu (instrument_id, as_of, value, filed, method). Yahoo TTM ile karsilastirma: 679 cift, %98,7 (670) %1 icinde; 772 sirkette TTM var (55'inde son donem yillik).
+- valuation_current: yeni kaynak sutunlari ni_src / eq_src / sh_src ve yayim tarihleri ni_filed / eq_filed / sh_filed (yalniz EDGAR satirlarinda dolu).
+  Dagilim: ozkaynak EDGAR 710 / Yahoo 954; net kar EDGAR 697 / Yahoo 962; hisse sayisi EDGAR kapak 627 / Yahoo 1.034. EDGAR degerlerinin medyan yasi (yayimdan beri) net kar 36, hisse 37 gun.
+  Kapsam: F/K 1.280, PD/DD 1.572; guvenilir 1.648; Apple gibi 52/53 haftalik sirketlerde donem sonu artik tam (26.09).
+- EDGAR zamanlamasi: edgar_yukle.yml haftalik (cumartesi 06:37 UTC), main'e alininca etkinlesir; ayrica elle calistirilabilir. Haftada ~2,5 dakika.
+- Siradaki: gecmis TTM / ozkaynak serisi (geriye donuk test icin yayim tarihli), Avrupa icin ESAP (07.2027), Streamlit ekrani.
