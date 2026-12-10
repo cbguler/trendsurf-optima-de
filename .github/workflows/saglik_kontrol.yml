@@ -3,7 +3,7 @@ name: Veri Sagligi Kontrolu
 on:
   workflow_dispatch:
   push:
-    branches: [faz1-edgar]
+    branches: [faz1-depo-olcum]
     paths: [saglik_kontrol.py, .github/workflows/saglik_kontrol.yml]
 jobs:
   rapor:
