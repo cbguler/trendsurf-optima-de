@@ -309,3 +309,15 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
   Kapsam: F/K 1.280, PD/DD 1.572; guvenilir 1.648; Apple gibi 52/53 haftalik sirketlerde donem sonu artik tam (26.09).
 - EDGAR zamanlamasi: edgar_yukle.yml haftalik (cumartesi 06:37 UTC), main'e alininca etkinlesir; ayrica elle calistirilabilir. Haftada ~2,5 dakika.
 - Siradaki: gecmis TTM / ozkaynak serisi (geriye donuk test icin yayim tarihli), Avrupa icin ESAP (07.2027), Streamlit ekrani.
+
+## 10.12.2026 - Faz 1: EDGAR gecmis serileri, yayim tarihli (dal faz1-edgar-gecmis)
+- EDGAR derinligi 4 yildan 10 yila cikarildi (YIL_SINIRI=10): edgar_facts 227.146 satir, 30,1 MB (4 yilda 9,9 MB idi). 831 sirket 'ok', 2 'no_data', 9 eslesmeyen.
+- Yeni edgar_gecmis.py (agsiz, yalniz edgar_facts'tan hesaplar; edgar_yukle.yml icinde yukleyiciden sonra calisir, her seferinde bastan uretir):
+  edgar_eq_hist (her donem sonu icin ILK bildirilen ozkaynak ve ilk bildirim tarihi) 28.794 satir; edgar_ttm_hist (her donem sonu icin yalniz o gune kadar bilinen verilerle turetilmis TTM net kar) 25.146 satir. Toplam 4,8 MB. 792 sirkette TTM serisi, sirket basina medyan 37 donem, en eski donem sonu 25.12.2016.
+- Geriye donuk test kurali (T tarihinde bilinen son deger): filed <= T olan satirlar arasinda as_of'u en buyuk olan:
+  select distinct on (instrument_id) * from edgar_ttm_hist where filed <= :T order by instrument_id, as_of desc, filed desc
+- Ilk bildirimden sonraki duzeltmeler (restatement) gecmis tablolara yansimaz; guncel degerler edgar_facts'ta kalir. Bu bilincli: o gun kamuya acik olan deger kullanilir.
+- Kontroller (hepsi workflow ciktisi): yayim tarihi donem sonundan once olan satir 0 (tek veri hatasi, 0P8 ozkaynak 30.09.2021 / bildirim 09.08.2021, filtreyle atildi); en son TTM edgar_ttm ile 774/774 ayni;
+  yayim gecikmesi medyan 36, %90 55 gun; Yahoo karsilastirmasi: yillik net kar 3.065 donemde %1 icinde 2.980 (%97,2); TTM 1.278 donemde 1.261 (%98,7); ozkaynak 5.906 donemde 5.750 %0,5 icinde (%97,4).
+- Uzun gecikmeli satirlar: 254 sirkette 507 donem, ilk yayim 120 gunden sonra (en uzun 955 gun). Neden: sirket o donemde halka acik/XBRL'li degildi (ornegin SPAC birlesmesi) ve veri ilk kez sonraki bir bildirimde karsilastirma olarak gorundu. Yayim tarihi dogru tutuldugu icin look-ahead yok, backtest o tarihten once kullanmaz.
+- Depo: veritabani 763,6 MB / 1024 MB (kalan ~260 MB). Fiyat buyumesi tahmini ~0,4 MB/gun (DOGRULANMADI, olculecek).
