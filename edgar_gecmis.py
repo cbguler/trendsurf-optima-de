@@ -40,6 +40,8 @@ def ozkaynak_gecmisi(satirlar):
     """[(as_of, deger, filed)] -> [(as_of, ilk bildirilen deger, ilk bildirim tarihi)] (donem sonuna gore tekil, sirali)."""
     ilk = {}
     for as_of, val, filed in satirlar:
+        if filed < as_of:   # bildirimden sonraki doneme etiketlenmis (veri hatasi): yayim tarihi olamaz, atilir
+            continue
         e = ilk.get(as_of)
         if e is None or filed < e[1]:
             ilk[as_of] = (val, filed)
@@ -50,6 +52,7 @@ def ttm_gecmisi(satirlar):
     """[(as_of, start, deger, filed)] net kar kayitlari -> [(as_of, ttm, filed, yontem)]: her donem sonu icin yalniz o donemin ilk bildirim
     tarihine kadar bilinen verilerle TTM. look-ahead yok: kullanilan her satirin filed'i hesaplanan satirin filed'ina esit ya da kucuk."""
     from edgar_yukle import ttm_hesapla
+    satirlar = [s for s in satirlar if s[3] >= s[0]]   # yayim tarihi donem sonundan once olan veri hatalari atilir
     ilk = {}
     for as_of, bas, val, filed in satirlar:
         k = as_of
@@ -134,12 +137,13 @@ from edgar_ttm_hist where as_of >= current_date - 1500"""),
 with son as (select distinct on (instrument_id) instrument_id, as_of, value from edgar_ttm_hist order by instrument_id, as_of desc)
 select count(*), count(*) filter (where abs(s.value / nullif(t.value, 0) - 1) < 0.001), count(*) filter (where s.as_of = t.as_of)
 from son s join edgar_ttm t using (instrument_id)"""),
-    ("YAHOO KARSILASTIRMA: donem sonu yillikken EDGAR TTM ile Yahoo yillik NetIncome / NetIncomeCommonStockholders (5 gun icinde)", """
-select count(*), count(*) filter (where abs(h.value / nullif(y.value, 0) - 1) < 0.01), count(*) filter (where abs(h.value / nullif(y.value, 0) - 1) < 0.05)
-from edgar_ttm_hist h join (select f.instrument_id, f.as_of, f.value from fundamentals f join fundamental_items k on k.code = f.item
-     where k.name in ('NetIncome', 'NetIncomeCommonStockholders') and f.ptype = 'A' and f.currency = 'USD') y
-  on y.instrument_id = h.instrument_id and abs(y.as_of - h.as_of) <= 5
-where h.method = 'FY'"""),
+    ("YAHOO KARSILASTIRMA: yillik donem (EDGAR FY) - Yahoo NetIncome ya da NetIncomeCommonStockholders'dan biri, 5 gun icinde: (donem sayisi, %1 icinde, %5 icinde)", """
+select count(*), count(*) filter (where e1), count(*) filter (where e5) from (
+  select h.instrument_id, h.as_of, bool_or(abs(h.value / nullif(y.value, 0) - 1) < 0.01) e1, bool_or(abs(h.value / nullif(y.value, 0) - 1) < 0.05) e5
+  from edgar_ttm_hist h join (select f.instrument_id, f.as_of, f.value from fundamentals f join fundamental_items k on k.code = f.item
+       where k.name in ('NetIncome', 'NetIncomeCommonStockholders') and f.ptype = 'A' and f.currency = 'USD') y
+    on y.instrument_id = h.instrument_id and abs(y.as_of - h.as_of) <= 5
+  where h.method = 'FY' group by h.instrument_id, h.as_of) z"""),
     ("YAHOO KARSILASTIRMA: TTM (Yahoo ceyreklik donemler, T) ile EDGAR TTM gecmisi (5 gun icinde)", """
 select count(*), count(*) filter (where abs(h.value / nullif(y.value, 0) - 1) < 0.01), count(*) filter (where abs(h.value / nullif(y.value, 0) - 1) < 0.05)
 from edgar_ttm_hist h join (select f.instrument_id, f.as_of, f.value from fundamentals f join fundamental_items k on k.code = f.item

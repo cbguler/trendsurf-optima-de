@@ -40,5 +40,10 @@ g3 = {x[0]: x for x in G.ttm_gecmisi(ni3)}
 ok(all(g2[k] == g3[k] for k in g2), "look-ahead yok: sonradan eklenen veri onceki donemlerin TTM'ini degistirmez")
 ok(G.ttm_gecmisi([]) == [] and G.ozkaynak_gecmisi([]) == [], "bos girdi bos cikti")
 
+# veri hatasi: yayim tarihi donem sonundan once
+ok(G.ozkaynak_gecmisi([(D(2021, 9, 30), 5.0, D(2021, 8, 9)), (D(2021, 6, 30), 4.0, D(2021, 8, 9))]) == [(D(2021, 6, 30), 4.0, D(2021, 8, 9))],
+   "ozkaynak: yayim tarihi donem sonundan once olan satir atilir")
+ok(G.ttm_gecmisi([(D(2021, 9, 30), D(2021, 1, 1), 5.0, D(2021, 8, 9))]) == [], "ttm: yayim tarihi donem sonundan once olan satir atilir")
+
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)
