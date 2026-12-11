@@ -1,0 +1,19 @@
+name: Evren Kesif
+on:
+  workflow_dispatch:
+  push:
+    branches: [faz1-evren-kesif]
+    paths: ["evren_kesif.py", ".github/workflows/evren_kesif.yml"]
+jobs:
+  kesif:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install psycopg2-binary
+      - run: python evren_kesif.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
