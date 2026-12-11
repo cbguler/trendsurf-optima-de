@@ -442,3 +442,11 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - 34 pazarin fiyati 0,001 EUR altinda (en dusuk 6e-8): "tam hisse" kurali kriptoda anlamsiz, kripto icin kesirli miktar gerekir (karar bekliyor).
 - Bugunku (UTC) mum eksik olabilir: yalniz kapanmis gunler alinmali.
 - Skora girebilecek (>=260 gun, taze, 24s hacim >= 10.000 EUR): 307.
+
+## Kripto yukleyici (11.12.2026, dal faz1-kripto-yukle; kripto_yukle.py, test_kripto_yukle.py 16/16)
+- Bahri'nin onaylari: (1) sicrama denetimi var, YALNIZ RAPORLANIR (veri silinmez/duzeltilmez); (2) kriptoda kesirli miktar (hisse/ETF/ETC tam adet) - optimizasyonda uygulanacak.
+- Tasarim: ayri tablo YOK; mevcut `instruments` (instrument_type 'CRYPTO', kimlik 2.000.000.000'dan, isin 'BITVAVO:BASE-EUR', mnemonic = taban simge, name = Bitvavo /assets adi) ve `prices` kullanilir. Boylece skor_hesapla kriptoyu otomatik 'CRYPTO' volatilite grubu olarak hesaplar. Kisit `instruments_instrument_type_check` CRYPTO'yu kabul edecek sekilde yazma aninda guncellenir.
+- Korumalar: evren_yukle.py CRYPTO satirlarina dokunmaz (eskiden listede olmayanlari 'listeden cikti' yapardi); fiyat_yukle.py CRYPTO'yu Yahoo'dan cekmez.
+- Kurallar: yalniz Bitvavo EUR ciftleri; stabil (EURC, USDC...) ve altin tokenlari (PAXG, XAUT) haric; yalniz kapanmis UTC gunleri; prices.close EUR kapanis, prices.volume EUR cirosu (taban hacim x kapanis); en fazla 1100 gun; sonraki calismalarda son ~10 gun yeniden yazilir.
+- Gercek rapor (11.12.2026, yalniz rapor): 419 pazar, 324.505 satir, mum cekme 230 sn; 30 gunden kisa gecmisli 5 yeni pazar; sicrama (+%300/-%75): ani (geri alinan) 1 (TAIKO 1.7.2026 +%476), kalici 2 (STRAX 5.4.2024 -%92, ZKJ 15.6.2025 -%84). Veritabani 766 MB / 1024, tahmini ek yazim ~15 MB.
+- Zamanlama YOK: kripto yukleme skor isinden (04:47 UTC) ONCE calismali; siralama karari bekliyor. Likidite suzgeci (24s hacim) ve kategori agirliklari optimizasyonda.
