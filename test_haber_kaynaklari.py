@@ -18,4 +18,8 @@ assert not yapay_zekaya_gidebilir(bild), "Bild yapay zekaya gitmemeli"
 welt = [k for k in KAYNAKLAR if k[0] == "Welt Wirtschaft"][0]
 assert not yapay_zekaya_gidebilir(welt), "Welt rsl.xml ai-input yasagi: yapay zekaya gitmemeli"
 assert not any(d.split()[0] in adlar for d in DISLANAN), "dislanan listede"
+for ad in ("FAZ Wirtschaft", "n-tv Wirtschaft", "Le Figaro Economie", "Le Monde Economie", "Franceinfo Economie", "BFM Business", "CNBC Markets", "RTE Business"):
+    k = [x for x in KAYNAKLAR if x[0] == ad][0]
+    assert not yapay_zekaya_gidebilir(k), f"{ad} Google-Extended yasagi: baslik modunda olmali"
+assert sum(yapay_zekaya_gidebilir(k) for k in KAYNAKLAR if k[4] != "resmi") == 14, "yapay zekaya gidebilen haber kaynagi sayisi"
 print(f"haber kaynagi {sum(k[4] != 'resmi' for k in KAYNAKLAR)}, resmi {sum(k[4] == 'resmi' for k in KAYNAKLAR)}: tamam")

@@ -19,30 +19,30 @@ KAYNAKLAR = [
     ("Handelsblatt Finanzen", "https://feeds.cms.handelsblatt.com/finanzen", "de", "DE", "gazete", "tam"),
     ("Tagesschau Wirtschaft", "https://www.tagesschau.de/wirtschaft/index~rss2.xml", "de", "DE", "kamu_yayinci", "tam"),
     ("DW Wirtschaft", "https://rss.dw.com/xml/rss-de-eco", "de", "DE", "kamu_yayinci", "tam"),
-    ("FAZ Wirtschaft", "https://www.faz.net/rss/aktuell/wirtschaft/", "de", "DE", "gazete", "tam"),
+    ("FAZ Wirtschaft", "https://www.faz.net/rss/aktuell/wirtschaft/", "de", "DE", "gazete", "baslik"),
     ("Sueddeutsche Wirtschaft", "https://rss.sueddeutsche.de/rss/Wirtschaft", "de", "DE", "gazete", "tam"),
     ("Spiegel Wirtschaft", "https://www.spiegel.de/wirtschaft/index.rss", "de", "DE", "gazete", "tam"),
     ("Welt Wirtschaft", "https://www.welt.de/feeds/section/wirtschaft.rss", "de", "DE", "gazete", "baslik"),
-    ("n-tv Wirtschaft", "https://www.n-tv.de/wirtschaft/rss", "de", "DE", "gazete", "tam"),
+    ("n-tv Wirtschaft", "https://www.n-tv.de/wirtschaft/rss", "de", "DE", "gazete", "baslik"),
     ("Focus Finanzen", "https://rss.focus.de/finanzen/", "de", "DE", "gazete", "tam"),
     ("Manager Magazin Finanzen", "https://www.manager-magazin.de/finanzen/index.rss", "de", "DE", "gazete", "tam"),
     ("Bild", "https://www.bild.de/feed/alles.xml", "de", "DE", "gazete", "baslik"),
     # --- Fransa
-    ("Le Figaro Economie", "https://www.lefigaro.fr/rss/figaro_economie.xml", "fr", "FR", "gazete", "tam"),
-    ("Le Monde Economie", "https://www.lemonde.fr/economie/rss_full.xml", "fr", "FR", "gazete", "tam"),
-    ("Franceinfo Economie", "https://www.francetvinfo.fr/economie.rss", "fr", "FR", "kamu_yayinci", "tam"),
-    ("BFM Business", "https://www.bfmtv.com/rss/economie/", "fr", "FR", "gazete", "tam"),
+    ("Le Figaro Economie", "https://www.lefigaro.fr/rss/figaro_economie.xml", "fr", "FR", "gazete", "baslik"),
+    ("Le Monde Economie", "https://www.lemonde.fr/economie/rss_full.xml", "fr", "FR", "gazete", "baslik"),
+    ("Franceinfo Economie", "https://www.francetvinfo.fr/economie.rss", "fr", "FR", "kamu_yayinci", "baslik"),
+    ("BFM Business", "https://www.bfmtv.com/rss/economie/", "fr", "FR", "gazete", "baslik"),
     # --- Ingiltere
     ("BBC Business", "https://feeds.bbci.co.uk/news/business/rss.xml", "en", "GB", "kamu_yayinci", "tam"),
     ("Sky News Business", "https://feeds.skynews.com/feeds/rss/business.xml", "en", "GB", "gazete", "tam"),
     ("Guardian Business", "https://www.theguardian.com/uk/business/rss", "en", "GB", "gazete", "tam"),
     # --- ABD
     ("NPR Business", "https://feeds.npr.org/1006/rss.xml", "en", "US", "kamu_yayinci", "tam"),
-    ("CNBC Markets", "https://www.cnbc.com/id/10000664/device/rss/rss.html", "en", "US", "gazete", "tam"),
+    ("CNBC Markets", "https://www.cnbc.com/id/10000664/device/rss/rss.html", "en", "US", "gazete", "baslik"),
     ("MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories", "en", "US", "gazete", "tam"),
     # --- Diger Avrupa
     ("Euronews", "https://www.euronews.com/rss", "en", "EU", "gazete", "tam"),
-    ("RTE Business", "https://www.rte.ie/feeds/rss/?index=/news/business/", "en", "IE", "kamu_yayinci", "tam"),
+    ("RTE Business", "https://www.rte.ie/feeds/rss/?index=/news/business/", "en", "IE", "kamu_yayinci", "baslik"),
     ("Yle News", "https://feeds.yle.fi/uutiset/v1/recent.rss?publisherIds=YLE_NEWS", "en", "FI", "kamu_yayinci", "tam"),
 ]
 
