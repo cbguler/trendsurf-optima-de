@@ -20,7 +20,8 @@ for profil, butce, n in [("Orta", 5000.0, 10), ("Cok Dusuk", 5000.0, 10), ("Cok 
     s = O.optimize(d, butce, O.RISK_AGIRLIK[ad], n, g)
     print("\n=== %s | %.0f EUR | %d varlik ===" % (ad, butce, n))
     print("yer:", s["yer_sayilari"], "| havuz:", s["havuz_sayilari"])
+    f = lambda x, n=1: "-" if x is None or x != x else ("%.*f" % (n, x))
     for r in s["secilenler"]:
-        print("  %-7s %-10s %-34s skor %5.1f  fiyat %10.4f  miktar %-12s tutar %9.2f  TR %5.1f%s" % (
-            r["cat"], r["ticker"], str(r["ad"])[:34], r["skor"], r["fiyat"], r["miktar"], r["gercek"], r["tr_puan"], " (nakit yedegi)" if r.get("yedek_nakit") else ""))
+        print("  %-7s %-10s %-34s skor %5s  fiyat %10s  miktar %-14s tutar %9s  TR %5s%s" % (
+            r["cat"], r["ticker"], str(r["ad"])[:34], f(r["skor"]), f(r["fiyat"], 4), r["miktar"], f(r["gercek"], 2), f(r["tr_puan"]), " (nakit yedegi)" if r.get("yedek_nakit") else ""))
     print("kalan:", s["kalan_butce"], "| karsilanamayan:", s["karsilanamayan"], "| uyari:", s["uyarilar"])
