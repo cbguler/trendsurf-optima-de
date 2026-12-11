@@ -1,0 +1,18 @@
+name: Kaynak Yoklama 4
+on:
+  workflow_dispatch:
+  push:
+    branches: [faz1-haber-kaynaklari]
+    paths: ["kaynak_yoklama4.py", "haber_kaynaklari.py", ".github/workflows/kaynak_yoklama4.yml"]
+jobs:
+  yokla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests feedparser
+      - run: python test_haber_kaynaklari.py
+      - run: python kaynak_yoklama4.py
