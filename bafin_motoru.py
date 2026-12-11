@@ -14,8 +14,12 @@ AGIR_KALIPLARI = [
 ]
 ORTA_KALIPLARI = [
     r"bussgeld", r"geldbusse", r"ordnet .{0,60}an", r"beseitigung von maengeln", r"verwarnung", r"ruege",
-    r"verstoss", r"fehlerfeststellung", r"sicherstellung", r"untersagt", r"warnt vor",
+    r"verstoss", r"fehlerfeststellung", r"sicherstellung", r"untersagt",
+    r"stellt fehler", r"fehlerbekanntmachung", r"fehler im (konzern)?abschluss", r"fehler in .{0,40}(abschluss|lagebericht)",
 ]
+# Gercek veri (11.12.2026) dersi: 'Partners Group ...: Bafin warnt vor Anbieter ... Identitaetsmissbrauch' = firmanin ADINA baskasi yatirim sitesi acmis;
+# firmaya yonelik onlem DEGIL. Bu tur basliklar BILGI/tuketici_uyarisi sayilir ve evrenle eslestirilmez.
+TUKETICI_UYARISI = re.compile(r"warnt (erneut )?vor|identitaetsmissbrauch|identitaetsdiebstahl|jobangebot")
 # Tuketici uyarisi: sahte yatirim siteleri. Borsa enstrumani ile ilgisi yok -> BILGI, eslestirme yapilmaz.
 SAHTE_SITE = re.compile(r"\(\.\)|\.(com|net|org|io|de|eu|app|xyz|online|trade)\b|bafin warnt vor (website|internetseite|webseite)", re.I)
 
@@ -40,7 +44,9 @@ def firma_adi(baslik) -> str:
     t = str(baslik or "")
     if ": " not in t:
         return ""
-    return t.split(": ", 1)[0].strip()
+    f = t.split(": ", 1)[0].strip()
+    # 'Bafin-Aufsichtsmitteilung: ...', 'Bafin warnt erneut vor ...' gibi basliklar firma degildir
+    return "" if norm(f).startswith("bafin") else f
 
 
 def ad_jetonlari(ad, hisse_eki_at=False):
@@ -56,9 +62,11 @@ def ad_jetonlari(ad, hisse_eki_at=False):
 def siniflandir(baslik, ozet="") -> tuple:
     """-> (siddet, tur). Metin: baslik + ozet, norm uygulanmis. Sahte site uyarisi her zaman BILGI/'tuketici_uyarisi'."""
     ham = f"{baslik} {ozet}"
-    if SAHTE_SITE.search(str(baslik)):
-        return "BILGI", "tuketici_uyarisi"
     m = norm(ham)
+    if SAHTE_SITE.search(str(baslik)) or TUKETICI_UYARISI.search(norm(baslik)):
+        return "BILGI", "tuketici_uyarisi"
+    if re.search(r"bafin prueft", norm(baslik)):
+        return "BILGI", "pruefung_eingeleitet"
     for k in AGIR_KALIPLARI:
         if re.search(k, m):
             return "AGIR", k

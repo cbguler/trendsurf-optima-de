@@ -23,4 +23,16 @@ assert eslestir("Deutsche", ens)["durum"] == "coklu"      # kisa ad yine de esle
 assert eslestir("AG", ens)["durum"] == "yok"
 assert eslestir("Bank", ens)["durum"] == "yok"            # eslesen enstruman yok
 assert eslestir("C24 Bank GmbH", ens)["durum"] == "yok"
+# gercek veri dersleri (rapor 11.12.2026)
+assert siniflandir("Partners Group Holding AG: Bafin warnt vor Anbieter und weist auf Identitätsmissbrauch zu Lasten von Partners Group hin") == ("BILGI", "tuketici_uyarisi")
+assert siniflandir("MetLife Investment Management GmbH: Bafin warnt vor Identitätsmissbrauch")[1] == "tuketici_uyarisi"
+assert siniflandir("Hypoport SE: Bafin stellt Fehler im Konzernabschluss fest")[0] == "ORTA"
+assert siniflandir("Dermapharm Holding SE: Fehlerbekanntmachung für den Konzernabschluss")[0] == "ORTA"
+assert siniflandir("Energiekontor AG: Bafin prüft Abschlüsse und Lageberichte") == ("BILGI", "pruefung_eingeleitet")
+assert siniflandir("Deutsche Bank Aktiengesellschaft: Bafin setzt Geldbußen fest")[0] == "ORTA"
+assert siniflandir("FCR Immobilien Aktiengesellschaft: Bafin setzt Geldbuße fest")[0] == "ORTA"
+assert siniflandir("VIVAT Investment GmbH: Bafin ordnet Einstellung und Abwicklung des Einlagengeschäfts an")[0] == "AGIR"
+assert firma_adi("Bafin warnt erneut vor Plattformreihe: „Automatisierter Handel mit KI“") == ""
+assert firma_adi("Bafin-Aufsichtsmitteilung: Erhöhte Risiken bei Wohnimmobilienfinanzierungen") == ""
+assert eslestir("Deutsche Bank Aktiengesellschaft", ens)["durum"] == "tek"
 print("test_bafin_motoru: tamam")
