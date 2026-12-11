@@ -450,3 +450,7 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Kurallar: yalniz Bitvavo EUR ciftleri; stabil (EURC, USDC...) ve altin tokenlari (PAXG, XAUT) haric; yalniz kapanmis UTC gunleri; prices.close EUR kapanis, prices.volume EUR cirosu (taban hacim x kapanis); en fazla 1100 gun; sonraki calismalarda son ~10 gun yeniden yazilir.
 - Gercek rapor (11.12.2026, yalniz rapor): 419 pazar, 324.505 satir, mum cekme 230 sn; 30 gunden kisa gecmisli 5 yeni pazar; sicrama (+%300/-%75): ani (geri alinan) 1 (TAIKO 1.7.2026 +%476), kalici 2 (STRAX 5.4.2024 -%92, ZKJ 15.6.2025 -%84). Veritabani 766 MB / 1024, tahmini ek yazim ~15 MB.
 - Zamanlama YOK: kripto yukleme skor isinden (04:47 UTC) ONCE calismali; siralama karari bekliyor. Likidite suzgeci (24s hacim) ve kategori agirliklari optimizasyonda.
+## Almanya uygulamasi uyandirma (11.12.2026, dal faz1-uyandirma)
+- Sorun: Streamlit Community Cloud ucretsiz katman, ziyaret edilmeyen uygulamayi uyutuyor (Bahri "Zzzz" ekranini gordu).
+- Cozum: wake_app.py (Turkiye'deki ile ayni yontem: gercek headless Chromium) + wake_app.yml, her 4 saatte bir (cron 23 */4). Uyku butonu varsa tiklar; uyaniksa sayfayi 15 sn acik tutar (WebSocket, uyku sayacini sifirlar). Turkiye'den fark: adres yanlissa / uygulama acilmazsa is BASARISIZ olur (Turkiye'de eski adres aylarca fark edilmemisti).
+- Adres: https://trendsurfoptima-de.streamlit.app/ (Bahri verdi). Not: cron zamanlamasi best-effort; gerekirse cron-job.org ile workflow_dispatch tetiklenebilir (Turkiye'de firsat_radari icin oyle).
