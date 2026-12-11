@@ -424,3 +424,11 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 
 ## Sinyal etiketi TUT IZLE -> TUT (11.12.2026)
 - Bahri'nin karari: Turkiye ve Almanya'da gorunen etiket "TUT". Almanya: de_i18n sig_TUT_IZLE = TUT / HALTEN / HOLD; yardim metinleri guncellendi. Ic kod (veritabani, skor_motoru) TUT_IZLE olarak kaldi, veri degismez. Turkiye: dal tek-tut (scoring.TUT_ETIKET = "TUT").
+
+## Kripto veri kaynagi yoklamasi (11.12.2026, dal faz1-kripto-yoklama; yalniz rapor)
+Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya karsiligi icin halka acik EUR gunluk mum API'leri GitHub Actions'tan sinandi:
+- Bitvavo (Hollanda borsasi): 423 EUR cifti (421 islemde); auth gerektirmez; hiz siniri 1000 puan/dk/IP; BTC-EUR ve ETH-EUR 2019-03-08'e kadar 2.834 gunluk mum (limit 1000, end ile geri sayfalama), SOL-EUR 2021-08-03'ten; stabil: yalniz EURC ve USDC (listede).
+- Kraken: 482 EUR cifti; OHLC en fazla 720 gun (yaklasik 2 yil, 2024-12-21'den), daha eskisi icin ayri indirme gerekir.
+- Coinbase Exchange: yalniz 32 EUR cifti; derin gecmis (BTC-EUR 2017-02-02'den).
+- Kosul/Lisans: Bitvavo Developer Agreement lisansi dar ("kendi uygulamanizi Bitvavo hizmetlerine baglamak"), verinin onbellege alinmasi/toplanmasi yalniz izin verilen amaclarla; mum verisini acikca ne serbest ne yasak. Kraken ve Coinbase sartlari henuz okunmadi.
+- Karar Bahri'nin (secim ve Bitvavo'dan yazili izin alinip alinmayacagi).
