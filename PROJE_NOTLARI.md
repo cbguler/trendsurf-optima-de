@@ -432,3 +432,13 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Coinbase Exchange: yalniz 32 EUR cifti; derin gecmis (BTC-EUR 2017-02-02'den).
 - Kosul/Lisans: Bitvavo Developer Agreement lisansi dar ("kendi uygulamanizi Bitvavo hizmetlerine baglamak"), verinin onbellege alinmasi/toplanmasi yalniz izin verilen amaclarla; mum verisini acikca ne serbest ne yasak. Kraken ve Coinbase sartlari henuz okunmadi.
 - Karar Bahri'nin (secim ve Bitvavo'dan yazili izin alinip alinmayacagi).
+
+## Bitvavo veri kalitesi raporu (11.12.2026; kripto_veri_raporu.py, yalniz rapor)
+- Karar (Bahri): Kraken'in sartlari daha siki ("yazili izin olmadan ucuncu taraf uygulama" maddesi) ve izin yazismasi istenmiyor; Bitvavo ile ilerleniyor. Bitvavo sozlesmesi mum verisi icin acik yasak koymuyor ama lisans dar (veri saklama yalniz izinli amaclar); bu belirsizlik bilinen risk olarak kaydedildi.
+- Sonuc: 421 EUR cifti islemde, 419'unun gunluk mumu alindi (2 sn/pazar ortalama, toplam 219 sn). Stabil: yalniz EURC ve USDC; altin tokeni (PAXG, XAUT) yok.
+- 24 saatlik EUR hacmi: medyan 36.614; >=10k 338 pazar, >=100k 114, >=1M 25. En hacimli: BTC, SOL, XRP, ETH, HYPE, ADA.
+- Gecmis: medyan 868 gun, p90 2.122, en uzun 2.833; >=260 gun 381, >=520 gun 307, >=780 gun 235. En yeni pazarlar 2-74 gunluk.
+- Kalite: kapanis <= 0 yok; son 365 gunde eksik gun orani medyan 0, yalniz 2 pazarda >=%20 eksik; 1 pazar bayat (2+ gun). Tek gunde +-%50'den buyuk sicrama iceren 217 pazar (altcoin dogasi; LUNA gibi yeniden baslatmalar), bu yuzden volatilite/ret3m hesabi icin sicrama denetimi gerekecek.
+- 34 pazarin fiyati 0,001 EUR altinda (en dusuk 6e-8): "tam hisse" kurali kriptoda anlamsiz, kripto icin kesirli miktar gerekir (karar bekliyor).
+- Bugunku (UTC) mum eksik olabilir: yalniz kapanmis gunler alinmali.
+- Skora girebilecek (>=260 gun, taze, 24s hacim >= 10.000 EUR): 307.
