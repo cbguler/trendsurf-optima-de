@@ -46,7 +46,10 @@ def hata_sayfasi(sayfa):
 def uygulama_acik(sayfa):
     """Uyku ekrani yok ve Streamlit uygulama kabugu goruluyor."""
     try:
-        return uyku_butonu(sayfa) is None and sayfa.locator(ACIK_GOSTERGE).count() > 0
+        if uyku_butonu(sayfa) is not None:
+            return False
+        # Community Cloud uygulamayi bir iframe icinde sunar: tum cerceveleri tara
+        return any(f.locator(ACIK_GOSTERGE).count() > 0 for f in sayfa.frames)
     except Exception:
         return False
 
@@ -91,6 +94,7 @@ def main():
                 sayfa.wait_for_timeout(10000)
                 if not uygulama_acik(sayfa):
                     print("[wake_app] HATA: uyku ekrani yok ama uygulama kabugu da gorulmuyor.")
+                    print("[wake_app] cerceveler:", [f.url[:80] for f in sayfa.frames])
                     tarayici.close()
                     return 1
         # oturum acik kalsin: WebSocket baglantisi uyku sayacini sifirlar
