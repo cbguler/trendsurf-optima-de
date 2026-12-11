@@ -15,7 +15,7 @@ import os
 import sys
 import time
 
-APP_URL = os.environ.get("APP_URL", "https://trendsurfoptima-de.streamlit.app/")
+APP_URL = os.environ.get("APP_URL") or "https://trendsurfoptima-de.streamlit.app/"
 ILK_YUKLEME_MS = 60_000
 UYANMA_BEKLEME_SN = 150
 UYANIK_BEKLEME_SN = 15
@@ -63,6 +63,10 @@ def main():
 
         if hata_sayfasi(sayfa):
             print("[wake_app] HATA: adres yanlis ya da uygulama yok ('does not exist' sayfasi).")
+            try:
+                print("[wake_app] sayfa metni:", " | ".join(sayfa.inner_text("body", timeout=3000).split("\n"))[:600])
+            except Exception:
+                pass
             tarayici.close()
             return 1
 

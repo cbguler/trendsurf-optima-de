@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: "23 */4 * * *"
   workflow_dispatch:
+    inputs:
+      adres:
+        description: "Uygulama adresi (bos birakilirsa varsayilan)"
+        required: false
+        default: ""
   push:
     branches: [faz1-uyandirma]
     paths: ["wake_app.py", ".github/workflows/wake_app.yml"]
@@ -28,4 +33,6 @@ jobs:
           pip install --quiet playwright
           playwright install --with-deps chromium
       - name: Uygulamayi uyandir
+        env:
+          APP_URL: ${{ github.event.inputs.adres }}
         run: python wake_app.py
