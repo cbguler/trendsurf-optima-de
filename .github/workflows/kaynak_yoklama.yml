@@ -1,0 +1,18 @@
+name: Kaynak Yoklama
+# Salt okunur: haber/resmi kaynak adaylarini GitHub kosucusundan dener ve rapor basar. Veritabani kullanmaz, secret gerektirmez.
+on:
+  workflow_dispatch:
+  push:
+    branches: [faz1-kaynak-yoklama]
+    paths: ["kaynak_yoklama.py", ".github/workflows/kaynak_yoklama.yml"]
+jobs:
+  yokla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests feedparser
+      - run: python kaynak_yoklama.py
