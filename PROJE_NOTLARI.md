@@ -421,3 +421,8 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - scores tablosuna ma20_oran ve sma60_alti sutunlari eklendi (alter table ... if not exists). Arayuz: sinyal kodlari AL/TUT_IZLE/SAT, yardim metni 3 dilde guncellendi.
 - Gercek veride henuz calistirilmadi: skor_hesapla.yml raporu (yaz=0) once calistirilacak; sonra yaz=1.
 - Siradaki: gercek veri raporu -> birlestirme -> blok 2 (butce optimizasyonu) ve kripto kurumu karari.
+
+## Almanya uygulamasi uyandirma (11.12.2026, dal faz1-uyandirma)
+- Sorun: Streamlit Community Cloud ucretsiz katman, ziyaret edilmeyen uygulamayi uyutuyor (Bahri "Zzzz" ekranini gordu).
+- Cozum: wake_app.py (Turkiye'deki ile ayni yontem: gercek headless Chromium) + wake_app.yml, her 4 saatte bir (cron 23 */4). Uyku butonu varsa tiklar; uyaniksa sayfayi 15 sn acik tutar (WebSocket, uyku sayacini sifirlar). Turkiye'den fark: adres yanlissa / uygulama acilmazsa is BASARISIZ olur (Turkiye'de eski adres aylarca fark edilmemisti).
+- Adres: https://trendsurfoptima-de.streamlit.app/ (Bahri verdi). Not: cron zamanlamasi best-effort; gerekirse cron-job.org ile workflow_dispatch tetiklenebilir (Turkiye'de firsat_radari icin oyle).

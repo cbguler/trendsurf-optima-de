@@ -1,0 +1,31 @@
+name: Uygulamayi Uyanik Tut
+
+# Streamlit Community Cloud ucretsiz katmani ziyaret edilmeyen uygulamayi uyutur.
+# Her 4 saatte bir gercek tarayici ile uygulamayi acar; uykudaysa uyandirir. GitHub cron'u best-effort'tur
+# (gecikebilir/atlanabilir); 4 saatlik aralik 12 saatlik uyku esiginin cok altinda kalir.
+# Adres yanlissa ya da uygulama acilmazsa is BASARISIZ olur (e-posta gelir).
+on:
+  schedule:
+    - cron: "23 */4 * * *"
+  workflow_dispatch:
+  push:
+    branches: [faz1-uyandirma]
+    paths: ["wake_app.py", ".github/workflows/wake_app.yml"]
+concurrency:
+  group: wake-app
+  cancel-in-progress: false
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Playwright kur
+        run: |
+          pip install --quiet playwright
+          playwright install --with-deps chromium
+      - name: Uygulamayi uyandir
+        run: python wake_app.py
