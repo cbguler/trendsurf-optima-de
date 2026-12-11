@@ -13,7 +13,7 @@ NAKIT_KALIBI = re.compile(r"overnight|\bov\.?\s?rate|\bcash\b|money market|geldm
 EUR_DISI_AD = re.compile(r"\b(DL|USD|GBP|CHF|JPY)\b|\bDL[A-Z]*\b|\bUSD\b", re.I)
 DEGERLI_MADEN = re.compile(r"\bXAU\b|\bXAG\b|\bXPT\b|\bXPD\b|gold|silver|platin|pallad|precious|edelmetall|\bgld\b", re.I)
 TAHVIL_KALIBI = re.compile(r"\bbond|\bbd\b|\bbds\b|govt|government|treasury|\bbund\b|gilt|schatz|anleihe|corp|aggregate|durat|fixed income|\bhy\b|high yield|tips\b|inflation|iboxx|pfandbrief|covered", re.I)
-KALDIRACLI_KALIBI = re.compile(r"(?<![A-Za-z0-9])[2-5]x|(?<![A-Za-z0-9])x[2-5](?![A-Za-z0-9])|\blev(eraged|\.)?\b|\bshort\b(?! dur| term| matur)|short(dax|dow|mdax)|shdax|\binverse\b|-\s?[1-5]x|\bbear\b|\bultra\b|daily (short|inverse)", re.I)
+KALDIRACLI_KALIBI = re.compile(r"(?<![A-Za-z0-9])[2-5]x|(?<![A-Za-z0-9])x[2-5](?![A-Za-z0-9])|\blev(eraged|\.)?\b|\bshort\b(?! dur| term| matur)|short(dax|dow|mdax)|shdax|\binverse\b|-\s?[1-5]x|\bbear\b|leverage ?shares|(?<![A-Za-z0-9])-[1-5](?=[A-Za-z])|daily (short|inverse)", re.I)
 
 
 def kaldiracli_mi(ad):
