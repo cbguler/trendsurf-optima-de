@@ -84,7 +84,7 @@ if os.path.exists(os.path.join(TR, "scoring.py")):
             uyumsuz += 1
         ma20o, s60, r3 = rnd.choice([None, rnd.uniform(0.9, 1.1)]), rnd.choice([None, True, False]), rnd.choice([None, rnd.uniform(-20, 30)])
         tr_etiket = tr.get_signal(0, 0, 0, ma20_oran=ma20o, trend_uygun=tr.trend_risk_uygun_mu(s60, r3))[0]
-        if {"SAT": "SAT", "AL": "AL", "TUT İZLE": "TUT_IZLE"}[tr_etiket] != S.get_signal(ma20o, S.trend_risk_uygun_mu(s60, r3)):
+        if {"SAT": "SAT", "AL": "AL", "TUT": "TUT_IZLE", "TUT İZLE": "TUT_IZLE"}[tr_etiket] != S.get_signal(ma20o, S.trend_risk_uygun_mu(s60, r3)):
             uyumsuz += 1
     ok(uyumsuz == 0, f"optima_score ve sinyal (SAT/AL/TUT IZLE): Turkiye scoring.py ile 3000 rastgele girdide birebir ({uyumsuz} uyumsuz)")
     # kategori ici volatilite: Turkiye esik hesabi ve puani

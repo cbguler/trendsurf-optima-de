@@ -421,3 +421,6 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - scores tablosuna ma20_oran ve sma60_alti sutunlari eklendi (alter table ... if not exists). Arayuz: sinyal kodlari AL/TUT_IZLE/SAT, yardim metni 3 dilde guncellendi.
 - Gercek veride henuz calistirilmadi: skor_hesapla.yml raporu (yaz=0) once calistirilacak; sonra yaz=1.
 - Siradaki: gercek veri raporu -> birlestirme -> blok 2 (butce optimizasyonu) ve kripto kurumu karari.
+
+## Sinyal etiketi TUT IZLE -> TUT (11.12.2026)
+- Bahri'nin karari: Turkiye ve Almanya'da gorunen etiket "TUT". Almanya: de_i18n sig_TUT_IZLE = TUT / HALTEN / HOLD; yardim metinleri guncellendi. Ic kod (veritabani, skor_motoru) TUT_IZLE olarak kaldi, veri degismez. Turkiye: dal tek-tut (scoring.TUT_ETIKET = "TUT").
