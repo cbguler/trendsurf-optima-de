@@ -52,6 +52,14 @@ def evren_hazirla(ham: pd.DataFrame) -> pd.DataFrame:
                              "ret3m": "Ret3M", "vol": "Vol", "ma20_oran": "MA20_Oran", "sma60_alti": "SMA60_Alti", "veri_sinirli": "Veri_Sinirli"})
 
 
+def en_yeni_gun(d: pd.DataFrame):
+    """Evrendeki en yeni fiyat tarihi (bos/NaN olanlar yok sayilir); veri yasi suzgeci bunu referans alir."""
+    if d.empty or "fiyat_tarihi" not in d.columns:
+        return None
+    t = pd.to_datetime(d["fiyat_tarihi"], errors="coerce").dropna()
+    return None if t.empty else t.max().date()
+
+
 def yer_sayilari(risk_weights: dict, max_assets: int) -> dict:
     """Turkiye portfoy_optimizasyon.yer_sayilari ile ayni (en buyuk artik yontemi; esit artikta agirlik, sonra ad)."""
     w = {c: float(v) for c, v in (risk_weights or {}).items() if v and float(v) > 0}

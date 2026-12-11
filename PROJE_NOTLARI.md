@@ -424,3 +424,12 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 
 ## Sinyal etiketi TUT IZLE -> TUT (11.12.2026)
 - Bahri'nin karari: Turkiye ve Almanya'da gorunen etiket "TUT". Almanya: de_i18n sig_TUT_IZLE = TUT / HALTEN / HOLD; yardim metinleri guncellendi. Ic kod (veritabani, skor_motoru) TUT_IZLE olarak kaldi, veri degismez. Turkiye: dal tek-tut (scoring.TUT_ETIKET = "TUT").
+
+## Butce optimizasyonu - Almanya (11.12.2026, dal faz2-butce-kategori)
+- Moduller: de_kategori.py (enstruman -> kategori), de_optimizasyon.py (Trend-Risk stratejisi), de_opt_veri.py (evren okuyucu, yalniz okur). Testler: test_de_kategori 19/19, test_de_optimizasyon 20/20 (Turkiye yer_sayilari ile 90 durumda birebir ayni).
+- Bahri'nin onaylari: (1) kategoriler Hisse (CS), ETF, Tahvil (tahvil ETF), Nakit (gecelik/nakit ETF; para piyasasi fonu karsiligi), ETC (yalniz altin/gumus/platin/paladyum), Kripto; (2) disarida: ETN, EUR disi islem goren, kaldiracli/ters urunler, degerli maden disi emtia ETC'leri; (3) risk profili agirliklari (Nakit/Tahvil/ETF/ETC/Hisse/Kripto): Cok Dusuk 40/30/10/10/8/2, Dusuk 20/25/15/15/20/5, Orta 10/15/15/15/35/10, Yuksek 5/8/10/12/45/20, Cok Yuksek 0/5/5/10/50/30.
+- Gercek evren (Xetra + 11.12.2026): Hisse 1.747, ETF 2.223, Tahvil 775, Nakit 5 (YCSH, PJEU, XEON, XEOD, EDEG), ETC 38; optimizasyon disi: ETN 362, EUR disi 258, kaldiracli/ters 21, emtia ETC 154. Sinirlilik: siniflandirma yalniz urun grubu ve ad kaliplarina dayanir (adi metali soylemeyen ETC'ler elenir).
+- Kurallar (Turkiye ile ayni): aday = SAT degil (MA20 orani >= 0,98) + fiyat 60 gunluk ortalama ustu + Ret3M > 0; siralama Ret3M/max(Vol,1), Trend-Risk puani = yuzdelik*100; yer sayisi en buyuk artik yontemi; her varlik butce/max_assets; payina dusenden pahali atlanir; dolmayan yer Nakit ETF ile; artan bakiye tam adetli varliklara birer lot. Almanya'ya ozgu: Kripto KESIRLI miktar (Bahri onayi); hissede guvenilir satir (valuation_current.reliable) sarti.
+- Likidite suzgeci (BENIM ONERIM, onay bekliyor): son 20 gunluk ortalama gunluk ciro >= 10.000 EUR; veri yasi <= 7 gun.
+- Yerel Postgres (sentetik 48 enstruman) ile uctan uca denendi (5.000 EUR, Orta, 6 varlik: hisse ve ETF secildi; sentetik veride tahvil/nakit/kripto yok, bos 3 yer 'doldurulamadi' uyarisi verdi).
+- Yapilmadi: kuresel ve kategori_guvenceli stratejileri, Ana Sayfa arayuzu, kripto verisinin yazilmasi (kripto yukleme dali birlesmeyi bekliyor), kripto icin minimum emir tutari.

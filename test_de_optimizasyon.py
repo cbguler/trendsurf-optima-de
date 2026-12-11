@@ -98,5 +98,6 @@ d3 = evren([satir("H0", "Hisse", 30, ret3m=10), satir("N1", "Nakit", 100, ret3m=
 s3 = O.optimize(d3, 1000.0, {"Hisse": 0.5, "Tahvil": 0.5}, 2, GUN)
 ok(s3["nakit_yedek"] == 1 and any(r["yedek_nakit"] for r in s3["secilenler"]) and s3["elenen"] == ["Tahvil"], f"bos tahvil yeri nakit ETF ile dolar (elenen: {s3['elenen']})")
 ok(O.optimize(d3, 0, {"Hisse": 1.0}, 2, GUN)["secilenler"] == [] and O.optimize(d3, 1000, {"Hisse": 1.0}, 0, GUN)["secilenler"] == [], "butce 0 / 0 varlik: bos sonuc")
+ok(O.en_yeni_gun(evren([satir("X", "Hisse", 1, tarih=GUN), satir("Y", "Hisse", 1, tarih=None)])) == GUN and O.en_yeni_gun(evren([])) is None, "en_yeni_gun: bos/NaN tarihler yok sayilir")
 print(f"{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)
