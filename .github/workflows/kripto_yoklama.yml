@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [faz1-kripto-yoklama]
-    paths: ["kripto_yoklama.py", ".github/workflows/kripto_yoklama.yml"]
+    paths: ["kripto_yoklama.py", "kripto_veri_raporu.py", ".github/workflows/kripto_yoklama.yml"]
 jobs:
   yokla:
     runs-on: ubuntu-latest
@@ -13,4 +13,4 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python kripto_yoklama.py
+      - run: python kripto_veri_raporu.py
