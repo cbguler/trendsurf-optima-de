@@ -58,7 +58,7 @@ order by i.instrument_type, i.name
 """
 
 SKOR_SQL = """
-select instrument_id, hesaplandi, fiyat_gunu, bayat, durum, gecmis_gun, rsi, ret1m, ret3m, vol, trend, ma20, ma50, macd, macd_sig, h52, l52, pos52, max_dd,
+select instrument_id, hesaplandi, fiyat_gunu, bayat, durum, gecmis_gun, rsi, ret1m, ret3m, vol, trend, ma20, ma20_oran, sma60_alti, ma50, macd, macd_sig, h52, l52, pos52, max_dd,
        hacim_trendi, hacim_orani, skor_duz, dd_duz, temel_var, pe as skor_pe, pb as skor_pb, dy, rsi_s, mom_s, vol_s, fk_s, pdd_s, tem_s,
        taban_skor, yas_kademe, yas_carpan, veri_sinirli, skor, sinyal
 from scores

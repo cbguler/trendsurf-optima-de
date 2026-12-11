@@ -16,6 +16,7 @@ from psycopg2.extras import execute_values
 import skor_motoru as S
 
 PENCERE = 300
+TURLER = {}   # instrument_id -> CS/ETF/ETC/ETN (volatilite grubu; veri_oku doldurur)
 BAYAT_GUN = 7
 
 SEMA_SQL = """
@@ -27,17 +28,19 @@ create table if not exists scores (
     durum         text not null,
     gecmis_gun    integer,
     close         real, rsi real, ret1m real, ret3m real, vol real, trend text,
-    ma20 real, ma50 real, macd real, macd_sig real, h52 real, l52 real, pos52 real, max_dd real,
+    ma20 real, ma20_oran real, sma60_alti boolean, ma50 real, macd real, macd_sig real, h52 real, l52 real, pos52 real, max_dd real,
     hacim_trendi text, hacim_orani real, skor_duz smallint, dd_duz smallint,
     temel_var boolean, pe real, pb real, dy real,
     rsi_s smallint, mom_s smallint, vol_s smallint, fk_s smallint, pdd_s smallint, tem_s smallint,
     taban_skor real, yas_kademe smallint, yas_carpan real, veri_sinirli boolean, skor real, sinyal text
 );
+alter table scores add column if not exists ma20_oran real;
+alter table scores add column if not exists sma60_alti boolean;
 create index if not exists scores_skor_idx on scores (skor desc);
 alter table scores enable row level security;
 """
 
-SUTUNLAR = ["close", "rsi", "ret1m", "ret3m", "vol", "trend", "ma20", "ma50", "macd", "macd_sig", "h52", "l52", "pos52", "max_dd",
+SUTUNLAR = ["close", "rsi", "ret1m", "ret3m", "vol", "trend", "ma20", "ma20_oran", "sma60_alti", "ma50", "macd", "macd_sig", "h52", "l52", "pos52", "max_dd",
             "hacim_trendi", "hacim_orani", "skor_duz", "dd_duz", "temel_var", "pe", "pb", "dy", "rsi_s", "mom_s", "vol_s", "fk_s",
             "pdd_s", "tem_s", "taban_skor", "yas_kademe", "yas_carpan", "veri_sinirli", "skor", "sinyal"]
 
@@ -54,8 +57,11 @@ def _f(x):
 
 
 def veri_oku(cur, sinir=None):
-    cur.execute("select instrument_id from instruments where listed order by instrument_id" + (f" limit {int(sinir)}" if sinir else ""))
-    idler = [r[0] for r in cur.fetchall()]
+    cur.execute("select instrument_id, instrument_type from instruments where listed order by instrument_id" + (f" limit {int(sinir)}" if sinir else ""))
+    satir = cur.fetchall()
+    idler = [r[0] for r in satir]
+    global TURLER
+    TURLER = {r[0]: r[1] for r in satir}
     cur.execute("select instrument_id, count(*) from prices group by 1")
     toplam = dict(cur.fetchall())
     cur.execute("select instrument_id, pe, pb from valuation_current where reliable")
@@ -88,9 +94,21 @@ def seriler(cur, idler):
 
 
 def hesapla_hepsi(cur, sinir=None):
+    """Iki gecis (Turkiye v2.0.7.441): (1) her enstrumanin yillik volatilitesi, enstruman turu (grup) basina ceyrek esikleri; (2) puanlama.
+    Seriler bellekte tutulur (~5.000 x 300 deger)."""
     idler, toplam, oran, temettu = veri_oku(cur, sinir)
-    sonuc, hata = [], 0
+    veri = []
     for iid, d, c, v in seriler(cur, idler):
+        veri.append((iid, d, c, v))
+    ogeler = []
+    for iid, d, c, v in veri:
+        vg = S.vol_gercek(pd.Series(c, dtype="float64"))      # yetersiz veride None: varsayilan/tahmin esik hesabina girmez
+        if vg is not None:
+            ogeler.append((TURLER.get(iid, "?"), vg))
+    esikler = S.vol_esiklerini_hesapla(ogeler)
+    print("volatilite esikleri (grup: q1, medyan, q3; uye):", {g: tuple(round(x, 1) for x in e) + (sum(1 for o in ogeler if o[0] == g),) for g, e in esikler.items()})
+    sonuc, hata = [], 0
+    for iid, d, c, v in veri:
         try:
             idx = pd.Index(d)
             close = pd.Series(c, index=idx, dtype="float64")
@@ -100,7 +118,7 @@ def hesapla_hepsi(cur, sinir=None):
             temel_var = (pe is not None) or (pb is not None)
             son = float(close.dropna().iloc[-1]) if close.notna().any() else None
             dy = (temettu.get(iid, 0.0) / son) if son else None
-            r = S.hesapla(close, vol, pe=pe, pb=pb, dy=dy, has_fundamental=temel_var, gecmis_gun=toplam.get(iid))
+            r = S.hesapla(close, vol, pe=pe, pb=pb, dy=dy, has_fundamental=temel_var, gecmis_gun=toplam.get(iid), vol_esik=esikler.get(TURLER.get(iid)))
             r["instrument_id"], r["fiyat_gunu"] = iid, d[-1]
             if r["durum"] == "ok":
                 r["dy"] = dy if temel_var else None
@@ -137,12 +155,18 @@ def rapor(sonuc, hata, bugun):
           f"> 0,08: {int((dy > .08).sum())}; > 0,30 (supheli): {int((dy > .30).sum())}; > 1,00: {int((dy > 1).sum())}")
     print("RSI/ret1m/vol medyan:", ok["rsi"].median(), round(ok["ret1m"].median(), 2), ok["vol"].median(), "; vol=30 varsayilani:", int((ok["vol"] == 30.0).sum()))
     print(f"RSI tam 50 (kisa seri varsayilani olabilir): {int((ok['rsi'] == 50.0).sum())}; RSI 100: {int((ok['rsi'] == 100.0).sum())}")
+    print(f"MA20 orani bilinen {int(ok['ma20_oran'].notna().sum())}; 60g ortalama bilinen {int(ok['sma60_alti'].notna().sum())}; 3A getiri bilinen {int(ok['ret3m'].notna().sum())}; "
+          f"AL aday (trend-risk uygun) {int(((ok['sma60_alti'] == False) & (ok['ret3m'] > 0)).sum())}")
+    print("volatilite puani dagilimi (tur bazinda):", {t: ok[ok.instrument_id.map(TURLER) == t]["vol_s"].value_counts().sort_index().to_dict() for t in sorted(set(TURLER.values()))})
     print("trend:", ok["trend"].value_counts().to_dict(), "; hacim trendi:", ok["hacim_trendi"].value_counts().to_dict())
     print("duzeltmeler: hacim", ok["skor_duz"].value_counts().sort_index().to_dict(), "; maks. dusus", ok["dd_duz"].value_counts().sort_index().to_dict())
     kontrol = {
         "skor 0-100 disinda": int(((ok["skor"] < 0) | (ok["skor"] > 100)).sum()),
         "bilesen toplami tutarsiz (temelli)": int(((ok["temel_var"]) & ((ok["rsi_s"] + ok["mom_s"] + ok["vol_s"] + ok["fk_s"] + ok["pdd_s"] + ok["tem_s"]) != ok["taban_skor"].round(0))).sum()),
         "AL sinyali + veri sinirli": int((ok["veri_sinirli"] & ok["sinyal"].isin(S.AL_ETIKETLERI)).sum()),
+        "sinyal SAT/AL/TUT_IZLE disinda": int((~ok["sinyal"].isin(["SAT", "AL", "TUT_IZLE"])).sum()),
+        "SAT ama MA20 orani >= 0,98": int(((ok["sinyal"] == "SAT") & (ok["ma20_oran"] >= S.SAT_MA20_ORAN)).sum()),
+        "AL ama 60g ortalama alti ya da 3A getiri <= 0": int(((ok["sinyal"] == "AL") & ((ok["sma60_alti"] != False) | ~(ok["ret3m"] > 0))).sum()),
         "sinyal bos": int(ok["sinyal"].isna().sum()),
     }
     print("TUTARLILIK KONTROLU (hepsi 0 olmali):", kontrol)

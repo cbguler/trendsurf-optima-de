@@ -20,9 +20,9 @@ st.markdown(T.CSS, unsafe_allow_html=True)
 SAYFALAR = ["home", "stocks", "funds", "fx", "health", "help"]
 DONEMLER = {"p_1m": 30, "p_3m": 90, "p_6m": 180, "p_1y": 365, "p_5y": 1825, "p_max": 3700}
 MUM_DONEMLER = {"p_3m": 90, "p_6m": 180, "p_1y": 365, "p_2y": 730}
-SINYALLER = ["GUCLU_AL", "KADEMELI_AL", "TUT_IZLE", "KADEMELI_SAT", "NET_SAT"]
-SINYAL_RENK = {"GUCLU_AL": "#0b6b2e", "KADEMELI_AL": "#3f9d4f", "TUT_IZLE": "#b8860b", "KADEMELI_SAT": "#d9701a", "NET_SAT": "#b71c1c"}
-SKOR_SUTUNLARI = ["instrument_id", "durum", "skor", "sinyal", "bayat", "fiyat_gunu", "hesaplandi", "gecmis_gun", "rsi", "ret1m", "ret3m", "vol", "trend", "ma20", "ma50",
+SINYALLER = ["AL", "TUT_IZLE", "SAT"]
+SINYAL_RENK = {"AL": "#0b6b2e", "TUT_IZLE": "#b8860b", "SAT": "#b71c1c"}
+SKOR_SUTUNLARI = ["instrument_id", "durum", "skor", "sinyal", "bayat", "fiyat_gunu", "hesaplandi", "gecmis_gun", "rsi", "ret1m", "ret3m", "vol", "trend", "ma20", "ma20_oran", "sma60_alti", "ma50",
                   "macd", "macd_sig", "h52", "l52", "pos52", "max_dd", "hacim_trendi", "hacim_orani", "skor_duz", "dd_duz", "temel_var", "dy", "rsi_s", "mom_s", "vol_s",
                   "fk_s", "pdd_s", "tem_s", "taban_skor", "yas_kademe", "yas_carpan", "veri_sinirli"]
 
@@ -181,7 +181,7 @@ def skor_paneli(r):
     g1 = st.columns(4)
     g1[0].metric(t("ind_rsi"), n(r["rsi"], 1))
     g1[1].metric(t("ind_ret1m"), pc(r["ret1m"]))
-    g1[2].metric(t("ind_ret3m"), pc(r["ret3m"]) if r["ret3m"] else "")
+    g1[2].metric(t("ind_ret3m"), pc(r["ret3m"]) if pd.notna(r["ret3m"]) else "")
     g1[3].metric(t("ind_vol"), n(r["vol"], 1))
     g2 = st.columns(4)
     g2[0].metric(t("ind_trend"), t("trend_" + r["trend"]) if isinstance(r["trend"], str) else "")

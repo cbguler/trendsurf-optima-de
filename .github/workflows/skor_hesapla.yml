@@ -10,7 +10,7 @@ on:
         description: "true ise scores tablosunu yazar (varsayilan: yalniz rapor)"
         default: "false"
   push:
-    branches: [faz1-skor]
+    branches: [faz1-skor, faz1-skor-guncel]
     paths: ["skor_motoru.py", "skor_hesapla.py", ".github/workflows/skor_hesapla.yml"]
 concurrency:
   group: skor-hesapla

@@ -412,3 +412,12 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - Gercek veriden cikan siniflandirma hatalari ve duzeltmeleri: (1) 'Partners Group ...: Bafin warnt vor Anbieter ... Identitaetsmissbrauch' firmaya yonelik onlem DEGIL (baskasi firma adini kullaniyor): tum 'warnt vor'/Identitaetsmissbrauch basliklari BILGI/tuketici_uyarisi, evrenle eslestirilmez; (2) 'Bafin stellt Fehler im Konzernabschluss fest' ve 'Fehlerbekanntmachung' ORTA; (3) 'Bafin prueft ...' (inceleme baslangici, bulgu degil) BILGI/pruefung_eingeleitet; (4) 'Bafin-...' ve 'Bafin warnt ...' ile baslayan basliklar firma sayilmaz.
 - Sinirlar: kurallar yalniz 45 kayitlik ornege dayanir (Handelsaussetzung, Leerverkaufsverbot, Marktmanipulation gibi AGIR kaaliplari bu ornekte HIC gorulmedi; yalniz kural olarak var); firma adi yalniz 'Firma: ...' basligindan cikar, basliksiz kayitlar (orn. 'Bafin verwarnt Geschaeftsleiter') eslesmez; eslestirme ad onekine dayanir, cok sinifli hisse 'coklu' doner. Net kisa pozisyon (Bundesanzeiger) YOK (izin netlesmedi). Directors' Dealings ve ad-hoc bildirimleri henuz yok.
 - Siradaki: Bahri raporu onaylar -> (a) tabloyu yazdirma/zamanlama, (b) skor etkisi karari, (c) uygulamada uyari seridi.
+
+## Skor ve sinyal sistemi Turkiye'nin guncel haline getirildi (11.12.2026, dal faz1-skor-guncel)
+- Neden: Almanya'ya eski 5 sinyalli sistem tasinmisti; Turkiye 1 Aralik 2026'da SAT / AL / TUT IZLE (Trend-Risk) ve kategori ici volatilite puanina gecti. Bahri guncellemeyi onayladi.
+- Sinyal: SAT = son kapanis / 20 gunluk ortalama < 0,98 (once bakilir); AL = fiyat 60 gunluk ortalamanin ustunde VE 3 aylik getiri > 0; digerleri TUT IZLE. Yas siniri: 1 yildan kisa gecmiste AL -> TUT IZLE, SAT kalir.
+- Volatilite puani: enstruman turu (CS, ETF, ETC, ETN) icinde ceyreklik; gruptaki gecerli uye sayisi 5'ten azsa sabit bantlar 20/35/55. Fon akisi duzeltmesi (TEFAS) Almanya'da yok.
+- Dogrulama: test_skor_motoru.py 28/28; Turkiye scoring.py ile sinyal (3000 rastgele girdi), vol esikleri, vol puani (1000 nokta) ve trend gostergeleri (150 seri) birebir ayni. Yerel sentetik veride skor betigi tutarli (47 enstruman, tutarlilik kontrolu 0), ekran testi 26/26.
+- scores tablosuna ma20_oran ve sma60_alti sutunlari eklendi (alter table ... if not exists). Arayuz: sinyal kodlari AL/TUT_IZLE/SAT, yardim metni 3 dilde guncellendi.
+- Gercek veride henuz calistirilmadi: skor_hesapla.yml raporu (yaz=0) once calistirilacak; sonra yaz=1.
+- Siradaki: gercek veri raporu -> birlestirme -> blok 2 (butce optimizasyonu) ve kripto kurumu karari.
