@@ -1,0 +1,21 @@
+name: Optimizasyon Deneme
+# YALNIZ OKUR. Gercek Neon verisiyle butce optimizasyonunu dener; ciktisi gunluktedir.
+on:
+  workflow_dispatch:
+  push:
+    branches: [faz2-butce-kategori]
+    paths: ["de_optimizasyon.py", "de_opt_veri.py", "de_kategori.py", "opt_deneme.py", ".github/workflows/opt_deneme.yml"]
+jobs:
+  deneme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install psycopg2-binary pandas numpy
+      - run: python test_de_kategori.py && python test_de_optimizasyon.py
+      - run: python opt_deneme.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}

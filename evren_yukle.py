@@ -36,7 +36,7 @@ create table if not exists instruments (
     wkn                 text,
     mnemonic            text,
     name                text not null,
-    instrument_type     text not null check (instrument_type in ('CS','ETF','ETC','ETN')),
+    instrument_type     text not null check (instrument_type in ('CS','ETF','ETC','ETN','CRYPTO')),
     status              text not null,
     product_group       text,
     product_group_desc  text,
@@ -142,7 +142,7 @@ def yaz(conn, liste_tarihi, kayitlar, atlanan):
     from psycopg2.extras import execute_values
     c = conn.cursor()
     c.execute(SEMA_SQL)
-    c.execute("select instrument_id, status, listed from instruments")
+    c.execute("select instrument_id, status, listed from instruments where instrument_type <> 'CRYPTO'")
     mevcut = {r[0]: (r[1], r[2]) for r in c.fetchall()}
     yeni = [i for i in kayitlar if i not in mevcut]
     durum_degisti = [i for i in kayitlar if i in mevcut and mevcut[i][0] != kayitlar[i]["status"]]
@@ -166,9 +166,9 @@ def yaz(conn, liste_tarihi, kayitlar, atlanan):
               (liste_tarihi, len(kayitlar), json.dumps(tur_sayim), len(yeni), len(kayip), len(tekrar),
                len(durum_degisti), json.dumps(atlanan)))
     conn.commit()
-    c.execute("select instrument_type, count(*) from instruments where listed group by 1 order by 1")
+    c.execute("select instrument_type, count(*) from instruments where listed and instrument_type <> 'CRYPTO' group by 1 order by 1")
     db_sayim = {r[0]: r[1] for r in c.fetchall()}
-    c.execute("select count(*) from instruments")
+    c.execute("select count(*) from instruments where instrument_type <> 'CRYPTO'")
     db_toplam = c.fetchone()[0]
     return dict(db_listeli=db_sayim, db_toplam=db_toplam, toplam=len(kayitlar), tur=tur_sayim, yeni=len(yeni), listeden_cikan=len(kayip),
                 tekrar_listelenen=len(tekrar), durum_degisen=len(durum_degisti))

@@ -433,3 +433,37 @@ skorlama, arayuz, veritabani, dagitim veya is akisi yoktur.
 - Likidite suzgeci (BENIM ONERIM, onay bekliyor): son 20 gunluk ortalama gunluk ciro >= 10.000 EUR; veri yasi <= 7 gun.
 - Yerel Postgres (sentetik 48 enstruman) ile uctan uca denendi (5.000 EUR, Orta, 6 varlik: hisse ve ETF secildi; sentetik veride tahvil/nakit/kripto yok, bos 3 yer 'doldurulamadi' uyarisi verdi).
 - Yapilmadi: kuresel ve kategori_guvenceli stratejileri, Ana Sayfa arayuzu, kripto verisinin yazilmasi (kripto yukleme dali birlesmeyi bekliyor), kripto icin minimum emir tutari.
+## Kripto veri kaynagi yoklamasi (11.12.2026, dal faz1-kripto-yoklama; yalniz rapor)
+Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya karsiligi icin halka acik EUR gunluk mum API'leri GitHub Actions'tan sinandi:
+- Bitvavo (Hollanda borsasi): 423 EUR cifti (421 islemde); auth gerektirmez; hiz siniri 1000 puan/dk/IP; BTC-EUR ve ETH-EUR 2019-03-08'e kadar 2.834 gunluk mum (limit 1000, end ile geri sayfalama), SOL-EUR 2021-08-03'ten; stabil: yalniz EURC ve USDC (listede).
+- Kraken: 482 EUR cifti; OHLC en fazla 720 gun (yaklasik 2 yil, 2024-12-21'den), daha eskisi icin ayri indirme gerekir.
+- Coinbase Exchange: yalniz 32 EUR cifti; derin gecmis (BTC-EUR 2017-02-02'den).
+- Kosul/Lisans: Bitvavo Developer Agreement lisansi dar ("kendi uygulamanizi Bitvavo hizmetlerine baglamak"), verinin onbellege alinmasi/toplanmasi yalniz izin verilen amaclarla; mum verisini acikca ne serbest ne yasak. Kraken ve Coinbase sartlari henuz okunmadi.
+- Karar Bahri'nin (secim ve Bitvavo'dan yazili izin alinip alinmayacagi).
+
+## Bitvavo veri kalitesi raporu (11.12.2026; kripto_veri_raporu.py, yalniz rapor)
+- Karar (Bahri): Kraken'in sartlari daha siki ("yazili izin olmadan ucuncu taraf uygulama" maddesi) ve izin yazismasi istenmiyor; Bitvavo ile ilerleniyor. Bitvavo sozlesmesi mum verisi icin acik yasak koymuyor ama lisans dar (veri saklama yalniz izinli amaclar); bu belirsizlik bilinen risk olarak kaydedildi.
+- Sonuc: 421 EUR cifti islemde, 419'unun gunluk mumu alindi (2 sn/pazar ortalama, toplam 219 sn). Stabil: yalniz EURC ve USDC; altin tokeni (PAXG, XAUT) yok.
+- 24 saatlik EUR hacmi: medyan 36.614; >=10k 338 pazar, >=100k 114, >=1M 25. En hacimli: BTC, SOL, XRP, ETH, HYPE, ADA.
+- Gecmis: medyan 868 gun, p90 2.122, en uzun 2.833; >=260 gun 381, >=520 gun 307, >=780 gun 235. En yeni pazarlar 2-74 gunluk.
+- Kalite: kapanis <= 0 yok; son 365 gunde eksik gun orani medyan 0, yalniz 2 pazarda >=%20 eksik; 1 pazar bayat (2+ gun). Tek gunde +-%50'den buyuk sicrama iceren 217 pazar (altcoin dogasi; LUNA gibi yeniden baslatmalar), bu yuzden volatilite/ret3m hesabi icin sicrama denetimi gerekecek.
+- 34 pazarin fiyati 0,001 EUR altinda (en dusuk 6e-8): "tam hisse" kurali kriptoda anlamsiz, kripto icin kesirli miktar gerekir (karar bekliyor).
+- Bugunku (UTC) mum eksik olabilir: yalniz kapanmis gunler alinmali.
+- Skora girebilecek (>=260 gun, taze, 24s hacim >= 10.000 EUR): 307.
+
+## Kripto yukleyici (11.12.2026, dal faz1-kripto-yukle; kripto_yukle.py, test_kripto_yukle.py 16/16)
+- Bahri'nin onaylari: (1) sicrama denetimi var, YALNIZ RAPORLANIR (veri silinmez/duzeltilmez); (2) kriptoda kesirli miktar (hisse/ETF/ETC tam adet) - optimizasyonda uygulanacak.
+- Tasarim: ayri tablo YOK; mevcut `instruments` (instrument_type 'CRYPTO', kimlik 2.000.000.000'dan, isin 'BITVAVO:BASE-EUR', mnemonic = taban simge, name = Bitvavo /assets adi) ve `prices` kullanilir. Boylece skor_hesapla kriptoyu otomatik 'CRYPTO' volatilite grubu olarak hesaplar. Kisit `instruments_instrument_type_check` CRYPTO'yu kabul edecek sekilde yazma aninda guncellenir.
+- Korumalar: evren_yukle.py CRYPTO satirlarina dokunmaz (eskiden listede olmayanlari 'listeden cikti' yapardi); fiyat_yukle.py CRYPTO'yu Yahoo'dan cekmez.
+- Kurallar: yalniz Bitvavo EUR ciftleri; stabil (EURC, USDC...) ve altin tokenlari (PAXG, XAUT) haric; yalniz kapanmis UTC gunleri; prices.close EUR kapanis, prices.volume EUR cirosu (taban hacim x kapanis); en fazla 1100 gun; sonraki calismalarda son ~10 gun yeniden yazilir.
+- Gercek rapor (11.12.2026, yalniz rapor): 419 pazar, 324.505 satir, mum cekme 230 sn; 30 gunden kisa gecmisli 5 yeni pazar; sicrama (+%300/-%75): ani (geri alinan) 1 (TAIKO 1.7.2026 +%476), kalici 2 (STRAX 5.4.2024 -%92, ZKJ 15.6.2025 -%84). Veritabani 766 MB / 1024, tahmini ek yazim ~15 MB.
+- Zamanlama YOK: kripto yukleme skor isinden (04:47 UTC) ONCE calismali; siralama karari bekliyor. Likidite suzgeci (24s hacim) ve kategori agirliklari optimizasyonda.
+## Almanya uygulamasi uyandirma (11.12.2026, dal faz1-uyandirma)
+- Sorun: Streamlit Community Cloud ucretsiz katman, ziyaret edilmeyen uygulamayi uyutuyor (Bahri "Zzzz" ekranini gordu).
+- Cozum: wake_app.py (Turkiye'deki ile ayni yontem: gercek headless Chromium) + wake_app.yml, her 4 saatte bir (cron 23 */4). Uyku butonu varsa tiklar; uyaniksa sayfayi 15 sn acik tutar (WebSocket, uyku sayacini sifirlar). Turkiye'den fark: adres yanlissa / uygulama acilmazsa is BASARISIZ olur (Turkiye'de eski adres aylarca fark edilmemisti).
+- Adres: https://trendsurfoptima-de.streamlit.app/ (Bahri verdi). Not: cron zamanlamasi best-effort; gerekirse cron-job.org ile workflow_dispatch tetiklenebilir (Turkiye'de firsat_radari icin oyle).
+
+## Kripto yukleme zamanlamasi ve optimizasyon denemesi (11.12.2026, dal faz2-butce-kategori)
+- kripto_yukle.yml artik zamanli: 04:17 UTC Sal-Cmt (skor_hesapla 04:47 UTC'den 30 dk once); zamanli calisma yazar, elle calistirma ve dal push'u varsayilan olarak yalniz rapor basar. Kapanmis UTC gunleri yuklendigi icin Pzt/Sal sabahi hafta sonu mumlari da tamamlanir (son ~10 gun yeniden yazilir).
+- Kripto ilk yukleme (11.12.2026): 419 pazar, 324.505 satir; skor sonrasi kripto volatilite grubu 415 uye, medyan %79,3.
+- opt_deneme.py + opt_deneme.yml: gercek Neon verisiyle optimizasyonu YALNIZ OKUYARAK dener (Orta/Cok Dusuk/Cok Yuksek, 5.000 ve 100.000 EUR), ciktisi Actions gunlugunde.
