@@ -467,3 +467,9 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - kripto_yukle.yml artik zamanli: 04:17 UTC Sal-Cmt (skor_hesapla 04:47 UTC'den 30 dk once); zamanli calisma yazar, elle calistirma ve dal push'u varsayilan olarak yalniz rapor basar. Kapanmis UTC gunleri yuklendigi icin Pzt/Sal sabahi hafta sonu mumlari da tamamlanir (son ~10 gun yeniden yazilir).
 - Kripto ilk yukleme (11.12.2026): 419 pazar, 324.505 satir; skor sonrasi kripto volatilite grubu 415 uye, medyan %79,3.
 - opt_deneme.py + opt_deneme.yml: gercek Neon verisiyle optimizasyonu YALNIZ OKUYARAK dener (Orta/Cok Dusuk/Cok Yuksek, 5.000 ve 100.000 EUR), ciktisi Actions gunlugunde.
+
+## Ana Sayfa butce arayuzu - Almanya (11.12.2026, dal faz2-butce-arayuz)
+- Ana Sayfa'nin ustune "Onerilen Dagilim" blogu eklendi; sol panelde (yalniz Ana Sayfa'da) Butce (EUR, metin kutusu, varsayilan 20.000), Risk Toleransi (5 kademe, varsayilan Orta), Max Varlik Sayisi (2-30, varsayilan 10). Piyasa ozeti ayni sayfada altta.
+- Tablo sutunlari: Kategori, Kod, Ad, Optima Skor, Trend-Risk Puani, 3A Getiri, Sinyal, RSI, 1A Getiri, Fiyat (EUR), Adet, Tutar (EUR); altinda butce kullanimi, toplam, kalan; secilen sayisi istenenden azsa aciklama; kripto varsa asgari emir tutari kontrol edilmez notu. Nakit yedegi satirlarinda Trend-Risk Puani yerine "(nakit yedegi)".
+- Veri: de_opt_veri.evren_oku (salt okunur), 10 dk onbellek. Metinler tr/de/en (de_i18n bud_* ve risk_*, cat_*).
+- Eksik: kuresel ve kategori guvenceli stratejiler (yalniz Trend-Risk var, strateji secimi yok), satira tiklayinca analiz, kayitli kullanici tercihleri (Kullanicilar blogu gelince), referans oran karsilastirma blogu.

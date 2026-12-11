@@ -9,6 +9,8 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 import de_i18n as I
+import de_opt_veri as OV
+import de_optimizasyon as O
 import de_tema as T
 import de_veri as V
 import teknik_gosterge as TG
@@ -66,6 +68,11 @@ def skorla(df):
         return df.assign(**{k: None for k in SKOR_SUTUNLARI if k != "instrument_id"})
     return df.merge(sk[SKOR_SUTUNLARI], on="instrument_id", how="left")
 @st.cache_data(ttl=600, show_spinner=False)
+def c_opt_evren(u):
+    """Butce optimizasyonu evreni (kategorili) ve evrenin en yeni fiyat gunu."""
+    d = O.evren_hazirla(OV.evren_oku(u))
+    return d, O.en_yeni_gun(d)
+@st.cache_data(ttl=600, show_spinner=False)
 def c_fiyat(u, i, gun): return V.fiyat_gecmisi(u, i, gun)
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_temel(u, i): return V.temel_gecmisi(u, i)
@@ -104,6 +111,68 @@ if os.environ.get("EKRAN_DEMO") == "1":
     st.markdown(f"<div class='demo-banner'>{t('demo_banner')}</div>", unsafe_allow_html=True)
 if not URL:
     st.error(t("db_error")); st.stop()
+
+
+# ---------------------------------------------------------------- butce girisleri (kenar cubugu, yalniz Ana Sayfa)
+def butce_girisleri():
+    """Butce, risk ve varlik sayisi girisleri; (butce, risk, max_varlik) dondurur. Butce bos/gecersizse 0."""
+    with st.sidebar:
+        st.divider()
+        st.markdown(f"**{t('bud_amount')}**")
+        metin = st.text_input("butce", value=str(st.session_state.get("butce_val", 20000)), label_visibility="collapsed",
+                              placeholder=t("bud_placeholder"), key="butce_input")
+        try:
+            butce = max(int(metin.replace(".", "").replace(",", "").replace(" ", "")), 0)
+            st.session_state["butce_val"] = butce
+        except ValueError:
+            butce = int(st.session_state.get("butce_val", 20000))
+        if butce > 0:
+            st.caption(t("bud_selected", tutar=n(butce, 0)))
+        risk = st.select_slider(t("bud_risk"), options=list(O.RISK_AGIRLIK), value="Orta", format_func=lambda k: t("risk_" + k), key="bud_risk_v")
+        max_varlik = st.slider(t("bud_max"), min_value=2, max_value=30, value=10, step=1, help=t("bud_max_help"), key="bud_max_v")
+    return butce, risk, max_varlik
+
+
+def adet_metni(miktar, kesirli):
+    if kesirli:
+        s = f"{miktar:.8f}".rstrip("0").rstrip(".")
+        return s if L == "en" else s.replace(".", ",")
+    return n(miktar, 0)
+
+
+def butce_blogu(butce, risk, max_varlik):
+    if butce <= 0:
+        st.info(t("bud_empty"))
+        return
+    st.subheader(t("bud_title", butce=n(butce, 0), risk=t("risk_" + risk), max=max_varlik))
+    st.caption(t("bud_note"))
+    d, gun = c_opt_evren(URL)
+    s = O.optimize(d, float(butce), O.RISK_AGIRLIK[risk], max_varlik, gun)
+    rows = s["secilenler"]
+    if not rows:
+        st.warning(t("no_data"))
+        return
+    tablo = pd.DataFrame({
+        t("bud_col_cat"): [t("cat_" + r["cat"]) for r in rows],
+        t("col_ticker"): [r["ticker"] for r in rows],
+        t("col_name"): [r["ad"] for r in rows],
+        t("col_score"): [n(r["skor"], 1) for r in rows],
+        t("bud_col_trs"): [(n(r["tr_puan"], 1) if r["tr_puan"] is not None else t("bud_cash_fill")) for r in rows],
+        t("bud_col_r3"): [pc(r["ret3m"]) for r in rows],
+        t("col_signal"): [sinyal_etiket(r["sinyal"]) for r in rows],
+        "RSI": [n(r["rsi"], 1) for r in rows],
+        t("bud_col_r1"): [pc(r["ret1m"]) for r in rows],
+        t("col_price"): [n(r["fiyat"], 4 if r["fiyat"] < 1 else 2) for r in rows],
+        t("bud_col_qty"): [adet_metni(r["miktar"], r["kesirli"]) for r in rows],
+        t("bud_col_amt"): [n(r["gercek"]) for r in rows],
+    })
+    st.dataframe(tablo_goster(tablo), hide_index=True, width="stretch")
+    toplam = sum(r["gercek"] for r in rows)
+    st.markdown(f"**{t('bud_total')}** - {t('bud_usage')}: **{pc(toplam / butce * 100, 1).lstrip('+')}%** | {t('bud_total_amt')}: **{n(toplam)} EUR** | {t('bud_left')}: **{n(s['kalan_butce'])} EUR**")
+    if len(rows) < max_varlik:
+        st.caption(t("bud_short", istenen=max_varlik, verilen=len(rows)))
+    if any(r["kesirli"] for r in rows):
+        st.caption(t("bud_crypto_note"))
 
 
 # ---------------------------------------------------------------- ortak bilesenler
@@ -287,6 +356,8 @@ def tablo_sec(df_gosterim, anahtar):
 # ---------------------------------------------------------------- sayfalar
 def sayfa_home():
     st.title(t("home_title"))
+    butce_blogu(*BUTCE)
+    st.subheader(t("bud_overview"))
     o = c_ozet(URL)
     a = st.columns(5)
     for c, (k, key) in zip(a, [("toplam", "m_total"), ("hisse", "m_stocks"), ("etf", "m_etf"), ("etc", "m_etc"), ("etn", "m_etn")]):
@@ -484,4 +555,5 @@ def sayfa_help():
     st.markdown(t("help_body"))
 
 
+BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10)
 {"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "fx": sayfa_fx, "health": sayfa_health, "help": sayfa_help}[sayfa]()

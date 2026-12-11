@@ -211,7 +211,7 @@ def optimize(d_evren: pd.DataFrame, butce: float, risk_agirlik: dict, max_assets
             gercek = round(miktar * fiyat, 2)
         rows.append({"cat": cat, "ticker": row["Ticker"], "ad": str(row.get("Ad", row["Ticker"])), "skor": _sayi(row.get("Skor")),
                      "fiyat": fiyat, "miktar": miktar, "gercek": gercek, "kesirli": kesirli, "rsi": _sayi(row.get("RSI")),
-                     "ret1m": _sayi(row.get("Ret1M")), "ret3m": _sayi(row.get("Ret3M")),
+                     "ret1m": _sayi(row.get("Ret1M")), "ret3m": _sayi(row.get("Ret3M")), "sinyal": row.get("sinyal"),
                      "tr_puan": None if yedek else _sayi(row.get("_tr")), "yedek_nakit": yedek, "instrument_id": row.get("instrument_id")})
     rows.sort(key=lambda r: (r["tr_puan"] is None, -(r["tr_puan"] or 0), r["ticker"]))
     kalan = round(float(butce) - sum(r["gercek"] for r in rows), 2)

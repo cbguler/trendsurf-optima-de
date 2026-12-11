@@ -44,5 +44,26 @@ for dil in ("tr", "de", "en"):
         at.run()
         at.sidebar.radio[0].set_value(sayfa).run()
         ok(not at.exception and len(at.title) == 1, f"sayfa {dil}/{sayfa} hatasiz acilir")
+
+# butce bolumu: Ana Sayfa'da onerilen dagilim tablosu, her dilde
+for dil in ("tr", "de", "en"):
+    at = AppTest.from_file("app.py", default_timeout=60)
+    at.session_state["dil"] = dil
+    at.run()
+    basliklar = [x.value for x in at.subheader]
+    tablolar = [d.value for d in at.dataframe]
+    bt = next((d for d in tablolar if "Trend" in " ".join(map(str, d.columns))), None)
+    ok(not at.exception and bt is not None and len(bt) > 0, f"butce tablosu {dil}: {0 if bt is None else len(bt)} satir")
+    if bt is not None:
+        tutar = bt.iloc[:, -1].map(lambda v: float(str(v).replace(".", "").replace(",", ".") if dil != "en" else str(v).replace(",", "")))
+        ok(float(tutar.sum()) <= 20000.0 + 1e-6, f"butce tablosu {dil}: toplam tutar butceyi asmaz ({tutar.sum():.2f})")
+at = AppTest.from_file("app.py", default_timeout=60)
+at.run()
+at.sidebar.text_input[0].set_value("0").run()
+ok(not at.exception and len(at.info) >= 1, "butce 0 iken bilgi mesaji, hata yok")
+at.sidebar.text_input[0].set_value("abc").run()
+ok(not at.exception, "gecersiz butce metni hata vermez")
+at.sidebar.text_input[0].set_value("50.000").run()
+ok(not at.exception and any("50.000" in x.value for x in at.subheader), "butce 50.000 basliga yansir")
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)
