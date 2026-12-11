@@ -4,6 +4,7 @@ import sys
 import time
 
 import de_veri as V
+import yahoo_ohlc as YO
 
 
 def olc(ad, fn, *a):
@@ -40,6 +41,33 @@ def main():
     t0 = time.time()
     sg = V.saglik(url)
     print(f"SURE saglik: {time.time() - t0:.2f} sn", {a: len(b) for a, b in sg.items()})
+    sk, _ = olc("skorlar", V.skorlar, url)
+    if sk.empty:
+        print("SKOR: scores tablosu bos ya da yok")
+    else:
+        hh = h.merge(sk[["instrument_id", "durum", "skor", "sinyal", "bayat"]], on="instrument_id", how="left")
+        print(f"SKOR: {len(sk)} satir, tekil id {sk['instrument_id'].is_unique}, hesaplanan {int((sk['durum'] == 'ok').sum())}, en yeni fiyat gunu {sk['fiyat_gunu'].max()}, "
+              f"hesaplama zamani {sk['hesaplandi'].max()}")
+        gv = hh[hh["reliable"]]
+        print(f"SKOR-HISSE birlesimi: hisse satiri degismedi {len(hh) == len(h)}; guvenilir hisse {len(gv)}, skoru olan {int(gv['skor'].notna().sum())}, "
+              f"bayat {int(gv['bayat'].fillna(False).astype(bool).sum())}; sinyaller {gv['sinyal'].value_counts().to_dict()}")
+    # gercek Yahoo OHLC: en buyuk 2 hisse + 1 fon; kapanislar veritabaniyla karsilastirilir
+    hs = h.sort_values("mcap_eur", ascending=False, na_position="last")
+    adaylar = [("hisse", int(i)) for i in hs["instrument_id"].head(2)] + [("fon", int(i)) for i in f.dropna(subset=["price_date"])["instrument_id"].head(1)]
+    for tur, iid in adaylar:
+        sem = V.sembol(url, iid)
+        t0 = time.time()
+        o = YO.getir(sem, "2y") if sem else None
+        sure = time.time() - t0
+        if o is None:
+            print(f"OHLC {tur} {iid} {sem}: ALINAMADI ({sure:.1f} sn)")
+            continue
+        db = V.fiyat_gecmisi(url, iid, 800).set_index("d")["close"]
+        ort = o.set_index("d")["close"]
+        ortak = db.index.intersection(ort.index)
+        fark = ((db.loc[ortak].astype(float) - ort.loc[ortak]).abs() / ort.loc[ortak]).max() if len(ortak) else float("nan")
+        print(f"OHLC {tur} {iid} {sem}: {len(o)} gun, {o['d'].min()} .. {o['d'].max()}, {sure:.1f} sn; veritabaniyla ortak gun {len(ortak)}, en buyuk goreli kapanis farki {fark:.6f}; "
+              f"hacim dolu {int(o['volume'].notna().sum())}; yuksek>=dusuk {bool((o['high'] >= o['low']).all())}")
     return 0
 
 

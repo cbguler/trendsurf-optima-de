@@ -3,8 +3,8 @@ name: Ekran Kontrol
 on:
   workflow_dispatch:
   push:
-    branches: [faz1-ekran]
-    paths: [app.py, de_i18n.py, de_tema.py, de_veri.py, ekran_zamanlama.py, test_de_i18n.py, requirements.txt, .github/workflows/ekran_kontrol.yml]
+    branches: [faz1-ekran, faz1-skor-ekran]
+    paths: [app.py, de_i18n.py, de_tema.py, de_veri.py, ekran_zamanlama.py, test_de_i18n.py, test_gosterge.py, teknik_gosterge.py, yahoo_ohlc.py, skor_motoru.py, requirements.txt, .github/workflows/ekran_kontrol.yml]
 jobs:
   kontrol:
     runs-on: ubuntu-latest
@@ -14,8 +14,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pandas psycopg2-binary
+      - run: pip install pandas numpy requests psycopg2-binary
       - run: python test_de_i18n.py
+      - run: python test_gosterge.py
+      - run: python test_skor_motoru.py
       - run: python ekran_zamanlama.py
         env:
           NEON_DB_URL: ${{ secrets.NEON_DB_URL }}

@@ -14,6 +14,9 @@ h1{font-size:26px!important;} h2{font-size:20px!important;} h3{font-size:16px!im
 [data-testid="stMetricValue"]{color:#1b2a4a!important;font-size:22px!important;font-weight:800!important;}
 [data-testid="stDataFrame"]{background:#fff!important;border-radius:8px!important;}
 .stButton>button{background:#1b2a4a!important;color:#fff!important;border:none!important;border-radius:6px!important;font-weight:700!important;}
+.sinyal-kutu{background:#fff;border:1px solid #c8d6e8;border-radius:8px;padding:10px 14px;}
+.sinyal-etiket{color:#4a5a7a;font-size:12px;font-weight:600;}
+.sinyal-deger{font-size:20px;font-weight:800;line-height:1.5;}
 .demo-banner{background:#8a5e00;color:#fff;padding:6px 12px;border-radius:6px;font-weight:700;margin-bottom:10px;}
 .demo-banner *{color:#fff!important;}
 </style>"""

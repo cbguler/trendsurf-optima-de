@@ -57,6 +57,15 @@ where i.listed and i.instrument_type = any(%s)
 order by i.instrument_type, i.name
 """
 
+SKOR_SQL = """
+select instrument_id, hesaplandi, fiyat_gunu, bayat, durum, gecmis_gun, rsi, ret1m, ret3m, vol, trend, ma20, ma50, macd, macd_sig, h52, l52, pos52, max_dd,
+       hacim_trendi, hacim_orani, skor_duz, dd_duz, temel_var, pe as skor_pe, pb as skor_pb, dy, rsi_s, mom_s, vol_s, fk_s, pdd_s, tem_s,
+       taban_skor, yas_kademe, yas_carpan, veri_sinirli, skor, sinyal
+from scores
+"""
+
+SEMBOL_SQL = "select symbol from price_status where instrument_id = %s"
+
 FIYAT_SQL = "select d, close, volume from prices where instrument_id = %s and d >= %s order by d"
 
 TEMEL_GECMIS_SQL = """
@@ -101,6 +110,19 @@ def hisseler(url):
 
 def fonlar(url):
     return _sorgu(url, FON_SQL, (list(FON_TURLERI),))
+
+
+def skorlar(url):
+    """scores tablosu (gunluk skor betigi yazar). Tablo henuz yoksa bos DataFrame doner."""
+    try:
+        return _sorgu(url, SKOR_SQL)
+    except Exception:
+        return pd.DataFrame()
+
+
+def sembol(url, instrument_id):
+    d = _sorgu(url, SEMBOL_SQL, (int(instrument_id),))
+    return None if d.empty else d.iloc[0, 0]
 
 
 def fiyat_gecmisi(url, instrument_id, gun):

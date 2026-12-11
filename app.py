@@ -2,6 +2,7 @@
 Calistirma: streamlit run app.py  (Streamlit Cloud: Secrets'a NEON_DB_URL ekleyin)."""
 import os
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -10,12 +11,20 @@ from plotly.subplots import make_subplots
 import de_i18n as I
 import de_tema as T
 import de_veri as V
+import teknik_gosterge as TG
+import yahoo_ohlc as YO
 
 st.set_page_config(page_title="TrendSurf Optima - DE", page_icon="favicon.png", layout="wide", initial_sidebar_state="expanded")
 st.markdown(T.CSS, unsafe_allow_html=True)
 
 SAYFALAR = ["home", "stocks", "funds", "fx", "health", "help"]
 DONEMLER = {"p_1m": 30, "p_3m": 90, "p_6m": 180, "p_1y": 365, "p_5y": 1825, "p_max": 3700}
+MUM_DONEMLER = {"p_3m": 90, "p_6m": 180, "p_1y": 365, "p_2y": 730}
+SINYALLER = ["GUCLU_AL", "KADEMELI_AL", "TUT_IZLE", "KADEMELI_SAT", "NET_SAT"]
+SINYAL_RENK = {"GUCLU_AL": "#0b6b2e", "KADEMELI_AL": "#3f9d4f", "TUT_IZLE": "#b8860b", "KADEMELI_SAT": "#d9701a", "NET_SAT": "#b71c1c"}
+SKOR_SUTUNLARI = ["instrument_id", "durum", "skor", "sinyal", "bayat", "fiyat_gunu", "hesaplandi", "gecmis_gun", "rsi", "ret1m", "ret3m", "vol", "trend", "ma20", "ma50",
+                  "macd", "macd_sig", "h52", "l52", "pos52", "max_dd", "hacim_trendi", "hacim_orani", "skor_duz", "dd_duz", "temel_var", "dy", "rsi_s", "mom_s", "vol_s",
+                  "fk_s", "pdd_s", "tem_s", "taban_skor", "yas_kademe", "yas_carpan", "veri_sinirli"]
 
 
 def _url():
@@ -35,6 +44,27 @@ def c_ozet(u): return V.ozet(u)
 def c_hisseler(u): return V.hisseler(u)
 @st.cache_data(ttl=600, show_spinner=False)
 def c_fonlar(u): return V.fonlar(u)
+@st.cache_data(ttl=600, show_spinner=False)
+def c_skorlar(u): return V.skorlar(u)
+@st.cache_data(ttl=86400, show_spinner=False)
+def c_sembol(u, i): return V.sembol(u, i)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def c_ohlc(sembol):
+    """Yahoo'dan OHLC; basarisizlikta istisna firlatir ki bos sonuc 1 saat onbellekte kalmasin."""
+    d = YO.getir(sembol, "2y")
+    if d is None or len(d) < 5:
+        raise RuntimeError("ohlc yok")
+    return d
+
+
+def skorla(df):
+    """Hisse/fon listesine scores tablosunu (instrument_id ile) ekler; tablo yoksa bos skor kolonlari."""
+    sk = c_skorlar(URL)
+    if sk.empty:
+        return df.assign(**{k: None for k in SKOR_SUTUNLARI if k != "instrument_id"})
+    return df.merge(sk[SKOR_SUTUNLARI], on="instrument_id", how="left")
 @st.cache_data(ttl=600, show_spinner=False)
 def c_fiyat(u, i, gun): return V.fiyat_gecmisi(u, i, gun)
 @st.cache_data(ttl=1800, show_spinner=False)
@@ -88,6 +118,151 @@ def kalite_metni(r):
     return ", ".join(p) or "-"
 
 
+def sinyal_etiket(kod):
+    return t("sig_" + kod) if isinstance(kod, str) and kod in SINYAL_RENK else ""
+
+
+def sinyal_stil(v):
+    for k in SINYAL_RENK:
+        if v == t("sig_" + k):
+            return f"color: {SINYAL_RENK[k]}; font-weight: 700;"
+    return ""
+
+
+def tablo_goster(goster):
+    """Sinyal sutununu renklendirir (yalniz yazi rengi, Turkiye uygulamasi gibi)."""
+    kol = t("col_signal")
+    return goster.style.map(sinyal_stil, subset=[kol]) if kol in goster.columns else goster
+
+
+def skor_paneli(r):
+    """Skor, sinyal, uyari seritleri, bilesen pastasi ve adimlar. `r`: skorla() ile zenginlestirilmis satir."""
+    st.subheader(t("score_title"))
+    if r.get("durum") != "ok" or pd.isna(r.get("skor")):
+        st.info(t("sc_missing")); return
+    a = st.columns([1, 1, 2])
+    a[0].metric(t("col_score"), n(r["skor"], 1))
+    kod = r["sinyal"]
+    a[1].markdown(f"<div class='sinyal-kutu'><div class='sinyal-etiket'>{t('col_signal')}</div>"
+                  f"<div class='sinyal-deger' style='color:{SINYAL_RENK.get(kod, '#1b2a4a')}'>{sinyal_etiket(kod)}</div></div>", unsafe_allow_html=True)
+    a[2].caption(t("sc_computed", d=dtm(r["hesaplandi"]), g=dtm(r["fiyat_gunu"])))
+    if bool(r["bayat"]):
+        st.warning(t("sc_stale", d=dtm(r["fiyat_gunu"])))
+    kesinti = int(round((1 - float(r["yas_carpan"])) * 100))
+    if bool(r["veri_sinirli"]):
+        st.warning(t("sc_limited", g=n(r["gecmis_gun"], 0), p=kesinti))
+    elif r["yas_kademe"] in (1, 2, 1.0, 2.0):
+        st.info(t("sc_age_cut", g=n(r["gecmis_gun"], 0), p=kesinti))
+    olcek = 1.0 if bool(r["temel_var"]) else 100.0 / 75.0
+    parcalar = [("comp_rsi", r["rsi_s"]), ("comp_mom", r["mom_s"]), ("comp_vol", r["vol_s"])]
+    if bool(r["temel_var"]):
+        parcalar += [("comp_pe", r["fk_s"]), ("comp_pb", r["pdd_s"]), ("comp_div", r["tem_s"])]
+    parcalar = [(k, float(v) * olcek) for k, v in parcalar if pd.notna(v)]
+    sol, sag = st.columns(2)
+    with sol:
+        st.markdown(f"**{t('score_breakdown')}**")
+        pozitif = [(k, v) for k, v in parcalar if v > 0]
+        if pozitif:
+            fig = go.Figure(go.Pie(labels=[t(k) for k, _ in pozitif], values=[v for _, v in pozitif], hole=0.45, sort=False,
+                                   text=[n(v, 1) for _, v in pozitif], textinfo="text", marker=dict(colors=["#1b2a4a", "#2c3e6b", "#4f6fa5", "#7f9cc9", "#9db4d8", "#c8d6e8"])))
+            fig.update_layout(height=300, margin=dict(l=10, r=10, t=10, b=10), paper_bgcolor="#f0f4f8", legend=dict(orientation="h", y=-0.1))
+            st.plotly_chart(fig, width="stretch", key="fig_pasta")
+        else:
+            st.caption("0")
+        if not bool(r["temel_var"]):
+            st.caption(t("sc_nofund"))
+    with sag:
+        st.markdown(f"**{t('sc_steps')}**")
+        adimlar = pd.DataFrame({"": [t("sc_base"), t("sc_volume_adj"), t("sc_dd_adj"), t("sc_age"), t("sc_final")],
+                                t("col_value"): [n(r["taban_skor"], 1), I.yuzde(r["skor_duz"], 0, L), I.yuzde(r["dd_duz"], 0, L),
+                                                 "x " + n(r["yas_carpan"], 2), n(r["skor"], 1)]})
+        st.dataframe(adimlar, hide_index=True, width="stretch")
+    st.markdown(f"**{t('tech_title')}**")
+    g1 = st.columns(4)
+    g1[0].metric(t("ind_rsi"), n(r["rsi"], 1))
+    g1[1].metric(t("ind_ret1m"), pc(r["ret1m"]))
+    g1[2].metric(t("ind_ret3m"), pc(r["ret3m"]) if r["ret3m"] else "")
+    g1[3].metric(t("ind_vol"), n(r["vol"], 1))
+    g2 = st.columns(4)
+    g2[0].metric(t("ind_trend"), t("trend_" + r["trend"]) if isinstance(r["trend"], str) else "")
+    g2[1].metric(t("ind_ma20"), n(r["ma20"]))
+    g2[2].metric(t("ind_ma50"), n(r["ma50"]) if pd.notna(r["ma50"]) else "")
+    g2[3].metric(t("ind_macd"), f"{n(r['macd'], 3)} / {n(r['macd_sig'], 3)}")
+    g3 = st.columns(4)
+    g3[0].metric(t("ind_52w"), n(r["pos52"], 1) if pd.notna(r["pos52"]) else "")
+    g3[1].metric(t("ind_h52"), n(r["h52"]) if pd.notna(r["h52"]) else "")
+    g3[2].metric(t("ind_l52"), n(r["l52"]) if pd.notna(r["l52"]) else "")
+    g3[3].metric(t("ind_maxdd"), n(r["max_dd"], 1) if pd.notna(r["max_dd"]) else "")
+    g4 = st.columns(4)
+    vt = r["hacim_trendi"] if isinstance(r["hacim_trendi"], str) else "YOK"
+    g4[0].metric(t("ind_voltrend"), t("vt_" + vt) + (f" ({n(r['hacim_orani'], 2)}x)" if vt != "YOK" else ""))
+
+
+def mum_paneli(iid, para, anahtar):
+    """Mum grafigi (Yahoo, anlik) + hacim + istege bagli MA/Bollinger/RSI/MACD. Yahoo yoksa kapanis cizgisine duser."""
+    sem = c_sembol(URL, int(iid))
+    ohlc = None
+    if sem:
+        try:
+            ohlc = c_ohlc(sem)
+        except Exception:
+            ohlc = None
+    if ohlc is None:
+        st.info(t("candle_fallback"))
+        fiyat_grafigi(iid, para, anahtar)
+        return
+    st.markdown(f"**{t('candle_title')}**")
+    secim = st.radio(t("period"), list(MUM_DONEMLER), index=1, horizontal=True, format_func=t, key="mper_" + anahtar)
+    o = st.columns(4)
+    ma_ac = o[0].checkbox(t("show_ma"), value=True, key="ma_" + anahtar)
+    bb_ac = o[1].checkbox(t("show_boll"), value=False, key="bb_" + anahtar)
+    rsi_ac = o[2].checkbox(t("show_rsi"), value=True, key="rsi_" + anahtar)
+    macd_ac = o[3].checkbox(t("show_macd"), value=False, key="macd_" + anahtar)
+    x = pd.DatetimeIndex(pd.to_datetime(ohlc["d"]))
+    kapanis = pd.Series(ohlc["close"].values, index=x)
+    ma20, ma50 = TG.ortalama(kapanis, 20), TG.ortalama(kapanis, 50)
+    alt, orta, ust = TG.bollinger(kapanis)
+    rsi = TG.rsi_serisi(kapanis)
+    macd, sinyal, hist = TG.macd_serisi(kapanis)
+    kes = np.asarray(x >= (pd.Timestamp(dt_bugun()) - pd.Timedelta(days=MUM_DONEMLER[secim])))
+    ac = {k: ohlc[k].to_numpy()[kes] for k in ("open", "high", "low", "close", "volume")}
+    paneller = ["fiyat", "hacim"] + (["rsi"] if rsi_ac else []) + (["macd"] if macd_ac else [])
+    yuk = {"fiyat": 0.56, "hacim": 0.14, "rsi": 0.15, "macd": 0.15}
+    toplam = sum(yuk[p] for p in paneller)
+    fig = make_subplots(rows=len(paneller), cols=1, shared_xaxes=True, row_heights=[yuk[p] / toplam for p in paneller], vertical_spacing=0.025)
+    xs = x[kes]
+    fig.add_trace(go.Candlestick(x=xs, open=ac["open"], high=ac["high"], low=ac["low"], close=ac["close"], name=t("chart_price"),
+                                 increasing_line_color=T.RENK_ARTI, decreasing_line_color=T.RENK_EKSI, increasing_fillcolor="#e8f9ee", decreasing_fillcolor="#fde8e8"), row=1, col=1)
+    if ma_ac:
+        fig.add_trace(go.Scatter(x=xs, y=ma20.to_numpy()[kes], mode="lines", name=t("chart_ma20"), line=dict(color="#e08a00", width=1.3)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=xs, y=ma50.to_numpy()[kes], mode="lines", name=t("chart_ma50"), line=dict(color="#6a1b8a", width=1.3)), row=1, col=1)
+    if bb_ac:
+        for seri, ad in ((ust, t("chart_boll")), (alt, t("chart_boll"))):
+            fig.add_trace(go.Scatter(x=xs, y=seri.to_numpy()[kes], mode="lines", name=ad, line=dict(color="#7f9cc9", width=1, dash="dot"), showlegend=(seri is ust)), row=1, col=1)
+    fig.add_trace(go.Bar(x=xs, y=ac["volume"], name=t("chart_volume"), marker_color=T.RENK_HACIM), row=2, col=1)
+    sira = 3
+    if rsi_ac:
+        fig.add_trace(go.Scatter(x=xs, y=rsi.to_numpy()[kes], mode="lines", name=t("ind_rsi"), line=dict(color=T.RENK_CIZGI, width=1.3)), row=sira, col=1)
+        for lv in (30, 70):
+            fig.add_hline(y=lv, line=dict(color="#9aa8bf", width=1, dash="dash"), row=sira, col=1)
+        fig.update_yaxes(range=[0, 100], row=sira, col=1)
+        sira += 1
+    if macd_ac:
+        fig.add_trace(go.Bar(x=xs, y=hist.to_numpy()[kes], name="hist", marker_color="#9db4d8", showlegend=False), row=sira, col=1)
+        fig.add_trace(go.Scatter(x=xs, y=macd.to_numpy()[kes], mode="lines", name=t("chart_macd_line"), line=dict(color=T.RENK_CIZGI, width=1.3)), row=sira, col=1)
+        fig.add_trace(go.Scatter(x=xs, y=sinyal.to_numpy()[kes], mode="lines", name=t("chart_macd_sig"), line=dict(color="#e08a00", width=1.3)), row=sira, col=1)
+    fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
+    fig.update_layout(height=380 + 130 * (len(paneller) - 1), margin=dict(l=10, r=10, t=10, b=10), xaxis_rangeslider_visible=False, hovermode="x unified",
+                      paper_bgcolor="#f0f4f8", plot_bgcolor="#ffffff", legend=dict(orientation="h", y=1.04))
+    st.plotly_chart(fig, width="stretch", key="mum_" + anahtar)
+    st.caption(f"{t('ccy_price', c=para)}  |  {t('candle_src')}")
+
+
+def dt_bugun():
+    import datetime as _dt
+    return _dt.date.today()
+
+
 def fiyat_grafigi(iid, para, anahtar):
     secim = st.radio(t("period"), list(DONEMLER), index=3, horizontal=True, format_func=t, key="per_" + anahtar)
     g = c_fiyat(URL, int(iid), DONEMLER[secim])
@@ -131,12 +306,19 @@ def sayfa_home():
                 st.subheader(t(baslik))
                 st.dataframe(pd.DataFrame({t("col_ticker"): df["mnemonic"], t("col_name"): df["name"], t("col_price"): df["price_eur"].map(lambda v: n(v)),
                                            t("col_d1"): df["d1"].map(pc)}), hide_index=True, width="stretch")
+    sk = skorla(h) if not h.empty else h
+    if not sk.empty and sk["skor"].notna().any():
+        st.subheader(t("top_scores"))
+        ts = sk[sk["reliable"] & sk["skor"].notna() & ~sk["bayat"].fillna(True).astype(bool)].nlargest(10, "skor")
+        st.dataframe(tablo_goster(pd.DataFrame({t("col_ticker"): ts["mnemonic"], t("col_name"): ts["name"], t("col_score"): ts["skor"].map(lambda v: n(v, 1)),
+                                                t("col_signal"): ts["sinyal"].map(sinyal_etiket), t("col_pe"): ts["pe"].map(lambda v: n(v, 1)),
+                                                t("col_pb"): ts["pb"].map(lambda v: n(v, 2)), t("col_m1"): ts["m1"].map(pc)})), hide_index=True, width="stretch")
     st.caption(t("home_note"))
 
 
 def sayfa_stocks():
     st.title(t("stocks_title"))
-    h = c_hisseler(URL)
+    h = skorla(c_hisseler(URL))
     if h.empty:
         st.warning(t("no_data")); return
     f1, f2, f3 = st.columns([3, 2, 2])
@@ -146,7 +328,10 @@ def sayfa_stocks():
     g1, g2, g3, g4 = st.columns(4)
     pe_a = g1.slider(t("pe_range"), 0.0, 200.0, (0.0, 200.0), format="%.0f")
     pb_a = g2.slider(t("pb_range"), 0.0, 100.0, (0.0, 100.0), format="%.0f")
-    sir_secenek = {"mcap_eur": t("col_mcap"), "pe": t("col_pe"), "pb": t("col_pb"), "d1": t("col_d1"), "m1": t("col_m1"), "y1": t("col_y1"), "name": t("col_name")}
+    s1, s2 = st.columns([3, 2])
+    sig_sec = s1.multiselect(t("filter_signal"), SINYALLER, format_func=lambda k: t("sig_" + k))
+    min_skor = s2.slider(t("min_score"), 0, 100, 0)
+    sir_secenek = {"skor": t("col_score"), "mcap_eur": t("col_mcap"), "pe": t("col_pe"), "pb": t("col_pb"), "d1": t("col_d1"), "m1": t("col_m1"), "y1": t("col_y1"), "name": t("col_name")}
     sir = g3.selectbox(t("sort_by"), list(sir_secenek), format_func=lambda k: sir_secenek[k])
     azalan = g4.checkbox(t("descending"), value=True)
     d = h.copy()
@@ -157,13 +342,16 @@ def sayfa_stocks():
     if min_mc: d = d[d["mcap_eur"].fillna(0) >= min_mc * 1e6]
     if pe_a != (0.0, 200.0): d = d[d["pe"].between(*pe_a)]
     if pb_a != (0.0, 100.0): d = d[d["pb"].between(*pb_a)]
+    if sig_sec: d = d[d["sinyal"].isin(sig_sec)]
+    if min_skor: d = d[d["skor"].fillna(-1) >= min_skor]
     d = d.sort_values(sir, ascending=not azalan, na_position="last", kind="stable").reset_index(drop=True)
     st.caption(t("rows_shown", n=n(len(d), 0), total=n(len(h), 0)) + "  |  " + t("pick_hint"))
     goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], t("col_price"): d["price_eur"].map(lambda v: n(v)),
+                           t("col_score"): d["skor"].map(lambda v: n(v, 1)), t("col_signal"): d["sinyal"].map(sinyal_etiket),
                            t("col_mcap"): (d["mcap_eur"] / 1e6).map(lambda v: n(v, 0)), t("col_pe"): d["pe"].map(lambda v: n(v, 1)), t("col_pb"): d["pb"].map(lambda v: n(v, 2)),
                            t("col_d1"): d["d1"].map(pc), t("col_m1"): d["m1"].map(pc), t("col_y1"): d["y1"].map(pc),
                            t("col_quality"): d.apply(kalite_metni, axis=1)})
-    sec = tablo_sec(goster, "stocks")
+    sec = tablo_sec(tablo_goster(goster), "stocks")
     if sec is None:
         return
     r = d.iloc[sec]
@@ -174,7 +362,8 @@ def sayfa_stocks():
     m[1].metric(t("col_mcap"), n(r["mcap_eur"] / 1e6 if pd.notna(r["mcap_eur"]) else None, 0))
     m[2].metric(t("col_pe"), n(r["pe"], 1))
     m[3].metric(t("col_pb"), n(r["pb"], 2))
-    fiyat_grafigi(r["instrument_id"], r["price_currency"], "stocks")
+    skor_paneli(r)
+    mum_paneli(r["instrument_id"], r["price_currency"], "stocks")
     st.subheader(t("fund_title"))
     if pd.isna(r["ni_asof"]) and pd.isna(r["eq_asof"]):
         st.info(t("fund_none"))
@@ -221,7 +410,7 @@ def sayfa_stocks():
 
 def sayfa_funds():
     st.title(t("funds_title"))
-    f = c_fonlar(URL)
+    f = skorla(c_fonlar(URL))
     if f.empty:
         st.warning(t("no_data")); return
     c1, c2 = st.columns([3, 2])
@@ -234,15 +423,18 @@ def sayfa_funds():
     d = d.reset_index(drop=True)
     st.caption(t("funds_note") + "  |  " + t("rows_shown", n=n(len(d), 0), total=n(len(f), 0)))
     goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], t("col_isin"): d["isin"], t("col_type"): d["tur"], t("col_currency"): d["currency"],
-                           t("col_price"): d["price_raw"].map(lambda v: n(v)), t("col_d1"): d["d1"].map(pc), t("col_date"): d["price_date"].map(dtm)})
-    sec = tablo_sec(goster, "funds")
+                           t("col_price"): d["price_raw"].map(lambda v: n(v)),
+                           t("col_score"): d["skor"].map(lambda v: n(v, 1)), t("col_signal"): d["sinyal"].map(sinyal_etiket),
+                           t("col_d1"): d["d1"].map(pc), t("col_date"): d["price_date"].map(dtm)})
+    sec = tablo_sec(tablo_goster(goster), "funds")
     if sec is not None:
         r = d.iloc[sec]
         st.subheader(f"{t('detail')}: {r['name']}")
         if pd.isna(r["price_date"]):
             st.info(t("no_data"))
         else:
-            fiyat_grafigi(r["instrument_id"], r["currency"], "funds")
+            skor_paneli(r)
+            mum_paneli(r["instrument_id"], r["currency"], "funds")
 
 
 def sayfa_fx():
