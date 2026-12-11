@@ -15,5 +15,7 @@ for ad, url, dil, ulke, tur, mod in KAYNAKLAR:
 assert 20 <= sum(k[4] != "resmi" for k in KAYNAKLAR) <= 30, "haber kaynagi sayisi 20-30 disinda"
 bild = [k for k in KAYNAKLAR if k[0] == "Bild"][0]
 assert not yapay_zekaya_gidebilir(bild), "Bild yapay zekaya gitmemeli"
+welt = [k for k in KAYNAKLAR if k[0] == "Welt Wirtschaft"][0]
+assert not yapay_zekaya_gidebilir(welt), "Welt rsl.xml ai-input yasagi: yapay zekaya gitmemeli"
 assert not any(d.split()[0] in adlar for d in DISLANAN), "dislanan listede"
 print(f"haber kaynagi {sum(k[4] != 'resmi' for k in KAYNAKLAR)}, resmi {sum(k[4] == 'resmi' for k in KAYNAKLAR)}: tamam")

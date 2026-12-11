@@ -22,7 +22,7 @@ KAYNAKLAR = [
     ("FAZ Wirtschaft", "https://www.faz.net/rss/aktuell/wirtschaft/", "de", "DE", "gazete", "tam"),
     ("Sueddeutsche Wirtschaft", "https://rss.sueddeutsche.de/rss/Wirtschaft", "de", "DE", "gazete", "tam"),
     ("Spiegel Wirtschaft", "https://www.spiegel.de/wirtschaft/index.rss", "de", "DE", "gazete", "tam"),
-    ("Welt Wirtschaft", "https://www.welt.de/feeds/section/wirtschaft.rss", "de", "DE", "gazete", "tam"),
+    ("Welt Wirtschaft", "https://www.welt.de/feeds/section/wirtschaft.rss", "de", "DE", "gazete", "baslik"),
     ("n-tv Wirtschaft", "https://www.n-tv.de/wirtschaft/rss", "de", "DE", "gazete", "tam"),
     ("Focus Finanzen", "https://rss.focus.de/finanzen/", "de", "DE", "gazete", "tam"),
     ("Manager Magazin Finanzen", "https://www.manager-magazin.de/finanzen/index.rss", "de", "DE", "gazete", "tam"),
