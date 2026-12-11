@@ -1,0 +1,17 @@
+name: Kaynak Yoklama 3
+on:
+  workflow_dispatch:
+  push:
+    branches: [faz1-kaynak-yoklama]
+    paths: ["kaynak_yoklama3.py", ".github/workflows/kaynak_yoklama3.yml"]
+jobs:
+  yokla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - run: python kaynak_yoklama3.py
