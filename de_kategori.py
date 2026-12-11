@@ -9,9 +9,11 @@ import re
 
 KATEGORILER = ("Hisse", "ETF", "Tahvil", "Nakit", "ETC", "Kripto")
 
-NAKIT_KALIBI = re.compile(r"overnight|\bcash\b|money market|geldmarkt|€STR|\bESTR\b|eonia|short[- ]?term (euro|eur)", re.I)
-TAHVIL_KALIBI = re.compile(r"\bbond|\bbd\b|\bbds\b|govt|government|treasury|\bbund\b|gilt|schatz|anleihe|corp|aggregate|fixed income|\bhy\b|high yield|tips\b|inflation|iboxx|pfandbrief|covered", re.I)
-KALDIRACLI_KALIBI = re.compile(r"\b(2|3|4|5)x\b|x(2|3|4|5)\b|lev(eraged|\.)?\b|\bshort\b|\binverse\b|-\s?[1-5]x|\bbear\b|\bultra\b|daily (short|inverse)", re.I)
+NAKIT_KALIBI = re.compile(r"overnight|\bov\.?\s?rate|\bcash\b|money market|geldmarkt|€STR|\bESTR\b|eonia", re.I)
+EUR_DISI_AD = re.compile(r"\b(DL|USD|GBP|CHF|JPY)\b|\bDL[A-Z]*\b|\bUSD\b", re.I)
+DEGERLI_MADEN = re.compile(r"\bXAU\b|\bXAG\b|\bXPT\b|\bXPD\b|gold|silver|platin|pallad|precious|edelmetall|\bgld\b", re.I)
+TAHVIL_KALIBI = re.compile(r"\bbond|\bbd\b|\bbds\b|govt|government|treasury|\bbund\b|gilt|schatz|anleihe|corp|aggregate|durat|fixed income|\bhy\b|high yield|tips\b|inflation|iboxx|pfandbrief|covered", re.I)
+KALDIRACLI_KALIBI = re.compile(r"(?<![A-Za-z0-9])[2-5]x|(?<![A-Za-z0-9])x[2-5](?![A-Za-z0-9])|\blev(eraged|\.)?\b|\bshort\b(?! dur| term| matur)|short(dax|dow|mdax)|shdax|\binverse\b|-\s?[1-5]x|\bbear\b|\bultra\b|daily (short|inverse)", re.I)
 
 
 def kaldiracli_mi(ad):
@@ -26,15 +28,19 @@ def kategori(tur, urun_grubu, ad, para_birimi="EUR"):
         return None, "EUR disi para birimi"
     if tur == "ETN":
         return None, "ETN (karmasik/kaldiracli urunler dahil)"
-    if kaldiracli_mi(ad):
-        return None, "kaldiracli/ters urun"
     if tur == "CS":
         return "Hisse", ""
+    if kaldiracli_mi(ad):
+        return None, "kaldiracli/ters urun"
     if tur == "ETC":
-        return "ETC", ""
+        if DEGERLI_MADEN.search(ad or ""):
+            return "ETC", ""
+        return None, "degerli maden disi emtia (enerji, tarim, endustriyel)"
     if tur == "ETF":
         g = (urun_grubu or "").upper()
         if NAKIT_KALIBI.search(ad or ""):
+            if EUR_DISI_AD.search(ad or ""):
+                return None, "EUR disi gecelik/nakit ETF"
             return "Nakit", ""
         if "RENTEN" in g or TAHVIL_KALIBI.search(ad or ""):
             return "Tahvil", ""
