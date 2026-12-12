@@ -156,15 +156,15 @@ def butce_blogu(butce, risk, max_varlik):
         t("bud_col_cat"): [t("cat_" + r["cat"]) for r in rows],
         t("col_ticker"): [r["ticker"] for r in rows],
         t("col_name"): [r["ad"] for r in rows],
-        t("col_score"): [n(r["skor"], 1) for r in rows],
-        t("bud_col_trs"): [(n(r["tr_puan"], 1) if r["tr_puan"] is not None else t("bud_cash_fill")) for r in rows],
-        t("bud_col_r3"): [pc(r["ret3m"]) for r in rows],
-        t("col_signal"): [sinyal_etiket(r["sinyal"]) for r in rows],
-        "RSI": [n(r["rsi"], 1) for r in rows],
-        t("bud_col_r1"): [pc(r["ret1m"]) for r in rows],
-        t("col_price"): [n(r["fiyat"], 4 if r["fiyat"] < 1 else 2) for r in rows],
         t("bud_col_qty"): [adet_metni(r["miktar"], r["kesirli"]) for r in rows],
+        t("col_price"): [n(r["fiyat"], 4 if r["fiyat"] < 1 else 2) for r in rows],
         t("bud_col_amt"): [n(r["gercek"]) for r in rows],
+        t("bud_col_trs"): [(n(r["tr_puan"], 1) if r["tr_puan"] is not None else t("bud_cash_fill")) for r in rows],
+        t("col_signal"): [sinyal_etiket(r["sinyal"]) for r in rows],
+        t("bud_col_r3"): [pc(r["ret3m"]) for r in rows],
+        t("bud_col_r1"): [pc(r["ret1m"]) for r in rows],
+        "RSI": [n(r["rsi"], 1) for r in rows],
+        t("col_score"): [n(r["skor"], 1) for r in rows],
     })
     st.dataframe(tablo_goster(tablo), hide_index=True, width="stretch")
     toplam = sum(r["gercek"] for r in rows)
@@ -359,8 +359,8 @@ def sayfa_home():
     butce_blogu(*BUTCE)
     st.subheader(t("bud_overview"))
     o = c_ozet(URL)
-    a = st.columns(5)
-    for c, (k, key) in zip(a, [("toplam", "m_total"), ("hisse", "m_stocks"), ("etf", "m_etf"), ("etc", "m_etc"), ("etn", "m_etn")]):
+    a = st.columns(6)
+    for c, (k, key) in zip(a, [("toplam", "m_total"), ("hisse", "m_stocks"), ("etf", "m_etf"), ("etc", "m_etc"), ("etn", "m_etn"), ("kripto", "m_crypto")]):
         c.metric(t(key), n(o[k], 0))
     h = c_hisseler(URL)
     b = st.columns(4)

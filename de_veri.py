@@ -27,6 +27,7 @@ select count(*) filter (where listed) as toplam,
        count(*) filter (where listed and instrument_type = 'ETF') as etf,
        count(*) filter (where listed and instrument_type = 'ETC') as etc,
        count(*) filter (where listed and instrument_type = 'ETN') as etn,
+       count(*) filter (where listed and instrument_type = 'CRYPTO') as kripto,
        (select max(last_date) from price_status) as son_fiyat,
        (select max(d) from fx_rates) as son_kur
 from instruments

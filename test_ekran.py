@@ -55,7 +55,7 @@ for dil in ("tr", "de", "en"):
     bt = next((d for d in tablolar if "Trend" in " ".join(map(str, d.columns))), None)
     ok(not at.exception and bt is not None and len(bt) > 0, f"butce tablosu {dil}: {0 if bt is None else len(bt)} satir")
     if bt is not None:
-        tutar = bt.iloc[:, -1].map(lambda v: float(str(v).replace(".", "").replace(",", ".") if dil != "en" else str(v).replace(",", "")))
+        tutar = bt[bt.columns[5]].map(lambda v: float(str(v).replace(".", "").replace(",", ".") if dil != "en" else str(v).replace(",", "")))
         ok(float(tutar.sum()) <= 20000.0 + 1e-6, f"butce tablosu {dil}: toplam tutar butceyi asmaz ({tutar.sum():.2f})")
 at = AppTest.from_file("app.py", default_timeout=60)
 at.run()

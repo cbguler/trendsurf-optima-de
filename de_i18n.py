@@ -26,6 +26,7 @@ _M = {
     "m_etf": ("ETF", "ETF", "ETFs"),
     "m_etc": ("ETC", "ETC", "ETCs"),
     "m_etn": ("ETN", "ETN", "ETNs"),
+    "m_crypto": ("Kripto", "Krypto", "Crypto"),
     "m_priced": ("Fiyatı Olan Hisse", "Aktien mit Kurs", "Stocks with price"),
     "m_reliable": ("Güvenilir Değerleme", "Verlässliche Bewertung", "Reliable valuation"),
     "m_last_price": ("Son Fiyat Tarihi", "Letztes Kursdatum", "Latest price date"),
