@@ -22,6 +22,10 @@ KESIRLI = {"Kripto"}
 MIN_CIRO_EUR = 10_000.0
 MAX_VERI_YASI_GUN = 7
 SAT_ESIK = 0.98
+STRATEJILER = ("trend_risk", "kuresel", "kategori_guvenceli")
+VARSAYILAN_STRATEJI = "trend_risk"
+MIN_SKOR = 60.0          # kuresel / kategori_guvenceli: Optima skoru alt siniri (Turkiye ile ayni)
+TREND_GRUP_MIN = 5       # kategori ortanca Ret3M icin en az uye sayisi (Turkiye ile ayni)
 
 # Risk profili -> kategori agirliklari (Bahri onayli, 11.12.2026). Her satir %100.
 RISK_AGIRLIK = {
@@ -158,11 +162,11 @@ def _artan_bakiye(rows, kalan):
     return kalan
 
 
-def optimize(d_evren: pd.DataFrame, butce: float, risk_agirlik: dict, max_assets: int, en_yeni_gun=None) -> dict:
+def _optimize_trend_risk(d_evren: pd.DataFrame, butce: float, risk_agirlik: dict, max_assets: int, en_yeni_gun=None) -> dict:
     """Trend-Risk butce dagilimi. Dondurur: secilenler (satir listesi), yer_sayilari, havuz_sayilari, elenen (havuzu bos kategoriler),
     karsilanamayan, nakit_yedek (nakitle doldurulan yer), kalan_butce, uyarilar."""
     sonuc = {"secilenler": [], "yer_sayilari": {}, "havuz_sayilari": {}, "elenen": [], "karsilanamayan": [], "nakit_yedek": 0,
-             "kalan_butce": float(butce or 0), "uyarilar": []}
+             "kalan_butce": float(butce or 0), "uyarilar": [], "strateji": "trend_risk", "trend_elenen": {}, "sat_elenen": {}}
     if max_assets <= 0 or not butce or butce <= 0:
         return sonuc
     yer = yer_sayilari(risk_agirlik, max_assets)
@@ -218,3 +222,157 @@ def optimize(d_evren: pd.DataFrame, butce: float, risk_agirlik: dict, max_assets
     sonuc["kalan_butce"] = max(_artan_bakiye(rows, kalan), 0.0)
     sonuc["secilenler"] = rows
     return sonuc
+
+
+# ---------------------------------------------------------------- Optimal Dagilim ("kuresel") ve Kategorik Dagilim ("kategori_guvenceli")
+# Turkiye portfoy_optimizasyon.py'deki iki stratejinin karsiligi. Fark yalniz "her kategoriye kac yer dustugu"dur; secim Optima skoruyla yapilir.
+# Uyarlama: Turkiye'de goreli dusus trendi grubu TEFAS'ta fon turu, digerlerinde kategoridir; Almanya'da grup her zaman kategoridir.
+
+def kategori_ortancalari(d_evren: pd.DataFrame) -> dict:
+    """{kategori: ortanca Ret3M} - fiyati ve Ret3M'i bilinen TUM evren uzerinden; uye sayisi TREND_GRUP_MIN'den azsa kaydedilmez."""
+    if d_evren is None or d_evren.empty or "Ret3M" not in d_evren.columns:
+        return {}
+    d = d_evren[d_evren["Son_Fiyat"].map(_sayi).fillna(0) > 0]
+    d = d.assign(_r3=d["Ret3M"].map(_sayi)).dropna(subset=["_r3"])
+    return {str(k): float(g["_r3"].median()) for k, g in d.groupby("Kategori") if len(g) >= TREND_GRUP_MIN}
+
+
+def _dusus_trendinde(sma60_alti, ret3m, ortanca) -> bool:
+    """Goreli dusus trendi: fiyat 60 gunluk ortalamanin altinda VE Ret3M kategori ortancasindan kucuk; uc degerden biri bilinmiyorsa False."""
+    r, o = _sayi(ret3m), _sayi(ortanca)
+    if sma60_alti is None or sma60_alti != sma60_alti or r is None or o is None:
+        return False
+    return bool(sma60_alti) and r < o
+
+
+def skor_havuzu(d_evren: pd.DataFrame, cat: str, en_yeni_gun=None, ortancalar=None, sayac=None) -> pd.DataFrame:
+    """Bir kategorinin skor tabanli aday havuzu: Skor >= 60, Ret1M > 0, dusus trendinde degil, SAT sinyalinde degil; _skor azalan, Ticker artan.
+    `sayac` verilirse {'trend': {kat: n}, 'sat': {kat: n}} elenen adetleri yazilir."""
+    d = _on_suz(d_evren, cat, en_yeni_gun)
+    if d.empty:
+        return d
+    d = d.assign(_skor=d["Skor"].map(_sayi).astype(float))
+    d = d[(d["Ret1M"].map(_sayi).fillna(0) > 0) & (d["_skor"] >= MIN_SKOR)]
+    if d.empty:
+        return d
+    ort = (ortancalar or {}).get(cat)
+    dt_ = pd.Series([_dusus_trendinde(a, r, ort) for a, r in zip(d["SMA60_Alti"], d["Ret3M"])], index=d.index)
+    if dt_.any():
+        if sayac is not None:
+            sayac["trend"][cat] = int(dt_.sum())
+        d = d[~dt_]
+    sm = pd.Series([_sat_mi(o) for o in d["MA20_Oran"]], index=d.index)
+    if sm.any():
+        if sayac is not None:
+            sayac["sat"][cat] = int(sm.sum())
+        d = d[~sm]
+    return d.sort_values(["_skor", "Ticker"], ascending=[False, True], kind="mergesort")
+
+
+def _slotlari_belirle(havuzlar: dict, max_assets: int, strateji: str, risk_agirlik: dict) -> dict:
+    """Her kategoriye kac varlik dustugu (Turkiye _slotlari_belirle ile ayni mantik); aday olmayan kategori havuzlarda yoktur."""
+    slots = {c: 0 for c in havuzlar}
+
+    def _artanlari_ekle(kalan, kategoriler):
+        artan = pd.concat([havuzlar[c].iloc[slots[c]:].assign(_Kategori=c) for c in kategoriler], ignore_index=True)
+        if not artan.empty:
+            artan = artan.sort_values(["_skor", "Ticker"], ascending=[False, True], kind="mergesort")
+            for _, r in artan.head(kalan).iterrows():
+                slots[r["_Kategori"]] += 1
+
+    if strateji == "kategori_guvenceli":
+        kats = list(havuzlar)
+        if len(kats) > max_assets:           # kategori sayisi varlik sayisindan fazla: en iyi adayi en yuksek skorlu max_assets kategori birer yer alir
+            kats = sorted(kats, key=lambda c: (-float(havuzlar[c]["_skor"].iloc[0]), c))[:max_assets]
+            for c in kats:
+                slots[c] = 1
+            return slots
+        taban = max(1, max_assets // len(kats))
+        for c in kats:
+            slots[c] = min(taban, len(havuzlar[c]))
+        kalan = max_assets - sum(slots.values())
+        if kalan > 0:
+            _artanlari_ekle(kalan, kats)
+        return slots
+    # kuresel: once her kategoriye risk agirligi kadar yer (havuzdaki aday sayisiyla sinirli), dolmayan yerler kalan adaylarin en yuksek skorlularina
+    hedef = yer_sayilari({c: risk_agirlik.get(c, 0) for c in havuzlar}, max_assets)
+    for c in havuzlar:
+        slots[c] = min(hedef.get(c, 0), len(havuzlar[c]))
+    kalan = max_assets - sum(slots.values())
+    if kalan > 0:
+        _artanlari_ekle(kalan, list(havuzlar))
+    return slots
+
+
+def _optimize_skor(d_evren: pd.DataFrame, butce: float, risk_agirlik: dict, max_assets: int, en_yeni_gun, strateji: str) -> dict:
+    """Skor tabanli iki strateji. Kategori butcesi = risk agirligi x secilen varliklarin ortalama skoru (kalite agirlikli, normallestirilir);
+    kategori ici esit pay; payini karsilayamayan tam adetli varlik elenir, kalan pay digerlerine dagilir; kripto kesirli."""
+    sonuc = {"secilenler": [], "yer_sayilari": {}, "havuz_sayilari": {}, "elenen": [], "karsilanamayan": [], "nakit_yedek": 0,
+             "kalan_butce": float(butce or 0), "uyarilar": [], "strateji": strateji, "trend_elenen": {}, "sat_elenen": {}}
+    if max_assets <= 0 or not butce or butce <= 0:
+        return sonuc
+    agirlik = {c: float(w) for c, w in risk_agirlik.items() if w and float(w) > 0}
+    ort = kategori_ortancalari(d_evren)
+    sayac = {"trend": {}, "sat": {}}
+    havuzlar = {}
+    for c in agirlik:
+        h = skor_havuzu(d_evren, c, en_yeni_gun, ort, sayac)
+        sonuc["havuz_sayilari"][c] = int(len(h))
+        if not h.empty:
+            havuzlar[c] = h
+    sonuc["trend_elenen"], sonuc["sat_elenen"] = sayac["trend"], sayac["sat"]
+    if not havuzlar:
+        sonuc["elenen"] = list(agirlik)
+        return sonuc
+    slots = _slotlari_belirle(havuzlar, max_assets, strateji, agirlik)
+    sonuc["yer_sayilari"] = {c: n for c, n in slots.items() if n > 0}
+    adj = {}
+    for c, w in agirlik.items():
+        n = slots.get(c, 0)
+        if c in havuzlar and n > 0:
+            adj[c] = w * float(havuzlar[c]["_skor"].head(n).mean()) / 100.0
+    toplam_adj = sum(adj.values())
+    if toplam_adj > 0:
+        adj = {c: a / toplam_adj for c, a in adj.items()}
+    rows, karsilanamayan = [], []
+    for cat, pay_orani in adj.items():
+        aktif = [r for _, r in havuzlar[cat].head(slots[cat]).iterrows()]
+        kesirli = cat in KESIRLI
+        cat_butce, per = float(butce) * pay_orani, 0.0
+        while aktif:
+            pay = cat_butce / len(aktif)
+            kalan_aktif = aktif if kesirli else [r for r in aktif if 0 < _sayi(r["Son_Fiyat"]) <= pay]
+            if len(kalan_aktif) == len(aktif):
+                per = pay
+                break
+            aktif = kalan_aktif
+        if not aktif:
+            karsilanamayan.append(cat)
+            continue
+        for row in aktif:
+            fiyat = float(row["Son_Fiyat"])
+            if kesirli:
+                miktar, gercek = round(per / fiyat, 8), round(per, 2)
+            else:
+                miktar = int(per / fiyat)
+                gercek = round(miktar * fiyat, 2)
+            rows.append({"cat": cat, "ticker": row["Ticker"], "ad": str(row.get("Ad", row["Ticker"])), "skor": float(row["_skor"]),
+                         "fiyat": fiyat, "miktar": miktar, "gercek": gercek, "kesirli": kesirli, "rsi": _sayi(row.get("RSI")),
+                         "ret1m": _sayi(row.get("Ret1M")), "ret3m": _sayi(row.get("Ret3M")), "sinyal": row.get("sinyal"),
+                         "tr_puan": None, "yedek_nakit": False, "instrument_id": row.get("instrument_id")})
+    rows.sort(key=lambda r: (-round(r["skor"], 1), r["ticker"]))
+    kalan = round(float(butce) - sum(r["gercek"] for r in rows), 2)
+    sonuc["kalan_butce"] = max(_artan_bakiye(rows, kalan), 0.0)
+    sonuc["secilenler"] = rows
+    sonuc["karsilanamayan"] = karsilanamayan
+    sonuc["elenen"] = [c for c in agirlik if c not in adj]
+    return sonuc
+
+
+def optimize(d_evren: pd.DataFrame, butce: float, risk_agirlik: dict, max_assets: int, en_yeni_gun=None, strateji: str = VARSAYILAN_STRATEJI) -> dict:
+    """Strateji dagitici: 'trend_risk' (varsayilan), 'kuresel' (Optimal Dagilim), 'kategori_guvenceli' (Kategorik Dagilim). Gecersiz ad varsayilana duser."""
+    if strateji not in STRATEJILER:
+        strateji = VARSAYILAN_STRATEJI
+    if strateji == "trend_risk":
+        return _optimize_trend_risk(d_evren, butce, risk_agirlik, max_assets, en_yeni_gun)
+    return _optimize_skor(d_evren, butce, risk_agirlik, max_assets, en_yeni_gun, strateji)

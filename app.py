@@ -156,7 +156,10 @@ def butce_girisleri():
             st.caption(t("bud_selected", tutar=n(butce, 0)))
         risk = st.select_slider(t("bud_risk"), options=list(O.RISK_AGIRLIK), value="Orta", format_func=lambda k: t("risk_" + k), key="bud_risk_v")
         max_varlik = st.slider(t("bud_max"), min_value=2, max_value=30, value=10, step=1, help=t("bud_max_help"), key="bud_max_v")
-    return butce, risk, max_varlik
+        st.markdown(f"**{t('strat_title')}**")
+        strateji = st.radio("strateji", list(O.STRATEJILER), format_func=lambda k: t("strat_" + k), label_visibility="collapsed", key="strateji_v")
+        st.caption(t("strat_side_note"))
+    return butce, risk, max_varlik, strateji
 
 
 def adet_metni(miktar, kesirli):
@@ -189,16 +192,16 @@ def sepet_bilesimi(rows):
     return {k: v / toplam for k, v in acc.items()} if toplam > 0 else {}
 
 
-def butce_blogu(butce, risk, max_varlik):
+def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
     if butce <= 0:
         st.info(t("bud_empty"))
         return
     st.markdown("<style>@media (min-width: 769px){.block-container{padding-left:1rem!important;padding-right:1rem!important;max-width:100%!important;}}</style>", unsafe_allow_html=True)
     st.subheader(t("bud_title", butce=n(butce, 0), risk=t("risk_" + risk), max=max_varlik))
-    st.caption(t("bud_note"))
+    st.caption(t("bud_note" if strateji == "trend_risk" else "bud_note_" + strateji))
     with st.spinner(t("loading")):
         d, gun = c_opt_evren(URL)
-    s = O.optimize(d, float(butce), O.RISK_AGIRLIK[risk], max_varlik, gun)
+    s = O.optimize(d, float(butce), O.RISK_AGIRLIK[risk], max_varlik, gun, strateji)
     rows = s["secilenler"]
     if not rows:
         st.warning(t("no_data"))
@@ -217,7 +220,9 @@ def butce_blogu(butce, risk, max_varlik):
         t("bud_col_price"): [n(r["fiyat"], 4 if r["fiyat"] < 1 else 2) for r in rows],
         t("bud_col_amt"): [n(r["gercek"]) for r in rows],
     })
-    sag = ("bud_col_r3", "bud_col_r1", "bud_col_opt", "bud_col_trs", "bud_col_qty", "bud_col_price", "bud_col_amt")
+    if strateji != "trend_risk":      # Trend-Risk puani yalniz Trend-Risk stratejisinde (Turkiye ile ayni)
+        tablo = tablo.drop(columns=[t("bud_col_trs")])
+    sag = tuple(k for k in ("bud_col_r3", "bud_col_r1", "bud_col_opt", "bud_col_trs", "bud_col_qty", "bud_col_price", "bud_col_amt") if strateji == "trend_risk" or k != "bud_col_trs")
     kolon_ayar = {t(k): st.column_config.TextColumn(t(k), width="small", alignment="right") for k in sag}
     kolon_ayar["RSI"] = st.column_config.TextColumn("RSI", width="small", alignment="right")
     kolon_ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), width="small", alignment="center")
@@ -779,5 +784,5 @@ def sayfa_help():
     st.markdown(t("help_body"))
 
 
-BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10)
+BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10, "trend_risk")
 {"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "fx": sayfa_fx, "health": sayfa_health, "help": sayfa_help}[sayfa]()

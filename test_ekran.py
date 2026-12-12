@@ -114,5 +114,21 @@ at.sidebar.radio[0].set_value("metals").run()
 import re as _re
 src = open("app.py", encoding="utf-8").read()
 ok(_re.search(r'st\.radio\(t\("period"\), list\(MUM_DONEMLER\), index=0', src) is not None and "MUM_DONEMLER = {\"p_3m\": 90" in src, "grafik donemi ilk acilista 90 gun (p_3m)")
+
+# Butce dagilim stratejisi: sidebar radyosu, tablo ve not her dilde
+for dil in ("tr", "de", "en"):
+    at = AppTest.from_file("app.py", default_timeout=60)
+    at.session_state["dil"] = dil
+    at.run()
+    rad = [r for r in at.sidebar.radio if r.key == "strateji_v"]
+    ok(len(rad) == 1 and len(rad[0].options) == 3, f"strateji radyosu {dil}: 3 secenek")
+    sonuc = {}
+    for k in ("trend_risk", "kuresel", "kategori_guvenceli"):
+        rad[0].set_value(k).run()
+        tb = [d.value for d in at.dataframe]
+        sonuc[k] = (not at.exception, len(tb) >= 1 and len(tb[0]) > 0, [c for c in tb[0].columns] if tb else [])
+    ok(all(v[0] and v[1] for v in sonuc.values()), f"strateji {dil}: uc stratejide de tablo olusur, hata yok")
+    ok(any("Trend-Risk" in c or "Trend-Risiko" in c for c in sonuc["trend_risk"][2]) and not any("Trend-Risk" in c or "Trend-Risiko" in c for c in sonuc["kuresel"][2] + sonuc["kategori_guvenceli"][2]),
+       f"strateji {dil}: Trend-Risk sutunu yalniz Trend-Risk stratejisinde")
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

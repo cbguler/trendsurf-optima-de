@@ -99,5 +99,48 @@ s3 = O.optimize(d3, 1000.0, {"Hisse": 0.5, "Tahvil": 0.5}, 2, GUN)
 ok(s3["nakit_yedek"] == 1 and any(r["yedek_nakit"] for r in s3["secilenler"]) and s3["elenen"] == ["Tahvil"], f"bos tahvil yeri nakit ETF ile dolar (elenen: {s3['elenen']})")
 ok(O.optimize(d3, 0, {"Hisse": 1.0}, 2, GUN)["secilenler"] == [] and O.optimize(d3, 1000, {"Hisse": 1.0}, 0, GUN)["secilenler"] == [], "butce 0 / 0 varlik: bos sonuc")
 ok(O.en_yeni_gun(evren([satir("X", "Hisse", 1, tarih=GUN), satir("Y", "Hisse", 1, tarih=None)])) == GUN and O.en_yeni_gun(evren([])) is None, "en_yeni_gun: bos/NaN tarihler yok sayilir")
+
+# ---- Optimal Dagilim (kuresel) ve Kategorik Dagilim (kategori_guvenceli)
+def ssatir(tick, kat, fiyat, skor=70.0, ret1m=2.0, ret3m=10.0, sma60_alti=False, ma20=1.02):
+    r = satir(tick, kat, fiyat, ret3m=ret3m, sma60_alti=sma60_alti, ma20=ma20)
+    r["Skor"], r["Ret1M"] = skor, ret1m
+    return r
+
+
+SK = [ssatir(f"H{i}", "Hisse", 20, skor=90 - i) for i in range(8)] + [ssatir(f"E{i}", "ETF", 30, skor=80 - i) for i in range(4)] + \
+     [ssatir("T0", "Tahvil", 40, skor=65), ssatir("K0", "Kripto", 0.5, skor=75)]
+dsk = evren(SK)
+agirl = {"Hisse": 0.5, "ETF": 0.3, "Tahvil": 0.1, "Kripto": 0.1}
+sk = O.optimize(dsk, 10000.0, agirl, 10, GUN, "kuresel")
+yer = {}
+for r in sk["secilenler"]:
+    yer[r["cat"]] = yer.get(r["cat"], 0) + 1
+ok(sk["strateji"] == "kuresel" and yer == {"Hisse": 5, "ETF": 3, "Tahvil": 1, "Kripto": 1}, f"kuresel: kategori yer sayisi risk agirligini izler ({yer})")
+ok(sum(r["gercek"] for r in sk["secilenler"]) <= 10000.0 + 1e-6 and all(r["tr_puan"] is None for r in sk["secilenler"]), "kuresel: butce asilmaz, Trend-Risk puani yok")
+ok([(-round(r["skor"], 1), r["ticker"]) for r in sk["secilenler"]] == sorted((-round(r["skor"], 1), r["ticker"]) for r in sk["secilenler"]), "kuresel: tablo skor azalan, esitte Ticker artan")
+kr = [r for r in sk["secilenler"] if r["cat"] == "Kripto"][0]
+ok(kr["kesirli"] and kr["miktar"] > 1 and abs(kr["gercek"] - kr["miktar"] * 0.5) < 0.01, "kuresel: kripto kesirli miktar")
+# elemeler: dusuk skor, negatif 1A, SAT, goreli dusus trendi
+d_el = evren([ssatir(f"A{i}", "Hisse", 20, ret3m=10.0 + i) for i in range(6)] + [ssatir("DUSUK", "Hisse", 20, skor=59.9), ssatir("NEG1A", "Hisse", 20, ret1m=-0.1),
+              ssatir("SAT", "Hisse", 20, ma20=0.97), ssatir("TREND", "Hisse", 20, ret3m=-5.0, sma60_alti=True), ssatir("TREND_USTU", "Hisse", 20, ret3m=-5.0, sma60_alti=False)])
+se = O.optimize(d_el, 10000.0, {"Hisse": 1.0}, 20, GUN, "kuresel")
+tk = {r["ticker"] for r in se["secilenler"]}
+ok(tk == {f"A{i}" for i in range(6)} | {"TREND_USTU"}, f"kuresel elemeleri: skor<60, 1A<=0, SAT, dusus trendi disarida ({sorted(tk)})")
+ok(se["trend_elenen"] == {"Hisse": 1} and se["sat_elenen"] == {"Hisse": 1}, "kuresel: elenen adetleri sayilir")
+# kategorik: aday olan her kategoriye yer
+dk = evren([ssatir(f"H{i}", "Hisse", 20, skor=95 - i) for i in range(6)] + [ssatir("E0", "ETF", 30, skor=61), ssatir("T0", "Tahvil", 40, skor=62), ssatir("K0", "Kripto", 0.5, skor=63)])
+kg = O.optimize(dk, 10000.0, {"Hisse": 0.9, "ETF": 0.04, "Tahvil": 0.03, "Kripto": 0.03}, 8, GUN, "kategori_guvenceli")
+yk = {}
+for r in kg["secilenler"]:
+    yk[r["cat"]] = yk.get(r["cat"], 0) + 1
+ok(yk.get("ETF") == 1 and yk.get("Tahvil") == 1 and yk.get("Kripto") == 1 and sum(yk.values()) <= 8 and yk.get("Hisse", 0) >= 2, f"kategorik: her adayli kategori yer alir ({yk})")
+kg2 = O.optimize(dk, 10000.0, {"Hisse": 0.9, "ETF": 0.04, "Tahvil": 0.03, "Kripto": 0.03}, 2, GUN, "kategori_guvenceli")
+ok(len(kg2["secilenler"]) == 2 and {r["cat"] for r in kg2["secilenler"]} == {"Hisse", "Kripto"}, "kategorik: kategori sayisi > varlik sayisi: en iyi adayi en yuksek skorlu kategoriler")
+# dagitici
+ok(O.optimize(dsk, 10000.0, agirl, 10, GUN)["strateji"] == "trend_risk" and O.optimize(dsk, 10000.0, agirl, 10, GUN, "gecersiz")["strateji"] == "trend_risk", "varsayilan ve gecersiz strateji: trend_risk")
+ok(O.optimize(dsk, 0, agirl, 10, GUN, "kuresel")["secilenler"] == [] and O.optimize(dsk, 1000, agirl, 0, GUN, "kategori_guvenceli")["secilenler"] == [], "skor stratejileri: butce 0 / 0 varlik bos")
+ok(O.optimize(evren([ssatir("X", "Hisse", 20, skor=10)]), 1000.0, {"Hisse": 1.0}, 3, GUN, "kuresel")["secilenler"] == [], "kuresel: hic aday yoksa bos")
+dp = evren([ssatir("PAHALI", "Hisse", 5000, skor=95), ssatir("UCUZ", "Hisse", 20, skor=70)])
+ok([r["ticker"] for r in O.optimize(dp, 1000.0, {"Hisse": 1.0}, 2, GUN, "kuresel")["secilenler"]] == ["UCUZ"], "kuresel: payina dusen tutardan pahali varlik elenir")
 print(f"{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

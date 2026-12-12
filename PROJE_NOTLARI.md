@@ -505,3 +505,11 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Testler: test_ekran 69/69 (her iki sayfa, 3 dil, esik filtresi), test_de_kategori 23/23, test_de_i18n 11/11, test_de_optimizasyon 20/20, test_bitvavo_ohlc 7/7; gercek tarayicida (Playwright) iki sayfada satir secimi ve detay dogrulandi.
 - Sirada (3. ve 4. madde): Portfoyum, Temettu, Halka Arz, Haberler, Abonelik, El Kitabi, Makro, e-posta/uyari ayarlari, Admin, Cikis, strateji secimi.
 - Grafik donemi ilk acilista 90 gun (3 ay): mper_* radyosunun varsayilani p_3m (onceden 6 ay). Kullanici 6A/1Y/2Y secebilir; test_ekran 70/70.
+
+## Butce Dagilim Stratejisi: Optimal Dagilim ve Kategorik Dagilim (12.12.2026, dal faz3-strateji)
+- Kenar cubugunda Butce/Risk/Max Varlik altinda "Butce Dagilim Stratejisi" radyosu (Trend-Risk varsayilan, Optimal Dagilim = kuresel, Kategorik Dagilim = kategori_guvenceli). Secim simdilik yalniz oturumda tutulur; hesap/kullanici bolumu yapilinca kullaniciya kaydedilecek (Turkiye'de oyle).
+- de_optimizasyon.optimize(..., strateji): Turkiye portfoy_optimizasyon'daki iki stratejinin uyarlamasi. Aday: Optima skoru >= 60, Ret1M > 0, SAT sinyalinde degil, goreli dusus trendinde degil (fiyat 60g ort. altinda VE Ret3M kategori ortancasindan dusuk). Siralama skor azalan, esitte Ticker. Yer sayisi: kuresel = risk agirligi (en buyuk artik), dolmayanlar kalan adaylarin en yuksek skorlularina; kategori_guvenceli = aday olan her kategoriye esit taban yer, kalanlar en yuksek skorlulara (kategori sayisi > varlik sayisiysa en iyi adayi en yuksek skorlu kategoriler).
+- Kategori butcesi = risk agirligi x secilenlerin ortalama skoru (normallestirilir); kategori ici esit pay; payini karsilayamayan tam adetli varlik elenir; kripto kesirli; artan bakiye birer lot dagitilir. Nakit ETF yedegi yalniz Trend-Risk'te.
+- Turkiye'den farklar (Bahri onayina tabi): goreli dusus trendi grubu her zaman kategori (Turkiye'de TEFAS'ta fon turu); likidite/veri tazeligi on suzgeci Trend-Risk ile ayni (_on_suz).
+- Tabloda Trend-Risk sutunu yalniz Trend-Risk stratejisinde; her strateji icin ayri 3 dilli aciklama notu.
+- Testler: test_de_optimizasyon 32/32, test_ekran 79/79, test_de_i18n 11/11.
