@@ -496,3 +496,11 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 ## Grafik: varlik adi ve imlec (12.12.2026, dal faz2-grafik-baslik)
 - Mum/kapanis grafiklerinde seri adi artik "Fiyat" degil varlik adi (kod): "Musterbeispiel AG 25 (MB25)"; grafigin ustunde de ad yazar. Imlec kutusunda ad kisaltilmaz (hoverlabel.namelength=-1); tarih gg.aa.yyyy (en: Ay gg, yyyy).
 - Turkiye surumune ayni birlesik imlec (x unified) eklendi: ayni gune ait dikey cizgi ve tum serilerin degerleri tek kutuda.
+
+## Menu: Degerli Madenler ve Kriptolar (12.12.2026, dal faz3-kripto-maden)
+- Kenar cubugu sirasi: Ana Sayfa, Hisseler, Fonlar, Degerli Madenler, Kriptolar, Doviz, Veri Sagligi, El Kitabi (SAYFALAR).
+- Degerli Madenler: Xetra ETC'leri icinden DEGERLI_MADEN eslesenler, kaldiracli/ters olanlar haric. de_kategori.maden_turu(ad): altin/gumus/platin/paladyum, birden cok ya da belirsizse "basket" (Karma / diger). Maden filtresi (coklu secim), arama, satir secince skor paneli + grafik (Yahoo, Xetra gunlugu).
+- Kriptolar: Bitvavo EUR piyasalari (de_veri.KRIPTO_SQL, son kapanis + EUR ciro), ciroya gore sirali; arama + en az gunluk ciro filtresi; sutunlar Fiyat, 1G, 1A, 3A, RSI, Optima, Sinyal, Ciro. Kucuk fiyatlar icin 4/6 ondalik (fiyat_metni). Satir secince skor paneli + Bitvavo mum grafigi.
+- Skor/sinyal kurali diger varliklarla ayni (skorla()); degerlendirme sonuclari yalniz veri hazirsa gosterilir.
+- Testler: test_ekran 69/69 (her iki sayfa, 3 dil, esik filtresi), test_de_kategori 23/23, test_de_i18n 11/11, test_de_optimizasyon 20/20, test_bitvavo_ohlc 7/7; gercek tarayicida (Playwright) iki sayfada satir secimi ve detay dogrulandi.
+- Sirada (3. ve 4. madde): Portfoyum, Temettu, Halka Arz, Haberler, Abonelik, El Kitabi, Makro, e-posta/uyari ayarlari, Admin, Cikis, strateji secimi.

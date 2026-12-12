@@ -58,6 +58,16 @@ where i.listed and i.instrument_type = any(%s)
 order by i.instrument_type, i.name
 """
 
+KRIPTO_SQL = """
+select i.instrument_id, i.isin, i.mnemonic, i.name, i.currency, px.d as price_date, px.close as price_raw, px.volume as ciro,
+       case when pr.close > 0 then (px.close / pr.close - 1) * 100 end as d1
+from instruments i
+left join lateral (select d, close, volume from prices where instrument_id = i.instrument_id order by d desc limit 1) px on true
+left join lateral (select close from prices where instrument_id = i.instrument_id and d < px.d order by d desc limit 1) pr on true
+where i.listed and i.instrument_type = 'CRYPTO'
+order by px.volume desc nulls last, i.name
+"""
+
 SKOR_SQL = """
 select instrument_id, hesaplandi, fiyat_gunu, bayat, durum, gecmis_gun, rsi, ret1m, ret3m, vol, trend, ma20, ma20_oran, sma60_alti, ma50, macd, macd_sig, h52, l52, pos52, max_dd,
        hacim_trendi, hacim_orani, skor_duz, dd_duz, temel_var, pe as skor_pe, pb as skor_pb, dy, rsi_s, mom_s, vol_s, fk_s, pdd_s, tem_s,
@@ -117,6 +127,10 @@ def kripto_pazar(url, instrument_id):
     """Kripto enstrumani icin isin ('BITVAVO:BTC-EUR'); kripto degilse None."""
     d = _sorgu(url, "select isin from instruments where instrument_id = %s and instrument_type = 'CRYPTO'", (int(instrument_id),))
     return None if d.empty else d.iloc[0, 0]
+
+
+def kripto(url):
+    return _sorgu(url, KRIPTO_SQL)
 
 
 def skorlar(url):

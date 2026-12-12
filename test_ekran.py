@@ -38,7 +38,7 @@ except Exception:
     ok(True, "salt okunur oturum yazmayi reddeder")
 os.environ["NEON_DB_URL"] = DSN
 for dil in ("tr", "de", "en"):
-    for sayfa in ("home", "stocks", "funds", "fx", "health", "help"):
+    for sayfa in ("home", "stocks", "funds", "metals", "crypto", "fx", "health", "help"):
         at = AppTest.from_file("app.py", default_timeout=60)
         at.session_state["dil"] = dil
         at.run()
@@ -87,5 +87,24 @@ at.run()
 ok(not any("stSidebar\"]:hover" in m.value for m in at.markdown), "kenar cubugu ilk acilista tam genislikte (gizleme CSS yok)")
 at.sidebar.slider[0].set_value(12).run()
 ok(any("stSidebar\"]:hover" in m.value for m in at.markdown), "ilk etkilesimden sonra otomatik gizleme CSS'i eklenir")
+
+# Degerli Madenler ve Kriptolar sayfalari: tablo, filtre, satir secimi, her dilde
+for dil in ("tr", "de", "en"):
+    at = AppTest.from_file("app.py", default_timeout=60)
+    at.session_state["dil"] = dil
+    at.run()
+    at.sidebar.radio[0].set_value("metals").run()
+    tb = [d.value for d in at.dataframe]
+    ok(not at.exception and len(tb) == 1 and len(tb[0]) == 2, f"degerli madenler {dil}: yalniz altin ve gumus ETC'si (petrol, kaldiracli, ETN yok)")
+    adlar = " ".join(tb[0].iloc[:, 1].astype(str)) if len(tb) else ""
+    ok("Gold" in adlar and "Silver" in adlar and "Oil" not in adlar, f"degerli madenler {dil}: urun adlari dogru")
+    at.sidebar.radio[0].set_value("crypto").run()
+    tb = [d.value for d in at.dataframe]
+    ok(not at.exception and len(tb) == 1 and len(tb[0]) == 4, f"kriptolar {dil}: 4 kripto listelenir")
+at = AppTest.from_file("app.py", default_timeout=60)
+at.run()
+at.sidebar.radio[0].set_value("crypto").run()
+at.number_input[0].set_value(10 ** 12).run()
+ok(not at.exception and len(at.dataframe[0].value) == 0, "kriptolar: cok yuksek ciro esigi listeyi bosaltir, hata yok")
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

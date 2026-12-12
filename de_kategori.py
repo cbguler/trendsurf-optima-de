@@ -16,6 +16,23 @@ TAHVIL_KALIBI = re.compile(r"\bbond|\bbd\b|\bbds\b|govt|government|treasury|\bbu
 KALDIRACLI_KALIBI = re.compile(r"(?<![A-Za-z0-9])[2-5]x|(?<![A-Za-z0-9])x[2-5](?![A-Za-z0-9])|\blev(eraged|\.)?\b|\bshort\b(?! dur| term| matur)|short(dax|dow|mdax)|shdax|\binverse\b|-\s?[1-5]x|\bbear\b|leverage ?shares|(?<![A-Za-z0-9])-[1-5](?=[A-Za-z])|daily (short|inverse)", re.I)
 
 
+MADEN_TURLERI = (
+    ("gold", re.compile(r"\bXAU\b|gold|\bgld\b", re.I)),
+    ("silver", re.compile(r"\bXAG\b|silver|silber", re.I)),
+    ("platinum", re.compile(r"\bXPT\b|platin", re.I)),
+    ("palladium", re.compile(r"\bXPD\b|pallad", re.I)),
+)
+
+
+def maden_turu(ad):
+    """Degerli maden ETC adindan maden: gold, silver, platinum, palladium; birden cok maden ya da belirsizse basket; degerli maden degilse None."""
+    ad = ad or ""
+    if not DEGERLI_MADEN.search(ad):
+        return None
+    bulunan = [k for k, r in MADEN_TURLERI if r.search(ad)]
+    return bulunan[0] if len(bulunan) == 1 else "basket"
+
+
 def kaldiracli_mi(ad):
     return bool(KALDIRACLI_KALIBI.search(ad or ""))
 

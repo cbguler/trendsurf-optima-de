@@ -48,7 +48,13 @@ def yukle(dsn, seed=7):
         enst.append((n, f"DE000TEST{n:04d}", f"MB{n:02d}", ad, "CS", paralar[(k - 1) % len(paralar)]))
     for k, tip in enumerate(["ETF"] * 6 + ["ETC"] * 3 + ["ETN"] * 3, 1):
         n += 1
-        enst.append((n, f"IE00TEST{n:04d}", f"FN{n:02d}", f"Beispielfonds {tip} {k:02d}", tip, "EUR"))
+        ad = f"Beispielfonds {tip} {k:02d}"
+        if tip == "ETC":
+            ad = {7: "Beispiel Xetra-Gold ETC", 8: "Beispiel Silver ETC", 9: "Beispiel Oil ETC"}[k]     # altin, gumus, maden disi emtia
+        enst.append((n, f"IE00TEST{n:04d}", f"FN{n:02d}", ad, tip, "EUR"))
+    for k in range(1, 5):
+        n += 1
+        enst.append((n, f"BITVAVO:CR{k}-EUR", f"CR{k}", f"Beispielcoin {k}", "CRYPTO", "EUR"))
     execute_values(cur, "insert into instruments (instrument_id, isin, mnemonic, name, instrument_type, status, currency, country, listed, first_seen, last_seen) values %s",
                    [(i, isin, m, ad, tip, "Active", para, "DE", True, bugun, bugun) for i, isin, m, ad, tip, para in enst])
     fiyatlar, durum = [], []
