@@ -1,6 +1,7 @@
 """Mum grafigi bileseni: Plotly figurunu (tum 2 yillik veri) tarayicida cizer; fare tekerlegiyle yakinlastirma (grafige tiklayinca acilir/kapanir),
 surukleyerek kaydirma, gorunen araliga gore Y eksenlerinin yeniden olceklenmesi. Turkiye uygulamasindaki grafigin mantigini izler.
-Bilesen klasoru (de_mum_bilesen) repoda durur; Plotly.js yerel dosyadir (CDN yok). Python tarafina deger dondurmez, bu yuzden sayfa yeniden calismaz."""
+Bilesen klasoru (de_mum_bilesen) repoda durur; Plotly.js yerel dosyadir (CDN yok). Gorunen aralik (kullanici yakinlastirip kaydirdiktan 0,7 sn sonra) Python'a bildirilir: Grafigi Yorumla o araligi analiz eder. Baslangic penceresi bildirilmez."""
+import hashlib
 import os
 
 import streamlit.components.v1 as components
@@ -12,5 +13,11 @@ LOKAL = {"tr": "tr-TR", "de": "de-DE", "en": "en-GB"}
 
 
 def goster(fig, varsayilan_gun, yukseklik, key, dil, gun_metni, mod_acik, mod_kapali):
-    _BILESEN(fig_json=fig.to_json(), ayar={"varsayilan_gun": int(varsayilan_gun), "yukseklik": int(yukseklik), "lokal": LOKAL.get(dil, "en-GB"),
-                                           "gun_metni": gun_metni, "mod_acik": mod_acik, "mod_kapali": mod_kapali}, key=key, default=None)
+    """Grafigi cizer. Kullanici gorunen araligi degistirdiyse (bas, bit) tarihlerini dondurur; degistirmediyse ya da deger bu figure ait degilse None."""
+    fig_json = fig.to_json()
+    sid = hashlib.md5(fig_json.encode("utf-8")).hexdigest()[:12]
+    v = _BILESEN(fig_json=fig_json, ayar={"varsayilan_gun": int(varsayilan_gun), "yukseklik": int(yukseklik), "lokal": LOKAL.get(dil, "en-GB"),
+                                          "gun_metni": gun_metni, "mod_acik": mod_acik, "mod_kapali": mod_kapali, "sid": sid}, key=key, default=None)
+    if isinstance(v, dict) and v.get("sid") == sid and v.get("bas") and v.get("bit"):
+        return v["bas"][:10], v["bit"][:10]
+    return None

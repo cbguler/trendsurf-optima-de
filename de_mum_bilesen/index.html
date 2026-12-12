@@ -29,6 +29,7 @@ html,body{margin:0;padding:0;background:transparent;font-family:"Source Sans Pro
   var son = null;            // son cizilen figur metni
   var fig, ayar, SON_MS, ILK_MS, MIN_MS, pencere, wheelAcik = false, kendim = false, seriler = [];
   var GUN = 86400000;
+  var sonGun = null, bildirimZamani = null, bildirilen = false;
 
   function seriHazirla() {
     seriler = [];
@@ -77,10 +78,28 @@ html,body{margin:0;padding:0;background:transparent;font-family:"Source Sans Pro
     var f = function (d) { return d.toLocaleDateString(ayar.lokal, {day: "2-digit", month: "short", year: "numeric"}); };
     tarihEl.textContent = f(new Date(b)) + " - " + f(new Date(s)) + "  (" + Math.round((s - b) / GUN) + " " + ayar.gun_metni + ")";
   }
+  function xAraligi(g, b, s) {                         // TUM x eksenlerine acikca yaz: alt eksenler "matches" ile bagli, yalniz ustteki eksene yazmak ilk cizimde bazi verilerde yok sayilabiliyor
+    var a = [new Date(b).toISOString(), new Date(s).toISOString()], bulundu = false;
+    Object.keys(fig.layout).forEach(function (k) { if (/^xaxis\d*$/.test(k)) { g[k + ".range"] = a; g[k + ".autorange"] = false; bulundu = true; } });
+    if (!bulundu) { g["xaxis.range"] = a; g["xaxis.autorange"] = false; }
+    return g;
+  }
+  // Gorunen araligi Python'a bildir (Grafigi Yorumla o araligi analiz eder). Kullanici hareketinden 0,7 sn sonra tek mesaj; baslangic penceresi bildirilmez.
+  function bildir(b, s) {
+    clearTimeout(bildirimZamani);
+    bildirimZamani = setTimeout(function () {
+      bildirilen = true;
+      gonder("streamlit:setComponentValue", {value: {sid: ayar.sid, bas: new Date(b).toISOString(), bit: new Date(s).toISOString()}, dataType: "json"});
+    }, 700);
+  }
+  function bildirimiSifirla() {                        // yeni figur / donem degisti: Python'daki eski aralik gecersiz
+    clearTimeout(bildirimZamani);
+    if (bildirilen) { bildirilen = false; gonder("streamlit:setComponentValue", {value: {sid: ayar.sid, bas: null, bit: null}, dataType: "json"}); }
+  }
   function uygula(b) {
     var s = SON_MS;
     var g = yAraliklari(b, s);
-    g["xaxis.range"] = [new Date(b).toISOString(), new Date(s).toISOString()];
+    xAraligi(g, b, s);
     kendim = true;
     Plotly.relayout(div, g).then(function () { kendim = false; }, function () { kendim = false; });
     etiket(b, s);
@@ -90,8 +109,17 @@ html,body{margin:0;padding:0;background:transparent;font-family:"Source Sans Pro
   function ciz(arg) {
     ayar = arg.ayar;
     var yeni = arg.fig_json;
-    if (yeni === son) { return; }            // ayni figur: kullanicinin yakinlastirmasini bozma
-    son = yeni;
+    if (yeni === son) {                      // ayni figur: kullanicinin yakinlastirmasini bozma; yalniz Donem secimi degistiyse pencereyi ona getir
+      if (ayar.varsayilan_gun !== sonGun) {
+        sonGun = ayar.varsayilan_gun;
+        pencere = Math.min(sonGun * GUN, SON_MS - ILK_MS);
+        bildirimiSifirla();
+        uygula(SON_MS - pencere);
+      }
+      return;
+    }
+    son = yeni; sonGun = ayar.varsayilan_gun;
+    bildirimiSifirla();
     fig = JSON.parse(yeni);
     seriHazirla(); sabitleriBul();
     var xs = seriler.length ? seriler[0].x : [];
@@ -114,10 +142,11 @@ html,body{margin:0;padding:0;background:transparent;font-family:"Source Sans Pro
           if (s > SON_MS) { s = SON_MS; b = s - w; }
           pencere = w;
           var g = yAraliklari(b, s);
-          g["xaxis.range"] = [new Date(b).toISOString(), new Date(s).toISOString()];
+          xAraligi(g, b, s);
           kendim = true;
           Plotly.relayout(div, g).then(function () { kendim = false; }, function () { kendim = false; });
           etiket(b, s);
+          bildir(b, s);
         });
         div.addEventListener("click", function () { wheelAcik = !wheelAcik; modMetni(); });
         div.addEventListener("wheel", function (ev) {
@@ -128,10 +157,11 @@ html,body{margin:0;padding:0;background:transparent;font-family:"Source Sans Pro
           var s = Math.min(bitis, SON_MS), b = s - pencere;
           if (b < ILK_MS) { b = ILK_MS; s = Math.min(SON_MS, b + pencere); }
           var g = yAraliklari(b, s);
-          g["xaxis.range"] = [new Date(b).toISOString(), new Date(s).toISOString()];
+          xAraligi(g, b, s);
           kendim = true;
           Plotly.relayout(div, g).then(function () { kendim = false; }, function () { kendim = false; });
           etiket(b, s);
+          bildir(b, s);
         }, {passive: false});
       }
       modMetni();

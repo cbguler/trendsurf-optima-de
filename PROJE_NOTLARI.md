@@ -524,3 +524,10 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 
 ## Grafik: cizgi adlari imlec kutusunda (12.12.2026, dal faz3-grafik-adlar)
 - Bollinger'in iki bandi artik "Bollinger ust" / "Bollinger alt" (3 dilli, de_i18n chart_boll_up/lo); aciklama satirinda da iki ayri girdi. MACD histogrami ham "hist" yerine "MACD histogram", MACD sinyal cizgisi "MACD sinyal". MA20, MA50, RSI, MACD, Hacim zaten adlariyla gorunuyordu. Turkiye surumunde ayni adlandirma (v2.0.7.461).
+
+## faz3-grafik-yorum (12 Aralik 2026)
+- BEAM grafigi tasma hatasi: veri dogruydu (BEAM 2 yilda 0,033 -> 0,003 EUR dustu). Neden: x eksenleri `matches` ile bagli oldugundan acilista yalniz ust x eksenine verilen aralik uygulanmiyor, x ekseni 2 yillik otomatige donuyor, y ekseni 90 gune gore olceklendigi icin cizgiler disari tasiyordu. Cozum: `de_mum_bilesen/index.html` icinde `xAraligi()` aralik ve autorange:false degerlerini tum x eksenlerine yazar (acilis, surukleme, tekerlek).
+- Donem secimi (3 ay / 6 ay / 1 yil / 2 yil) grafik penceresini degistirmiyordu (figur ayni oldugu icin `ciz()` erken donuyordu). Artik `varsayilan_gun` degisince pencere yeniden uygulanir.
+- Grafigi Yorumla (AV): `de_yorum.py` (TV `_grafik_teknik_analiz` birebir portu + TR/DE/EN sabit sablon, yapay zeka yok), `yorum_blogu()` mum paneli ve yedek cizgi grafikte. Kullanici yakinlastirip kaydirirsa bilesen 0,7 sn sonra gorunen araligi Python'a bildirir (sid = figur ozeti; eski figure ait deger yok sayilir), yorum o araligi analiz eder; aksi halde secili donemi.
+- Sablonun son satiri ("yatirim tavsiyesi degildir") TV sablonundan alindi; istenmezse `de_yorum.M[dil]["uyari"]` bosaltilir.
+- Testler: test_de_yorum 24/24, test_ekran 97/97, digerleri degismedi.

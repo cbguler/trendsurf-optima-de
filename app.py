@@ -15,6 +15,7 @@ import de_optimizasyon as O
 import bitvavo_ohlc as BV
 import de_grafik as G
 import de_mum as MUM
+import de_yorum as YRM
 import de_tema as T
 import de_veri as V
 import teknik_gosterge as TG
@@ -363,6 +364,20 @@ def skor_paneli(r):
     g4[0].metric(t("ind_voltrend"), t("vt_" + vt) + (f" ({n(r['hacim_orani'], 2)}x)" if vt != "YOK" else ""))
 
 
+def yorum_blogu(df, ad, para, anahtar, iid, aralik=None, gun=None):
+    """'Grafigi Yorumla' dugmesi (ac/kapa). Gorunen araligi (kullanici yakinlastirdiysa) ya da secili donemi analiz eder; kurala dayali, yapay zeka yok."""
+    k_ac = f"yorum_ac_{anahtar}_{iid}"
+    if st.button(t("yorum_btn"), key=f"yorum_btn_{anahtar}_{iid}"):
+        st.session_state[k_ac] = not st.session_state.get(k_ac, False)
+    if st.session_state.get(k_ac):
+        with st.spinner(t("yorum_loading")):
+            dilim, g = YRM.dilimle(YRM.hazirla(df), aralik[0] if aralik else None, aralik[1] if aralik else None, gun)
+            sonuc = YRM.analiz(dilim)
+            if sonuc:
+                sonuc["donem_gun_sayisi"] = g
+            st.markdown(YRM.yorum(sonuc, ad or "", L, para))
+
+
 def mum_paneli(iid, para, anahtar, ad=None):
     """Mum grafigi (hisse/fon: Yahoo, kripto: Bitvavo; ikisi de anlik) + hacim + istege bagli MA/Bollinger/RSI/MACD. Kaynak yoksa kapanis cizgisine duser."""
     pazar = BV.pazar_adi(c_kripto_pazar(URL, int(iid)))
@@ -430,8 +445,9 @@ def mum_paneli(iid, para, anahtar, ad=None):
     fig.update_xaxes(hoverformat=HOVER_TARIH.get(L, "%d.%m.%Y"))
     fig.update_layout(height=380 + 130 * (len(paneller) - 1), margin=dict(l=10, r=10, t=10, b=10), xaxis_rangeslider_visible=False, hovermode="x unified", hoverlabel=dict(namelength=-1),
                       paper_bgcolor="#f0f4f8", plot_bgcolor="#ffffff", legend=dict(orientation="h", y=1.04))
-    MUM.goster(fig, MUM_DONEMLER[secim], 380 + 130 * (len(paneller) - 1), "mum_" + anahtar, L, t("zoom_days"), t("zoom_on"), t("zoom_off"))
+    aralik = MUM.goster(fig, MUM_DONEMLER[secim], 380 + 130 * (len(paneller) - 1), "mum_" + anahtar, L, t("zoom_days"), t("zoom_on"), t("zoom_off"))
     st.caption(f"{t('ccy_price', c=para)}  |  {t('candle_src_crypto') if pazar else t('candle_src')}")
+    yorum_blogu(ohlc, ad, para, anahtar, iid, aralik, MUM_DONEMLER[secim])
 
 
 def dt_bugun():
@@ -454,6 +470,7 @@ def fiyat_grafigi(iid, para, anahtar, ad=None):
                       hovermode="x unified")
     st.plotly_chart(fig, width="stretch", key="fig_" + anahtar)
     st.caption(t("ccy_price", c=para))
+    yorum_blogu(g, ad, para, anahtar, iid)
 
 
 def alt_tablo(df, anahtar, sag=(), orta=()):

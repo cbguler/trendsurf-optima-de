@@ -116,6 +116,13 @@ import re as _re
 src = open("app.py", encoding="utf-8").read()
 ok(_re.search(r'st\.radio\(t\("period"\), list\(MUM_DONEMLER\), index=0', src) is not None and "MUM_DONEMLER = {\"p_3m\": 90" in src, "grafik donemi ilk acilista 90 gun (p_3m)")
 
+# Grafigi Yorumla: dugme her grafik yolunda (mum + yedek cizgi grafik) ve ceviriler 3 dilde (satir secimi AppTest'te yok; gercek tarayici kontrolu ayrica yapildi)
+ok(src.count("yorum_blogu(") == 3 and "def yorum_blogu" in src, "Grafigi Yorumla: mum paneli ve yedek grafikte dugme cagrilir")
+ok(all(I.t(k, d) for k in ("yorum_btn", "yorum_loading") for d in ("tr", "de", "en")), "Grafigi Yorumla: dugme ve bekleme metni 3 dilde")
+ok("de_yorum" in src and "aralik = MUM.goster(" in src, "Grafigi Yorumla: gorunen aralik bilesenden alinir")
+bil = open("de_mum_bilesen/index.html", encoding="utf-8").read()
+ok("xAraligi" in bil and "ayar.varsayilan_gun !== sonGun" in bil and "setComponentValue" in bil, "bilesen: tum x eksenlerine aralik, donem degisimi pencereyi gunceller, aralik bildirilir")
+
 # Butce dagilim stratejisi: sidebar radyosu, tablo ve not her dilde
 for dil in ("tr", "de", "en"):
     at = AppTest.from_file("app.py", default_timeout=60)

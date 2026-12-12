@@ -27,6 +27,8 @@ _M = {
     "divp_col_npay": ("Ödeme sayısı (12A)", "Zahlungen (12M)", "Payments (12M)"),
     "divp_col_last": ("Son temettü (ex) günü", "Letzter Ex-Tag", "Last ex-dividend day"),
     "divp_col_last_amt": ("Son tutar", "Letzter Betrag", "Last amount"),
+    "yorum_btn": ("Grafiği Yorumla", "Chart interpretieren", "Interpret chart"),
+    "yorum_loading": ("Grafik analiz ediliyor...", "Chart wird analysiert...", "Analysing chart..."),
     "page_crypto": ("Kriptolar", "Kryptowerte", "Crypto"),
     "page_fx": ("Döviz Kurları", "Wechselkurse", "FX Rates"),
     "page_health": ("Veri Sağlığı", "Datenqualität", "Data Health"),
