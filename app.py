@@ -377,7 +377,7 @@ def mum_paneli(iid, para, anahtar, ad=None):
         fiyat_grafigi(iid, para, anahtar, ad)
         return
     st.markdown(f"**{ad}**  \n{t('candle_title')}" if ad else f"**{t('candle_title')}**")
-    secim = st.radio(t("period"), list(MUM_DONEMLER), index=1, horizontal=True, format_func=t, key="mper_" + anahtar)
+    secim = st.radio(t("period"), list(MUM_DONEMLER), index=0, horizontal=True, format_func=t, key="mper_" + anahtar)
     o = st.columns(4)
     ma_ac = o[0].checkbox(t("show_ma"), value=True, key="ma_" + anahtar)
     bb_ac = o[1].checkbox(t("show_boll"), value=False, key="bb_" + anahtar)

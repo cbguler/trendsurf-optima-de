@@ -504,3 +504,4 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Skor/sinyal kurali diger varliklarla ayni (skorla()); degerlendirme sonuclari yalniz veri hazirsa gosterilir.
 - Testler: test_ekran 69/69 (her iki sayfa, 3 dil, esik filtresi), test_de_kategori 23/23, test_de_i18n 11/11, test_de_optimizasyon 20/20, test_bitvavo_ohlc 7/7; gercek tarayicida (Playwright) iki sayfada satir secimi ve detay dogrulandi.
 - Sirada (3. ve 4. madde): Portfoyum, Temettu, Halka Arz, Haberler, Abonelik, El Kitabi, Makro, e-posta/uyari ayarlari, Admin, Cikis, strateji secimi.
+- Grafik donemi ilk acilista 90 gun (3 ay): mper_* radyosunun varsayilani p_3m (onceden 6 ay). Kullanici 6A/1Y/2Y secebilir; test_ekran 70/70.

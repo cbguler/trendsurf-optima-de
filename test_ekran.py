@@ -106,5 +106,13 @@ at.run()
 at.sidebar.radio[0].set_value("crypto").run()
 at.number_input[0].set_value(10 ** 12).run()
 ok(not at.exception and len(at.dataframe[0].value) == 0, "kriptolar: cok yuksek ciro esigi listeyi bosaltir, hata yok")
+
+# Grafik donemi ilk acilista 90 gun (3 ay)
+at = AppTest.from_file("app.py", default_timeout=60)
+at.run()
+at.sidebar.radio[0].set_value("metals").run()
+import re as _re
+src = open("app.py", encoding="utf-8").read()
+ok(_re.search(r'st\.radio\(t\("period"\), list\(MUM_DONEMLER\), index=0', src) is not None and "MUM_DONEMLER = {\"p_3m\": 90" in src, "grafik donemi ilk acilista 90 gun (p_3m)")
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)
