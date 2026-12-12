@@ -531,3 +531,10 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Grafigi Yorumla (AV): `de_yorum.py` (TV `_grafik_teknik_analiz` birebir portu + TR/DE/EN sabit sablon, yapay zeka yok), `yorum_blogu()` mum paneli ve yedek cizgi grafikte. Kullanici yakinlastirip kaydirirsa bilesen 0,7 sn sonra gorunen araligi Python'a bildirir (sid = figur ozeti; eski figure ait deger yok sayilir), yorum o araligi analiz eder; aksi halde secili donemi.
 - Sablonun son satiri ("yatirim tavsiyesi degildir") TV sablonundan alindi; istenmezse `de_yorum.M[dil]["uyari"]` bosaltilir.
 - Testler: test_de_yorum 24/24, test_ekran 97/97, digerleri degismedi.
+
+## faz4-hesap-katmani (12 Aralik 2026)
+- Karar (Bahri): AV hesaplari AV'nin kendi Neon veritabaninda tutulur (TV Supabase'e dokunulmaz); kayit olunur, admin onaylar (TV ile ayni).
+- `de_auth.py`: tablolar `app_users`, `app_sessions` (AV'ye ozel `app_` oneki); kayit, giris, oturum, cikis, profil, sifre degistirme, tercih (dil, strateji, serbest `ayar` jsonb), yonetici islemleri. Sifre scrypt (ek paket yok); oturum jetonu DB'de yalniz SHA-256 ozeti; 5 hatali giriste 15 dk kilit; ilk yonetici `admin_eposta` secret'indaki adresle kaydolan hesap (koda yazilmaz).
+- Henuz arayuz yok: sonraki adimlar giris/kayit/cikis ekrani, hesap ayarlari, yonetici paneli, e-posta/uyari ayarlari, sifre sifirlama.
+- Uygulama su an Neon'a salt okunur oturumla baglaniyor; hesap yazmalari `de_auth` icinde ayri baglantiyla yapilir. Gerekirse yalniz `app_` tablolarina yetkili ayri bir Neon rolu (secret `HESAP_DB_URL`) tanimlanabilir; yoksa NEON_DB_URL kullanilir.
+- Test: test_de_auth.py 35/35 (yerel Postgres).
