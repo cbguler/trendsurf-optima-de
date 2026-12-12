@@ -113,6 +113,12 @@ def fonlar(url):
     return _sorgu(url, FON_SQL, (list(FON_TURLERI),))
 
 
+def kripto_pazar(url, instrument_id):
+    """Kripto enstrumani icin isin ('BITVAVO:BTC-EUR'); kripto degilse None."""
+    d = _sorgu(url, "select isin from instruments where instrument_id = %s and instrument_type = 'CRYPTO'", (int(instrument_id),))
+    return None if d.empty else d.iloc[0, 0]
+
+
 def skorlar(url):
     """scores tablosu (gunluk skor betigi yazar). Tablo henuz yoksa bos DataFrame doner."""
     try:

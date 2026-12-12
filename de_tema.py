@@ -38,3 +38,11 @@ CSS_KENAR = """<style>
 [data-testid="stSidebar"] [data-testid="stVerticalBlock"]{gap:0.35rem!important;}
 [data-testid="stSidebar"] hr{margin:0.6rem 0!important;}
 </style>"""
+
+
+CSS_OTO_GIZLE = """<style>
+@media (min-width: 769px){
+[data-testid="stSidebar"]{min-width:10px!important;max-width:10px!important;overflow:hidden!important;transition:min-width 0.22s ease,max-width 0.22s ease;}
+[data-testid="stSidebar"]:hover{min-width:300px!important;max-width:300px!important;overflow:visible!important;}
+}
+</style>"""

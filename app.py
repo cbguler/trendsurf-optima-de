@@ -11,7 +11,9 @@ from plotly.subplots import make_subplots
 import de_i18n as I
 import de_opt_veri as OV
 import de_optimizasyon as O
+import bitvavo_ohlc as BV
 import de_grafik as G
+import de_mum as MUM
 import de_tema as T
 import de_veri as V
 import teknik_gosterge as TG
@@ -42,16 +44,29 @@ def _url():
 URL = _url()
 
 
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False)
 def c_ozet(u): return V.ozet(u)
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False)
 def c_hisseler(u): return V.hisseler(u)
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False)
 def c_fonlar(u): return V.fonlar(u)
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False)
 def c_skorlar(u): return V.skorlar(u)
 @st.cache_data(ttl=86400, show_spinner=False)
 def c_sembol(u, i): return V.sembol(u, i)
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def c_kripto_pazar(u, i): return V.kripto_pazar(u, i)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def c_ohlc_kripto(pazar):
+    """Bitvavo'dan OHLC; basarisizlikta istisna firlatir ki bos sonuc 1 saat onbellekte kalmasin."""
+    d = BV.getir(pazar, 730)
+    if d is None or len(d) < 5:
+        raise RuntimeError("ohlc yok")
+    return d
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -69,7 +84,7 @@ def skorla(df):
     if sk.empty:
         return df.assign(**{k: None for k in SKOR_SUTUNLARI if k != "instrument_id"})
     return df.merge(sk[SKOR_SUTUNLARI], on="instrument_id", how="left")
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False)
 def c_opt_evren(u):
     """Butce optimizasyonu evreni (kategorili) ve evrenin en yeni fiyat gunu."""
     d = O.evren_hazirla(OV.evren_oku(u))
@@ -101,6 +116,11 @@ with st.sidebar:
     st.query_params["dil"] = L
     st.divider()
     sayfa = st.radio(I.t("nav", L), SAYFALAR, format_func=lambda k: I.t("page_" + k, L), label_visibility="collapsed")
+
+# Turkiye uygulamasindaki gibi: ilk acilista kenar cubugu tam genislikte; ilk etkilesimden sonra daralir, fare uzerine gelince acilir.
+if st.session_state.get("_kenar_ilk_gecti", False):
+    st.markdown(T.CSS_OTO_GIZLE, unsafe_allow_html=True)
+st.session_state["_kenar_ilk_gecti"] = True
 
 
 def t(k, **kw): return I.t(k, L, **kw)
@@ -143,7 +163,7 @@ def adet_metni(miktar, kesirli):
 
 
 PASTA_RENK = ["#1b2a4a", "#3b9eff", "#00d4aa", "#f4a300", "#e74c3c", "#9b59b6", "#2ecc71", "#e67e22", "#1abc9c", "#e91e63"]
-SKOR_RENK = {"comp_rsi": "#1d4ed8", "comp_mom": "#15803d", "comp_vol": "#b45309", "comp_pe": "#7e22ce", "comp_pb": "#a21caf", "comp_div": "#0e7490"}
+SKOR_RENK = {"comp_rsi": "#2563eb", "comp_mom": "#16a34a", "comp_vol": "#f59e0b", "comp_pe": "#dc2626", "comp_pb": "#8b5cf6", "comp_div": "#0891b2"}
 
 
 def sepet_bilesimi(rows):
@@ -172,7 +192,8 @@ def butce_blogu(butce, risk, max_varlik):
     st.markdown("<style>@media (min-width: 769px){.block-container{padding-left:1rem!important;padding-right:1rem!important;max-width:100%!important;}}</style>", unsafe_allow_html=True)
     st.subheader(t("bud_title", butce=n(butce, 0), risk=t("risk_" + risk), max=max_varlik))
     st.caption(t("bud_note"))
-    d, gun = c_opt_evren(URL)
+    with st.spinner(t("loading")):
+        d, gun = c_opt_evren(URL)
     s = O.optimize(d, float(butce), O.RISK_AGIRLIK[risk], max_varlik, gun)
     rows = s["secilenler"]
     if not rows:
@@ -203,11 +224,11 @@ def butce_blogu(butce, risk, max_varlik):
     secili = olay.selection.rows if olay and olay.selection else []
     toplam = sum(r["gercek"] for r in rows)
     st.markdown(
-        "<div style='border-top:2px solid #2c3e6b;padding:8px 4px;display:flex;justify-content:space-between;'>"
-        f"<b style='font-size:13px;color:#6c7a9c;'>{t('bud_total')}</b>"
-        f"<span style='font-size:14px;'>{t('bud_usage')}: <b style='color:#1b2a4a;'>{n(toplam / butce * 100, 1)}%</b>"
-        f"&nbsp;&nbsp;|&nbsp;&nbsp;{t('bud_total_amt')}: <b style='color:#1b2a4a;'>{n(toplam)} EUR</b>"
-        f"&nbsp;&nbsp;|&nbsp;&nbsp;{t('bud_left')}: <b style='color:#1b2a4a;'>{n(s['kalan_butce'])} EUR</b></span></div>",
+        "<div style='border-top:2px solid #2c3e6b;padding:8px 8px 8px 4px;display:flex;justify-content:space-between;align-items:baseline;'>"
+        f"<span style='font-size:14px;'><b style='font-size:13px;color:#6c7a9c;'>{t('bud_total')}</b>"
+        f"&nbsp;&nbsp;&nbsp;{t('bud_usage')}: <b style='color:#1b2a4a;'>{n(toplam / butce * 100, 1)}%</b>"
+        f"&nbsp;&nbsp;|&nbsp;&nbsp;{t('bud_left')}: <b style='color:#1b2a4a;'>{n(s['kalan_butce'])} EUR</b></span>"
+        f"<span style='font-size:14px;'>{t('bud_total_amt')}:&nbsp;&nbsp;<b style='color:#1b2a4a;'>{n(toplam)}</b></span></div>",
         unsafe_allow_html=True)
     if len(rows) < max_varlik:
         st.caption(t("bud_short", istenen=max_varlik, verilen=len(rows)))
@@ -297,7 +318,7 @@ def skor_paneli(r):
         pozitif = [(k, v) for k, v in parcalar if v > 0]
         if pozitif:
             fig = go.Figure(go.Pie(labels=[t(k) for k, _ in pozitif], values=[v for _, v in pozitif], hole=0.45, sort=False,
-                                   text=[n(v, 1) for _, v in pozitif], textinfo="text", marker=dict(colors=["#1b2a4a", "#2c3e6b", "#4f6fa5", "#7f9cc9", "#9db4d8", "#c8d6e8"])))
+                                   text=[n(v, 1) for _, v in pozitif], textinfo="text", marker=dict(colors=[SKOR_RENK.get(k, "#6b7280") for k, _ in pozitif])))
             fig.update_layout(height=300, margin=dict(l=10, r=10, t=10, b=10), paper_bgcolor="#f0f4f8", legend=dict(orientation="h", y=-0.1))
             st.plotly_chart(fig, width="stretch", key="fig_pasta")
         else:
@@ -332,14 +353,21 @@ def skor_paneli(r):
 
 
 def mum_paneli(iid, para, anahtar):
-    """Mum grafigi (Yahoo, anlik) + hacim + istege bagli MA/Bollinger/RSI/MACD. Yahoo yoksa kapanis cizgisine duser."""
-    sem = c_sembol(URL, int(iid))
+    """Mum grafigi (hisse/fon: Yahoo, kripto: Bitvavo; ikisi de anlik) + hacim + istege bagli MA/Bollinger/RSI/MACD. Kaynak yoksa kapanis cizgisine duser."""
+    pazar = BV.pazar_adi(c_kripto_pazar(URL, int(iid)))
     ohlc = None
-    if sem:
+    if pazar:
         try:
-            ohlc = c_ohlc(sem)
+            ohlc = c_ohlc_kripto(pazar)
         except Exception:
             ohlc = None
+    else:
+        sem = c_sembol(URL, int(iid))
+        if sem:
+            try:
+                ohlc = c_ohlc(sem)
+            except Exception:
+                ohlc = None
     if ohlc is None:
         st.info(t("candle_fallback"))
         fiyat_grafigi(iid, para, anahtar)
@@ -357,7 +385,7 @@ def mum_paneli(iid, para, anahtar):
     alt, orta, ust = TG.bollinger(kapanis)
     rsi = TG.rsi_serisi(kapanis)
     macd, sinyal, hist = TG.macd_serisi(kapanis)
-    kes = np.asarray(x >= (pd.Timestamp(dt_bugun()) - pd.Timedelta(days=MUM_DONEMLER[secim])))
+    kes = np.ones(len(x), dtype=bool)   # tum veri gonderilir; gorunen aralik tarayicida (tekerlek / surukleme) degisir
     ac = {k: ohlc[k].to_numpy()[kes] for k in ("open", "high", "low", "close", "volume")}
     paneller = ["fiyat", "hacim"] + (["rsi"] if rsi_ac else []) + (["macd"] if macd_ac else [])
     yuk = {"fiyat": 0.56, "hacim": 0.14, "rsi": 0.15, "macd": 0.15}
@@ -384,11 +412,13 @@ def mum_paneli(iid, para, anahtar):
         fig.add_trace(go.Bar(x=xs, y=hist.to_numpy()[kes], name="hist", marker_color="#9db4d8", showlegend=False), row=sira, col=1)
         fig.add_trace(go.Scatter(x=xs, y=macd.to_numpy()[kes], mode="lines", name=t("chart_macd_line"), line=dict(color=T.RENK_CIZGI, width=1.3)), row=sira, col=1)
         fig.add_trace(go.Scatter(x=xs, y=sinyal.to_numpy()[kes], mode="lines", name=t("chart_macd_sig"), line=dict(color="#e08a00", width=1.3)), row=sira, col=1)
-    fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
+    if not pazar:                       # hisse/fon hafta sonu islem gormez; kripto 7 gun islem gorur
+        fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
+    fig.update_yaxes(automargin=True)
     fig.update_layout(height=380 + 130 * (len(paneller) - 1), margin=dict(l=10, r=10, t=10, b=10), xaxis_rangeslider_visible=False, hovermode="x unified",
                       paper_bgcolor="#f0f4f8", plot_bgcolor="#ffffff", legend=dict(orientation="h", y=1.04))
-    st.plotly_chart(fig, width="stretch", key="mum_" + anahtar)
-    st.caption(f"{t('ccy_price', c=para)}  |  {t('candle_src')}")
+    MUM.goster(fig, MUM_DONEMLER[secim], 380 + 130 * (len(paneller) - 1), "mum_" + anahtar, L, t("zoom_days"), t("zoom_on"), t("zoom_off"))
+    st.caption(f"{t('ccy_price', c=para)}  |  {t('candle_src_crypto') if pazar else t('candle_src')}")
 
 
 def dt_bugun():
@@ -408,6 +438,19 @@ def fiyat_grafigi(iid, para, anahtar):
                       hovermode="x unified")
     st.plotly_chart(fig, width="stretch", key="fig_" + anahtar)
     st.caption(t("ccy_price", c=para))
+
+
+def alt_tablo(df, anahtar, sag=(), orta=()):
+    """Ana Sayfa alt tablolari: kisa basliklar, hizali sutunlar, tek satir secimi (analiz icin). Secilen satir konumunu ya da None dondurur."""
+    ayar = {}
+    for k in sag:
+        ayar[t(k)] = st.column_config.TextColumn(t(k), alignment="right")
+    for k in orta:
+        ayar[t(k)] = st.column_config.TextColumn(t(k), alignment="center")
+    olay = st.dataframe(tablo_goster(df), hide_index=True, width="stretch", column_config=ayar, on_select="rerun", selection_mode="single-row",
+                        height=35 * (len(df) + 1) + 3, key="tbl_alt_" + anahtar)
+    satirlar = olay.selection.rows if olay and olay.selection else []
+    return satirlar[0] if satirlar else None
 
 
 def tablo_sec(df_gosterim, anahtar):
@@ -432,22 +475,41 @@ def sayfa_home():
     b[1].metric(t("m_reliable"), n(int(h["reliable"].sum()) if not h.empty else 0, 0))
     b[2].metric(t("m_last_price"), dtm(o["son_fiyat"]))
     b[3].metric(t("m_last_fx"), dtm(o["son_kur"]))
+    secimler = {}
     if not h.empty:
         son = h["price_date"].max()
         gh = h[h["reliable"] & (h["price_date"] == son) & h["d1"].notna()]
         sol, sag = st.columns(2)
-        for kol, baslik, df in ((sol, "movers_up", gh.nlargest(8, "d1")), (sag, "movers_down", gh.nsmallest(8, "d1"))):
+        for kol, baslik, anahtar, df in ((sol, "movers_up", "yuk", gh.nlargest(8, "d1")), (sag, "movers_down", "dus", gh.nsmallest(8, "d1"))):
             with kol:
                 st.subheader(t(baslik))
-                st.dataframe(pd.DataFrame({t("col_ticker"): df["mnemonic"], t("col_name"): df["name"], t("col_price"): df["price_eur"].map(lambda v: n(v)),
-                                           t("col_d1"): df["d1"].map(pc)}), hide_index=True, width="stretch")
+                goster = pd.DataFrame({t("col_ticker"): df["mnemonic"], t("col_name"): df["name"], t("bud_col_price"): df["price_eur"].map(lambda v: n(v)),
+                                       t("col_d1"): df["d1"].map(pc)})
+                secimler[anahtar] = (alt_tablo(goster, anahtar, sag=("bud_col_price", "col_d1")), df)
     sk = skorla(h) if not h.empty else h
     if not sk.empty and sk["skor"].notna().any():
         st.subheader(t("top_scores"))
         ts = sk[sk["reliable"] & sk["skor"].notna() & ~sk["bayat"].fillna(True).astype(bool)].nlargest(10, "skor")
-        st.dataframe(tablo_goster(pd.DataFrame({t("col_ticker"): ts["mnemonic"], t("col_name"): ts["name"], t("col_score"): ts["skor"].map(lambda v: n(v, 1)),
-                                                t("col_signal"): ts["sinyal"].map(sinyal_etiket), t("col_pe"): ts["pe"].map(lambda v: n(v, 1)),
-                                                t("col_pb"): ts["pb"].map(lambda v: n(v, 2)), t("col_m1"): ts["m1"].map(pc)})), hide_index=True, width="stretch")
+        goster = pd.DataFrame({t("col_ticker"): ts["mnemonic"], t("col_name"): ts["name"], t("bud_col_opt"): ts["skor"].map(lambda v: n(v, 1)),
+                               t("col_signal"): ts["sinyal"].map(sinyal_etiket), t("col_pe"): ts["pe"].map(lambda v: n(v, 1)),
+                               t("col_pb"): ts["pb"].map(lambda v: n(v, 2)), t("col_m1"): ts["m1"].map(pc)})
+        secimler["skor"] = (alt_tablo(goster, "skor", sag=("bud_col_opt", "col_pe", "col_pb", "col_m1"), orta=("col_signal",)), ts)
+    # Birden fazla tabloda secim kalabilir: en son degisen secim gecerlidir.
+    onceki = st.session_state.get("_alt_onceki", {})
+    yeni_sec = {k: v[0] for k, v in secimler.items()}
+    degisen = [k for k, v in yeni_sec.items() if v is not None and v != onceki.get(k)]
+    st.session_state["_alt_onceki"] = yeni_sec
+    if degisen:
+        st.session_state["_alt_son"] = degisen[-1]
+    kazanan = st.session_state.get("_alt_son")
+    if kazanan in yeni_sec and yeni_sec[kazanan] is not None:
+        r0 = secimler[kazanan][1].iloc[yeni_sec[kazanan]]
+        st.divider()
+        st.subheader(f"{t('bud_detail')}: {r0['mnemonic']}  -  {str(r0['name'])[:60]}")
+        skor_paneli(skorla(pd.DataFrame({"instrument_id": [int(r0["instrument_id"])]})).iloc[0])
+        mum_paneli(r0["instrument_id"], "EUR", "alt")
+    else:
+        st.caption(t("bud_pick_hint"))
     st.caption(t("home_note"))
 
 

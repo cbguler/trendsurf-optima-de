@@ -1,0 +1,147 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+html,body{margin:0;padding:0;background:transparent;font-family:"Source Sans Pro",sans-serif;}
+#grafik{width:100%;}
+#alt{display:flex;justify-content:space-between;align-items:center;padding:8px 6px 2px 6px;}
+#tarih{font-size:15px;font-weight:700;color:#1b2a4a;background:#eef1fb;padding:4px 10px;border-radius:6px;}
+#mod{font-size:12px;font-weight:600;color:#6c7a9c;}
+</style>
+<script src="plotly.min.js"></script>
+</head><body>
+<div id="grafik"></div>
+<div id="alt"><span id="tarih">-</span><span id="mod"></span></div>
+<script>
+(function () {
+  // Streamlit ozel bilesen protokolu (npm/React olmadan): componentReady -> streamlit:render mesajlari.
+  function gonder(tip, veri) { window.parent.postMessage(Object.assign({isStreamlitMessage: true, type: tip}, veri || {}), "*"); }
+  var DTYPE = {f8: Float64Array, f4: Float32Array, i1: Int8Array, i2: Int16Array, i4: Int32Array, u1: Uint8Array, u2: Uint16Array, u4: Uint32Array};
+  function coz(a) {
+    if (Array.isArray(a)) return a;
+    if (a && typeof a === "object" && typeof a.bdata === "string") {
+      var s = atob(a.bdata), b = new ArrayBuffer(s.length), v = new Uint8Array(b);
+      for (var i = 0; i < s.length; i++) v[i] = s.charCodeAt(i);
+      return Array.from(new (DTYPE[a.dtype] || Float64Array)(b));
+    }
+    return [];
+  }
+  var div = document.getElementById("grafik"), tarihEl = document.getElementById("tarih"), modEl = document.getElementById("mod");
+  var son = null;            // son cizilen figur metni
+  var fig, ayar, SON_MS, ILK_MS, MIN_MS, pencere, wheelAcik = false, kendim = false, seriler = [];
+  var GUN = 86400000;
+
+  function seriHazirla() {
+    seriler = [];
+    for (var i = 0; i < fig.data.length; i++) {
+      var tr = fig.data[i], ek = (tr.yaxis || "y").replace("y", "yaxis");
+      var x = tr.x;
+      if (!Array.isArray(x)) x = coz(x);
+      var ys = [];
+      if (tr.type === "candlestick") { ys.push(coz(tr.high)); ys.push(coz(tr.low)); }
+      else ys.push(coz(tr.y));
+      seriler.push({ek: ek, x: x.map(function (v) { return new Date(v).getTime(); }), ys: ys, bar: tr.type === "bar"});
+    }
+  }
+  var sabitler = {};
+  function sabitleriBul() { sabitler = {}; Object.keys(fig.layout).forEach(function (k) { if (/^yaxis\d*$/.test(k) && fig.layout[k] && fig.layout[k].range) sabitler[k] = true; }); }   // RSI gibi sabit aralikli eksenler dokunulmaz (Plotly cizince layout degistigi icin ONCEDEN bulunur)
+  function sabit(ek) { return !!sabitler[ek]; }
+
+  function yAraliklari(b, s) {
+    var m = {};
+    seriler.forEach(function (sr) {
+      if (sabit(sr.ek)) return;
+      var r = m[sr.ek] || (m[sr.ek] = {lo: null, hi: null, bar: false});
+      if (sr.bar) r.bar = true;
+      for (var i = 0; i < sr.x.length; i++) {
+        if (sr.x[i] < b || sr.x[i] > s) continue;
+        for (var k = 0; k < sr.ys.length; k++) {
+          var v = sr.ys[k][i];
+          if (v === null || v === undefined || v !== v) continue;
+          if (r.lo === null || v < r.lo) r.lo = v;
+          if (r.hi === null || v > r.hi) r.hi = v;
+        }
+      }
+    });
+    var cikis = {};
+    Object.keys(m).forEach(function (ek) {
+      var r = m[ek]; if (r.lo === null) return;
+      var lo = r.lo, hi = r.hi;
+      if (r.bar) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+      var pay = (hi - lo) * 0.05 || Math.abs(hi) * 0.01 || 1;
+      cikis[ek + ".range"] = [r.bar && lo === 0 ? 0 : lo - pay, hi + pay];
+      cikis[ek + ".autorange"] = false;
+    });
+    return cikis;
+  }
+  function etiket(b, s) {
+    var f = function (d) { return d.toLocaleDateString(ayar.lokal, {day: "2-digit", month: "short", year: "numeric"}); };
+    tarihEl.textContent = f(new Date(b)) + " - " + f(new Date(s)) + "  (" + Math.round((s - b) / GUN) + " " + ayar.gun_metni + ")";
+  }
+  function uygula(b) {
+    var s = SON_MS;
+    var g = yAraliklari(b, s);
+    g["xaxis.range"] = [new Date(b).toISOString(), new Date(s).toISOString()];
+    kendim = true;
+    Plotly.relayout(div, g).then(function () { kendim = false; }, function () { kendim = false; });
+    etiket(b, s);
+  }
+  function modMetni() { modEl.textContent = wheelAcik ? ayar.mod_acik : ayar.mod_kapali; }
+
+  function ciz(arg) {
+    ayar = arg.ayar;
+    var yeni = arg.fig_json;
+    if (yeni === son) { return; }            // ayni figur: kullanicinin yakinlastirmasini bozma
+    son = yeni;
+    fig = JSON.parse(yeni);
+    seriHazirla(); sabitleriBul();
+    var xs = seriler.length ? seriler[0].x : [];
+    for (var i = 0; i < seriler.length; i++) if (seriler[i].x.length > xs.length) xs = seriler[i].x;
+    ILK_MS = xs[0]; SON_MS = xs[xs.length - 1] + 12 * 3600 * 1000; MIN_MS = 7 * GUN;
+    pencere = Math.min(ayar.varsayilan_gun * GUN, SON_MS - ILK_MS);
+    div.style.height = ayar.yukseklik + "px";
+    fig.layout.dragmode = "pan";
+    Plotly.react(div, fig.data, fig.layout, {responsive: true, scrollZoom: false, displaylogo: false,
+      modeBarButtonsToRemove: ["zoom2d", "select2d", "lasso2d", "autoScale2d", "resetScale2d"]}).then(function () {
+      uygula(SON_MS - pencere);
+      if (!div._bagli) {
+        div._bagli = true;
+        div.on("plotly_relayout", function (e) {          // fare ile surukleyerek kaydirma
+          if (kendim || !e) return;
+          var a = e["xaxis.range[0]"], z = e["xaxis.range[1]"];
+          if (a === undefined || z === undefined) return;
+          var b = new Date(a).getTime(), s = new Date(z).getTime(), w = s - b;
+          if (b < ILK_MS) { b = ILK_MS; s = b + w; }
+          if (s > SON_MS) { s = SON_MS; b = s - w; }
+          pencere = w;
+          var g = yAraliklari(b, s);
+          g["xaxis.range"] = [new Date(b).toISOString(), new Date(s).toISOString()];
+          kendim = true;
+          Plotly.relayout(div, g).then(function () { kendim = false; }, function () { kendim = false; });
+          etiket(b, s);
+        });
+        div.addEventListener("click", function () { wheelAcik = !wheelAcik; modMetni(); });
+        div.addEventListener("wheel", function (ev) {
+          if (!wheelAcik) return;
+          ev.preventDefault();
+          var xr = div.layout.xaxis.range, bitis = new Date(xr[1]).getTime();
+          pencere = Math.max(MIN_MS, Math.min(SON_MS - ILK_MS, pencere * (ev.deltaY > 0 ? 1.15 : 0.87)));
+          var s = Math.min(bitis, SON_MS), b = s - pencere;
+          if (b < ILK_MS) { b = ILK_MS; s = Math.min(SON_MS, b + pencere); }
+          var g = yAraliklari(b, s);
+          g["xaxis.range"] = [new Date(b).toISOString(), new Date(s).toISOString()];
+          kendim = true;
+          Plotly.relayout(div, g).then(function () { kendim = false; }, function () { kendim = false; });
+          etiket(b, s);
+        }, {passive: false});
+      }
+      modMetni();
+      gonder("streamlit:setFrameHeight", {height: ayar.yukseklik + 45});
+    });
+  }
+  window.addEventListener("message", function (ev) {
+    if (ev.data && ev.data.type === "streamlit:render") { ciz(ev.data.args); }
+  });
+  gonder("streamlit:componentReady", {apiVersion: 1});
+  gonder("streamlit:setFrameHeight", {height: 480});
+})();
+</script></body></html>

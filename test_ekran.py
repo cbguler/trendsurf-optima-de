@@ -69,5 +69,23 @@ at.sidebar.text_input[0].set_value("abc").run()
 ok(not at.exception, "gecersiz butce metni hata vermez")
 at.sidebar.text_input[0].set_value("50.000").run()
 ok(not at.exception and any("50.000" in x.value for x in at.subheader), "butce 50.000 basliga yansir")
+
+# alt tablolar: kisa basliklar (Fiyat EUR yerine Fiyat euro isareti), her dilde
+for dil in ("tr", "de", "en"):
+    at = AppTest.from_file("app.py", default_timeout=60)
+    at.session_state["dil"] = dil
+    at.run()
+    kolonlar = [list(d.value.columns) for d in at.dataframe]
+    fiyat = {"tr": "Fiyat €", "de": "Kurs €", "en": "Price €"}[dil]
+    opt = "Optima"
+    ok(sum(fiyat in k and ("1G %" in k or "1T %" in k or "1D %" in k) for k in kolonlar) == 2, f"alt tablolar {dil}: yukselen/dusen kisa baslik ({fiyat})")
+    ok(any(opt in k and "RSI" not in k and len(k) == 7 for k in kolonlar), f"alt tablolar {dil}: en yuksek skor tablosu kisa baslik")
+    ok(not any(("Fiyat (EUR)" in k or "Kurs (EUR)" in k or "Price (EUR)" in k or "Optima Skor" in k or "Optima-Score" in k or "Optima Score" in k) for k in kolonlar), f"alt tablolar {dil}: eski uzun baslik kalmadi")
+# kenar cubugu: ilk render tam, ikinci render sonrasi otomatik gizleme CSS'i
+at = AppTest.from_file("app.py", default_timeout=60)
+at.run()
+ok(not any("stSidebar\"]:hover" in m.value for m in at.markdown), "kenar cubugu ilk acilista tam genislikte (gizleme CSS yok)")
+at.sidebar.slider[0].set_value(12).run()
+ok(any("stSidebar\"]:hover" in m.value for m in at.markdown), "ilk etkilesimden sonra otomatik gizleme CSS'i eklenir")
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

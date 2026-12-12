@@ -481,3 +481,14 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Iki 3B pasta grafik (de_grafik.py, Turkiye SVG geometrisi): Kategori Dagilimi ve Butce Sepetinin Optima Skor Bilesimi (tutara gore agirlikli bilesenler).
 - Testler: test_ekran 42/42 (baslik sirasi, Birim/Fiyat/Tutar sagda, iki pasta, toplam <= butce).
 - Sirada (Bahri'nin 3. ve 4. maddeleri): Kriptolar ve Degerli Madenler sayfalari (veri hazir), sonra Butce Dagilim Stratejisi (kuresel, kategori guvenceli), Portfoyum, Temettu, Halka Arz, Haberler, Abonelik, El Kitabi, e-posta/uyari ayarlari, admin, cikis (kullanici sistemi gerektirir).
+
+## Ana Sayfa duzeltmeleri 2 (12.12.2026, dal faz2-ana-sayfa2; Bahri'nin ikinci geri bildirimi)
+- Yavas acilis: olculdu (salt okunur is). Neon onbellegi soguk iken "hisseler" sorgusu 37 sn, sicakken 4 sn; neden valuation_current gorunumunun son fiyat alt sorgusunun (distinct on) 6,4 milyon fiyat satirinin hepsini taramasi. Gorunum, kayit basina indeks aramasi (lateral, limit 1) ile yeniden yazildi (oran_hesapla.py); sonuc gercek veride birebir ayni (5.662 satir, fark 0), sicak sure 3,3 -> 1,5 sn. Gorunumun veritabaninda yenilenmesi icin "Oran Gorunumu" is akisi elle bir kez calistirilmali. Ayrica onbellek 10 -> 30 dk, yukleme sirasinda "Veriler yukleniyor" gostergesi.
+- Kenar cubugu: Turkiye'deki gibi otomatik gizlenir (ilk acilista tam, ilk etkilesimden sonra 10 px, fare uzerine gelince 300 px; yalniz >= 769 px ekran). de_tema.CSS_OTO_GIZLE.
+- Alt tablolar (En Cok Yukselenler/Dusenler, En Yuksek Optima Skorlar): kisa basliklar (Fiyat EUR, 1G %, Optima, F/K, PD/DD, 1A %), sayilar sagda, Sinyal ortada; satir secilince ayni Detay analizi (skor + mum grafigi). Birden fazla tabloda secim kalirsa en son degisen gecerli.
+- Skoru olusturan unsurlar donutu: bilesen basina ayirt edilebilir renk (SKOR_RENK; ayni renkler Optima Skor Bilesimi pastasinda da).
+- TOPLAM satiri: Toplam Tutar sayisi (EUR eki kaldirildi) Tutar sutununun saginda hizali; Butce Kullanimi ve Kalan solda.
+- Kripto grafigi: Bitvavo halka acik mum API'sinden tam OHLC (bitvavo_ohlc.py, 730 gun, 1 saat onbellek; hacim adet x kapanis ile EUR cirosu). Kripto 7 gun islem gordugu icin hafta sonu bosluklari kapatilmaz. Kaynak yoksa kapanis cizgisine duser.
+- Grafik: de_mum.py + de_mum_bilesen/ (Plotly.js yerel dosya). Fare tekerlegi yakinlastirma (grafige tiklayinca acilir/kapanir), surukleyerek kaydirma, gorunen araliga gore her Y ekseninin yeniden olceklenmesi (RSI sabit 0-100), secilen donem ilk pencere. Turkiye'deki grafigin mantigi; Python'a deger dondurmez (sayfa yeniden calismaz).
+- Testler: test_ekran 53/53, test_bitvavo_ohlc 7/7, test_de_optimizasyon 20/20, test_de_i18n 11/11; gercek tarayicida (Playwright) kenar cubugu daralmasi, satir secimi, tekerlek yakinlastirma, kaydirma ve gercek Bitvavo verisiyle kripto grafigi dogrulandi.
+- Sirada: Turkiye surumune bu grafigin tasinmasi (ayri adim, TR deposu); menu sayfalari (3. ve 4. madde).

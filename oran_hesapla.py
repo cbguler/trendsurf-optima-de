@@ -29,8 +29,9 @@ drop view if exists valuation_current;
 create view valuation_current as
 with
 px as (
-    select distinct on (instrument_id) instrument_id, d as price_date, close
-    from prices order by instrument_id, d desc
+    select i.instrument_id, p.d as price_date, p.close
+    from instruments i
+    cross join lateral (select d, close from prices where instrument_id = i.instrument_id order by d desc limit 1) p
 ),
 ni_y as (
     select distinct on (f.instrument_id) f.instrument_id, f.as_of, f.currency, f.value, k.name as src
