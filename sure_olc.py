@@ -1,28 +1,26 @@
 # -*- coding: utf-8 -*-
-"""Salt okunur sure olcumu: Ana Sayfa'nin sorgularini Neon'a karsi tek tek zamanlar. Hicbir sey yazmaz."""
+"""Salt okunur sure olcumu: hisseler sorgusunun nerede yavasladigini bulur. Hicbir sey yazmaz."""
 import os
 import time
 import de_veri as V
-import de_opt_veri as OV
-import de_optimizasyon as O
 
 U = os.environ["NEON_DB_URL"]
 
 
-def olc(ad, f):
+def olc(ad, sql):
     t0 = time.time()
-    r = f()
-    print("%-34s %6.2f sn  %s" % (ad, time.time() - t0, ("%d satir" % len(r)) if hasattr(r, "__len__") else ""))
-    return r
+    d = V._sorgu(U, sql)
+    print("%-40s %6.2f sn  %d satir" % (ad, time.time() - t0, len(d)))
+    return d
 
 
-olc("baglanti (select 1)", lambda: V._sorgu(U, "select 1"))
-olc("baglanti (select 1) ikinci", lambda: V._sorgu(U, "select 1"))
-olc("ozet", lambda: V.ozet(U) and [1])
-olc("skorlar", lambda: V.skorlar(U))
-olc("hisseler", lambda: V.hisseler(U))
-olc("fonlar", lambda: V.fonlar(U))
-ham = olc("evren_oku (butce evreni)", lambda: OV.evren_oku(U))
-d = olc("evren_hazirla (kategori)", lambda: O.evren_hazirla(ham))
-g = O.en_yeni_gun(d)
-olc("optimize Orta 20000 EUR 10", lambda: O.optimize(d, 20000.0, O.RISK_AGIRLIK["Orta"], 10, g)["secilenler"])
+olc("valuation_current (yalniz gorunum)", "select * from valuation_current")
+olc("valuation_current + yalniz 1G (lateral)", """select v.instrument_id, p1.close from valuation_current v
+left join lateral (select close from prices where instrument_id = v.instrument_id and d < v.price_date order by d desc limit 1) p1 on true""")
+olc("HISSE_SQL (tam)", V.HISSE_SQL)
+d = V._sorgu(U, "explain (analyze, buffers, timing off) " + V.HISSE_SQL)
+for r in d.iloc[:, 0].tolist()[:60]:
+    print("  " + r[:170])
+d = V._sorgu(U, "select indexdef from pg_indexes where tablename = 'prices'")
+for r in d.iloc[:, 0].tolist():
+    print("INDEX", r)
