@@ -132,6 +132,8 @@ ok(_re.search(r'st\.radio\(t\("period"\), list\(MUM_DONEMLER\), index=0', src) i
 # Grafigi Yorumla: dugme her grafik yolunda (mum + yedek cizgi grafik) ve ceviriler 3 dilde (satir secimi AppTest'te yok; gercek tarayici kontrolu ayrica yapildi)
 ok(src.count("yorum_blogu(") == 3 and "def yorum_blogu" in src, "Grafigi Yorumla: mum paneli ve yedek grafikte dugme cagrilir")
 ok(all(I.t(k, d) for k in ("yorum_btn", "yorum_loading") for d in ("tr", "de", "en")), "Grafigi Yorumla: dugme ve bekleme metni 3 dilde")
+ok(src.count("hovertemplate=hv(") >= 7 and all(I.t("chart_info_" + k, d) for k in ("ma20", "ma50", "boll_up", "boll_lo", "rsi", "macd", "macd_sig", "macd_hist") for d in ("tr", "de", "en")), "grafik imlec kutusu: gosterge aciklamalari 3 dilde ve tum cizgilerde")
+ok("for seri, ad in" not in src, "Bollinger dongusu grafik adini (ad) ezmez (Grafigi Yorumla basligi)")
 ok("de_yorum" in src and "aralik = MUM.goster(" in src, "Grafigi Yorumla: gorunen aralik bilesenden alinir")
 bil = open("de_mum_bilesen/index.html", encoding="utf-8").read()
 ok("xAraligi" in bil and "ayar.varsayilan_gun !== sonGun" in bil and "setComponentValue" in bil, "bilesen: tum x eksenlerine aralik, donem degisimi pencereyi gunceller, aralik bildirilir")

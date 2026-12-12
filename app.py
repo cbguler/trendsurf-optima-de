@@ -444,24 +444,26 @@ def mum_paneli(iid, para, anahtar, ad=None):
     ad_kisa = (str(ad)[:48] if ad else t("chart_price"))
     fig.add_trace(go.Candlestick(x=xs, open=ac["open"], high=ac["high"], low=ac["low"], close=ac["close"], name=ad_kisa,
                                  increasing_line_color=T.RENK_ARTI, decreasing_line_color=T.RENK_EKSI, increasing_fillcolor="#e8f9ee", decreasing_fillcolor="#fde8e8"), row=1, col=1)
+    def hv(k, ad_):                     # imlec kutusunda: gosterge adi + deger + kisa aciklama (ozel sablon adi dusurdugu icin <extra> ile geri verilir)
+        return "%{y}  |  " + t("chart_info_" + k) + "<extra>" + ad_ + "</extra>"
     if ma_ac:
-        fig.add_trace(go.Scatter(x=xs, y=ma20.to_numpy()[kes], mode="lines", name=t("chart_ma20"), line=dict(color="#e08a00", width=1.3)), row=1, col=1)
-        fig.add_trace(go.Scatter(x=xs, y=ma50.to_numpy()[kes], mode="lines", name=t("chart_ma50"), line=dict(color="#6a1b8a", width=1.3)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=xs, y=ma20.to_numpy()[kes], mode="lines", name=t("chart_ma20"), line=dict(color="#e08a00", width=1.3), hovertemplate=hv("ma20", t("chart_ma20"))), row=1, col=1)
+        fig.add_trace(go.Scatter(x=xs, y=ma50.to_numpy()[kes], mode="lines", name=t("chart_ma50"), line=dict(color="#6a1b8a", width=1.3), hovertemplate=hv("ma50", t("chart_ma50"))), row=1, col=1)
     if bb_ac:
-        for seri, ad in ((ust, t("chart_boll_up")), (alt, t("chart_boll_lo"))):     # iki bant ayri adla: imlec kutusunda hangisi oldugu belli olur
-            fig.add_trace(go.Scatter(x=xs, y=seri.to_numpy()[kes], mode="lines", name=ad, line=dict(color="#7f9cc9", width=1, dash="dot")), row=1, col=1)
+        for seri, bad, bk in ((ust, t("chart_boll_up"), "boll_up"), (alt, t("chart_boll_lo"), "boll_lo")):     # iki bant ayri adla: imlec kutusunda hangisi oldugu belli olur
+            fig.add_trace(go.Scatter(x=xs, y=seri.to_numpy()[kes], mode="lines", name=bad, line=dict(color="#7f9cc9", width=1, dash="dot"), hovertemplate=hv(bk, bad)), row=1, col=1)
     fig.add_trace(go.Bar(x=xs, y=ac["volume"], name=t("chart_volume"), marker_color=T.RENK_HACIM), row=2, col=1)
     sira = 3
     if rsi_ac:
-        fig.add_trace(go.Scatter(x=xs, y=rsi.to_numpy()[kes], mode="lines", name=t("ind_rsi"), line=dict(color=T.RENK_CIZGI, width=1.3)), row=sira, col=1)
+        fig.add_trace(go.Scatter(x=xs, y=rsi.to_numpy()[kes], mode="lines", name=t("ind_rsi"), line=dict(color=T.RENK_CIZGI, width=1.3), hovertemplate=hv("rsi", t("ind_rsi"))), row=sira, col=1)
         for lv in (30, 70):
             fig.add_hline(y=lv, line=dict(color="#9aa8bf", width=1, dash="dash"), row=sira, col=1)
         fig.update_yaxes(range=[0, 100], row=sira, col=1)
         sira += 1
     if macd_ac:
-        fig.add_trace(go.Bar(x=xs, y=hist.to_numpy()[kes], name=t("chart_macd_hist"), marker_color="#9db4d8", showlegend=False), row=sira, col=1)
-        fig.add_trace(go.Scatter(x=xs, y=macd.to_numpy()[kes], mode="lines", name=t("chart_macd_line"), line=dict(color=T.RENK_CIZGI, width=1.3)), row=sira, col=1)
-        fig.add_trace(go.Scatter(x=xs, y=sinyal.to_numpy()[kes], mode="lines", name=t("chart_macd_sig"), line=dict(color="#e08a00", width=1.3)), row=sira, col=1)
+        fig.add_trace(go.Bar(x=xs, y=hist.to_numpy()[kes], name=t("chart_macd_hist"), marker_color="#9db4d8", showlegend=False, hovertemplate=hv("macd_hist", t("chart_macd_hist"))), row=sira, col=1)
+        fig.add_trace(go.Scatter(x=xs, y=macd.to_numpy()[kes], mode="lines", name=t("chart_macd_line"), line=dict(color=T.RENK_CIZGI, width=1.3), hovertemplate=hv("macd", t("chart_macd_line"))), row=sira, col=1)
+        fig.add_trace(go.Scatter(x=xs, y=sinyal.to_numpy()[kes], mode="lines", name=t("chart_macd_sig"), line=dict(color="#e08a00", width=1.3), hovertemplate=hv("macd_sig", t("chart_macd_sig"))), row=sira, col=1)
     if not pazar:                       # hisse/fon hafta sonu islem gormez; kripto 7 gun islem gorur
         fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
     fig.update_yaxes(automargin=True)
