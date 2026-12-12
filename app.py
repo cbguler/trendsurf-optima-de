@@ -16,6 +16,7 @@ import bitvavo_ohlc as BV
 import de_grafik as G
 import de_mum as MUM
 import de_yorum as YRM
+import de_giris as GIR
 import de_tema as T
 import de_veri as V
 import teknik_gosterge as TG
@@ -121,6 +122,19 @@ with st.sidebar:
     st.selectbox(I.t("language", st.session_state["dil"]), I.DILLER, key="dil", format_func=lambda k: I.DIL_ADI[k])
     L = st.session_state["dil"]
     st.query_params["dil"] = L
+
+# Giris zorunlu (TV gibi): giris yoksa yalniz giris/kayit ekrani gorunur, betik burada durur. Yonetici e-postasi koda yazilmaz (secret: admin_eposta).
+def _admin_eposta():
+    try:
+        v = st.secrets.get("admin_eposta", "")
+    except Exception:
+        v = ""
+    return v or os.environ.get("ADMIN_EPOSTA", "")
+
+
+KULLANICI = GIR.kapi(_url(), L, _admin_eposta()) if _url() else None
+
+with st.sidebar:
     st.divider()
     sayfa = st.radio(I.t("nav", L), SAYFALAR, format_func=lambda k: I.t("page_" + k, L), label_visibility="collapsed")
 

@@ -538,3 +538,12 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Henuz arayuz yok: sonraki adimlar giris/kayit/cikis ekrani, hesap ayarlari, yonetici paneli, e-posta/uyari ayarlari, sifre sifirlama.
 - Uygulama su an Neon'a salt okunur oturumla baglaniyor; hesap yazmalari `de_auth` icinde ayri baglantiyla yapilir. Gerekirse yalniz `app_` tablolarina yetkili ayri bir Neon rolu (secret `HESAP_DB_URL`) tanimlanabilir; yoksa NEON_DB_URL kullanilir.
 - Test: test_de_auth.py 35/35 (yerel Postgres).
+
+## faz4-giris (12 Aralik 2026)
+- Giris artik ZORUNLU (Bahri'nin karari, TV gibi): giris yokken yalniz giris/kayit ekrani gorunur, sayfa listesi ve veriler gizlidir. Kayit -> pasif -> admin onayi -> giris.
+- `de_giris.py`: giris/kayit formlari (TR/DE/EN), oturum dogrulama (60 sn onbellek), "Beni hatirla" = 90 gun tarayici cerezi `tsode_auth` (extra-streamlit-components, TV'deki `tso_auth` ile karismaz), kenar cubugunda ad/e-posta/plan ve Cikis butonu. Cerez yazma/silme, st.rerun() bileseni kesmesin diye bir sonraki calismada yapilir.
+- Ilk yonetici: Streamlit secret `admin_eposta` (veya ortam degiskeni ADMIN_EPOSTA) ile ayni adresle kaydolan hesap onaysiz aktif + yonetici. Adres koda yazilmaz.
+- `app.py` icinde modul adi `GIR` (G zaten de_grafik). Testlerde sunucu tarafinda `session_state["kullanici"]` ile giris atlanir; giris akisi test_ekran sonunda gercek yerel DB ile sinanir.
+- Tablolar ilk giris ekraninda `sema_kur` ile Neon'da otomatik olusur.
+- Tarayicida dogrulandi: kayit, giris, "Beni hatirla" ile yenilemede oturum, cikis (cerez silinir), cikis sonrasi yenilemede giris ekrani.
+- Siradaki: hesap ayarlari (profil, sifre, dil/strateji kaydi), yonetici paneli, e-posta ve uyari ayarlari, sifre sifirlama.

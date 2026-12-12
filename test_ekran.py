@@ -14,6 +14,19 @@ from streamlit.testing.v1 import AppTest
 
 SONUC = []
 
+# Giris artik zorunlu: ekran testleri sunucu tarafinda kurulmus bir test kullanicisiyla acilir (giris akisi en altta ayrica sinanir)
+_TEST_KUL = {"id": 0, "email": "test@ornek.de", "full_name": "Test Kullanici", "phone": None, "plan": "premium", "is_active": True, "is_admin": True, "lang": "tr", "strategy": "trend_risk", "ayar": {}}
+_ORJ_FROM_FILE = AppTest.from_file
+
+
+def _girisli(*a, **k):
+    at = _ORJ_FROM_FILE(*a, **k)
+    at.session_state["kullanici"] = dict(_TEST_KUL)
+    return at
+
+
+AppTest.from_file = staticmethod(_girisli)
+
 
 def ok(k, ad):
     SONUC.append(bool(k))
@@ -162,5 +175,42 @@ ok(not at.exception and len(at.dataframe[0].value) == 1, "temettu: tur filtresi 
 at.multiselect[0].set_value(["CS", "ETF"]).run()
 at.number_input[0].set_value(1000.0).run()
 ok(not at.exception and len(at.dataframe[0].value) == 0, "temettu: cok yuksek verim esigi listeyi bosaltir, hata yok")
+
+# Giris kapisi: giris yokken yalniz giris/kayit ekrani; kayit -> onay bekler -> onay -> giris -> cikis (gercek yerel veritabaniyla)
+import de_auth as A
+A._calistir(DSN, "drop table if exists app_sessions; drop table if exists app_users;")
+os.environ["ADMIN_EPOSTA"] = "yonetici@ornek.de"
+for dil in ("tr", "de", "en"):
+    at = _ORJ_FROM_FILE("app.py", default_timeout=60)
+    at.session_state["dil"] = dil
+    at.run()
+    ok(not at.exception and len(at.sidebar.radio) == 0 and len(at.text_input) >= 2 and any(b.label == I.t("acc_login_btn", dil) for b in at.button), f"giris kapisi {dil}: giris yokken sayfa listesi yok, giris formu var")
+at = _ORJ_FROM_FILE("app.py", default_timeout=60)
+at.run()
+at.text_input(key="kayit_ad").set_value("Ali Veli"); at.text_input(key="kayit_eposta").set_value("ali@ornek.de")
+at.text_input(key="kayit_sifre").set_value("Gizli1234"); at.text_input(key="kayit_sifre2").set_value("Baska1234")
+[b for b in at.button if b.label == I.t("acc_register_btn", "tr")][0].click().run()
+ok(any(I.t("acc_err_pw_match", "tr") in e.value for e in at.error), "kayit: sifreler eslesmezse hata")
+at.text_input(key="kayit_sifre2").set_value("Gizli1234")
+[b for b in at.button if b.label == I.t("acc_register_btn", "tr")][0].click().run()
+ok(any(I.t("acc_reg_ok_pending", "tr") in e.value for e in at.success), "kayit: onay bekleme mesaji")
+at.text_input(key="giris_eposta").set_value("ali@ornek.de"); at.text_input(key="giris_sifre").set_value("Gizli1234")
+[b for b in at.button if b.label == I.t("acc_login_btn", "tr")][0].click().run()
+ok(any(I.t("acc_err_pending", "tr") in e.value for e in at.error), "giris: onaylanmamis hesap bekletilir")
+uid = [u for u in A.kullanicilar(DSN) if u["email"] == "ali@ornek.de"][0]["id"]
+A.yonetici_guncelle(DSN, uid, aktif=True)
+at.text_input(key="giris_sifre").set_value("yanlis")
+[b for b in at.button if b.label == I.t("acc_login_btn", "tr")][0].click().run()
+ok(any(I.t("acc_err_login", "tr") in e.value for e in at.error), "giris: yanlis sifre hatasi")
+at.text_input(key="giris_sifre").set_value("Gizli1234")
+[b for b in at.button if b.label == I.t("acc_login_btn", "tr")][0].click().run()
+ok(not at.exception and len(at.sidebar.radio) >= 1 and at.session_state["kullanici"]["email"] == "ali@ornek.de" and at.session_state["auth_jeton"], "giris: basarili, sayfa listesi gorunur")
+ok(any("Ali Veli" in m.value for m in at.sidebar.markdown) and any(b.label == I.t("acc_logout", "tr") for b in at.sidebar.button), "giris: kenar cubugunda ad ve cikis butonu")
+ok(len(A._calistir(DSN, "select 1 from app_sessions", None, "hepsi")) == 1, "giris: oturum DB'ye yazildi")
+[b for b in at.sidebar.button if b.label == I.t("acc_logout", "tr")][0].click().run()
+ok("kullanici" not in at.session_state and len(at.sidebar.radio) == 0 and len(A._calistir(DSN, "select 1 from app_sessions", None, "hepsi")) == 0, "cikis: oturum silinir, giris ekrani doner")
+ay = A.kayit(DSN, "yonetici@ornek.de", "Yonetici123", "Yonetici", "yonetici@ornek.de")
+ok(ay["ok"] and ay["yonetici"], "ADMIN_EPOSTA ortam degiskeni ve kayit: yonetici")
+A._calistir(DSN, "drop table if exists app_sessions; drop table if exists app_users;")
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)
