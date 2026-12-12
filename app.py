@@ -125,11 +125,19 @@ with st.sidebar:
 
 # Giris zorunlu (TV gibi): giris yoksa yalniz giris/kayit ekrani gorunur, betik burada durur. Yonetici e-postasi koda yazilmaz (secret: admin_eposta).
 def _admin_eposta():
+    """Yonetici e-postasi: secret 'admin_eposta' (ust duzey; buyuk/kucuk harf farksiz) ya da [admin] bolumunde eposta/email; yoksa ortam degiskeni."""
     try:
-        v = st.secrets.get("admin_eposta", "")
+        for k in st.secrets:
+            if str(k).lower() in ("admin_eposta", "admin_email") and isinstance(st.secrets[k], str):
+                return st.secrets[k]
+        ad = st.secrets.get("admin", {})
+        for k in ("eposta", "email"):
+            if isinstance(ad, dict) or hasattr(ad, "get"):
+                if ad.get(k):
+                    return ad.get(k)
     except Exception:
-        v = ""
-    return v or os.environ.get("ADMIN_EPOSTA", "")
+        pass
+    return os.environ.get("ADMIN_EPOSTA", "")
 
 
 KULLANICI = GIR.kapi(_url(), L, _admin_eposta()) if _url() else None
@@ -365,13 +373,14 @@ def skor_paneli(r):
     g1[3].metric(t("ind_vol"), n(r["vol"], 1))
     g2 = st.columns(4)
     g2[0].metric(t("ind_trend"), t("trend_" + r["trend"]) if isinstance(r["trend"], str) else "")
-    g2[1].metric(t("ind_ma20"), n(r["ma20"]))
-    g2[2].metric(t("ind_ma50"), n(r["ma50"]) if pd.notna(r["ma50"]) else "")
-    g2[3].metric(t("ind_macd"), f"{n(r['macd'], 3)} / {n(r['macd_sig'], 3)}")
+    g2[1].metric(t("ind_ma20"), fiyat_metni(r["ma20"]))
+    g2[2].metric(t("ind_ma50"), fiyat_metni(r["ma50"]) if pd.notna(r["ma50"]) else "")
+    kd = 6 if max(abs(r["macd"]), abs(r["macd_sig"])) < 0.01 else 3        # kucuk fiyatli (kripto) varliklarda MACD 0,000 gorunmesin
+    g2[3].metric(t("ind_macd"), f"{n(r['macd'], kd)} / {n(r['macd_sig'], kd)}")
     g3 = st.columns(4)
     g3[0].metric(t("ind_52w"), n(r["pos52"], 1) if pd.notna(r["pos52"]) else "")
-    g3[1].metric(t("ind_h52"), n(r["h52"]) if pd.notna(r["h52"]) else "")
-    g3[2].metric(t("ind_l52"), n(r["l52"]) if pd.notna(r["l52"]) else "")
+    g3[1].metric(t("ind_h52"), fiyat_metni(r["h52"]) if pd.notna(r["h52"]) else "")
+    g3[2].metric(t("ind_l52"), fiyat_metni(r["l52"]) if pd.notna(r["l52"]) else "")
     g3[3].metric(t("ind_maxdd"), n(r["max_dd"], 1) if pd.notna(r["max_dd"]) else "")
     g4 = st.columns(4)
     vt = r["hacim_trendi"] if isinstance(r["hacim_trendi"], str) else "YOK"

@@ -126,7 +126,7 @@ def kayit(url, eposta, sifre, ad, admin_eposta=None):
     return {"ok": True, "kod": "ok", "yonetici": yonetici, "id": r["id"]}
 
 
-def giris(url, eposta, sifre, hatirla=False):
+def giris(url, eposta, sifre, hatirla=False, admin_eposta=None):
     """Donus: {"ok", "kod", "jeton", "kullanici"}. kod: ok | hatali | onay_bekliyor | kilitli."""
     e = eposta_duzenle(eposta)
     r = _calistir(url, "select *, (locked_until is not null and locked_until > now()) as kilitli from app_users where email=%s", (e,), "bir")
@@ -141,6 +141,10 @@ def giris(url, eposta, sifre, hatirla=False):
                        "fail_count = case when fail_count + 1 >= %s then 0 else fail_count + 1 end where id=%s",
                   (HATA_ESIK, KILIT_DAKIKA, HATA_ESIK, r["id"]))
         return {"ok": False, "kod": "hatali"}
+    if admin_eposta and e == eposta_duzenle(admin_eposta) and not (r["is_active"] and r["is_admin"]):
+        # yonetici e-postasi (secret) kayittan sonra tanimlandiysa / duzeltildiyse hesap giriste yonetici + aktif olur (sifre dogrulandiktan sonra)
+        _calistir(url, "update app_users set is_active=true, is_admin=true where id=%s", (r["id"],))
+        r = dict(r, is_active=True, is_admin=True)
     if not r["is_active"]:
         return {"ok": False, "kod": "onay_bekliyor"}
     jeton = secrets.token_urlsafe(32)

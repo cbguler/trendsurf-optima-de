@@ -63,7 +63,7 @@ def _giris_ekrani(url, L, cm, admin_eposta):
                     st.warning(t("acc_fill_all"))
                 else:
                     try:
-                        r = A.giris(url, e, p, hatirla)
+                        r = A.giris(url, e, p, hatirla, admin_eposta)
                     except Exception:
                         st.error(t("acc_err_db")); return
                     if r["ok"]:

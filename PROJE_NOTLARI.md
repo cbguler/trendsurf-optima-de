@@ -547,3 +547,8 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Tablolar ilk giris ekraninda `sema_kur` ile Neon'da otomatik olusur.
 - Tarayicida dogrulandi: kayit, giris, "Beni hatirla" ile yenilemede oturum, cikis (cerez silinir), cikis sonrasi yenilemede giris ekrani.
 - Siradaki: hesap ayarlari (profil, sifre, dil/strateji kaydi), yonetici paneli, e-posta ve uyari ayarlari, sifre sifirlama.
+
+## faz4-giris-duzeltme (12 Aralik 2026)
+- Yonetici hesabi: `admin_eposta` secret'i kayittan sonra tanimlandiysa ya da kayit aninda okunamadiysa, ayni adresle sifre dogru girilince hesap aktif + yonetici olur (`de_auth.giris(..., admin_eposta)`); secret okuma tolere eder (buyuk/kucuk harf, `admin_email`, `[admin]` bolumunde eposta/email).
+- Dugme yazisi okunmuyordu (Streamlit dugme ici `p` ogesi koyu renkteydi): `de_tema.py` dugme ve form dugmelerinin ic ogelerini de beyaz yapar.
+- Kucuk fiyatli varliklarda (BEAM) teknik gostergeler: MA20, MA50, 52 hafta yuksek/dusuk ve MACD 0,00 gorunuyordu; artik `fiyat_metni` ile anlamli basamakla gosterilir.
