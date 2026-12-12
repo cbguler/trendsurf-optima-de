@@ -24,6 +24,7 @@ st.markdown(T.CSS, unsafe_allow_html=True)
 st.markdown(T.CSS_KENAR, unsafe_allow_html=True)
 
 SAYFALAR = ["home", "stocks", "funds", "fx", "health", "help"]
+HOVER_TARIH = {"tr": "%d.%m.%Y", "de": "%d.%m.%Y", "en": "%b %d, %Y"}
 DONEMLER = {"p_1m": 30, "p_3m": 90, "p_6m": 180, "p_1y": 365, "p_5y": 1825, "p_max": 3700}
 MUM_DONEMLER = {"p_3m": 90, "p_6m": 180, "p_1y": 365, "p_2y": 730}
 SINYALLER = ["AL", "TUT_IZLE", "SAT"]
@@ -241,7 +242,7 @@ def butce_blogu(butce, risk, max_varlik):
         st.subheader(f"{t('bud_detail')}: {r0['ticker']}  -  {str(r0['ad'])[:60]}")
         sk = skorla(pd.DataFrame({"instrument_id": [int(r0["instrument_id"])]})).iloc[0]
         skor_paneli(sk)
-        mum_paneli(r0["instrument_id"], "EUR", "butce")
+        mum_paneli(r0["instrument_id"], "EUR", "butce", f"{r0['ad']} ({r0['ticker']})")
     else:
         st.caption(t("bud_pick_hint"))
 
@@ -352,7 +353,7 @@ def skor_paneli(r):
     g4[0].metric(t("ind_voltrend"), t("vt_" + vt) + (f" ({n(r['hacim_orani'], 2)}x)" if vt != "YOK" else ""))
 
 
-def mum_paneli(iid, para, anahtar):
+def mum_paneli(iid, para, anahtar, ad=None):
     """Mum grafigi (hisse/fon: Yahoo, kripto: Bitvavo; ikisi de anlik) + hacim + istege bagli MA/Bollinger/RSI/MACD. Kaynak yoksa kapanis cizgisine duser."""
     pazar = BV.pazar_adi(c_kripto_pazar(URL, int(iid)))
     ohlc = None
@@ -370,9 +371,9 @@ def mum_paneli(iid, para, anahtar):
                 ohlc = None
     if ohlc is None:
         st.info(t("candle_fallback"))
-        fiyat_grafigi(iid, para, anahtar)
+        fiyat_grafigi(iid, para, anahtar, ad)
         return
-    st.markdown(f"**{t('candle_title')}**")
+    st.markdown(f"**{ad}**  \n{t('candle_title')}" if ad else f"**{t('candle_title')}**")
     secim = st.radio(t("period"), list(MUM_DONEMLER), index=1, horizontal=True, format_func=t, key="mper_" + anahtar)
     o = st.columns(4)
     ma_ac = o[0].checkbox(t("show_ma"), value=True, key="ma_" + anahtar)
@@ -392,7 +393,8 @@ def mum_paneli(iid, para, anahtar):
     toplam = sum(yuk[p] for p in paneller)
     fig = make_subplots(rows=len(paneller), cols=1, shared_xaxes=True, row_heights=[yuk[p] / toplam for p in paneller], vertical_spacing=0.025)
     xs = x[kes]
-    fig.add_trace(go.Candlestick(x=xs, open=ac["open"], high=ac["high"], low=ac["low"], close=ac["close"], name=t("chart_price"),
+    ad_kisa = (str(ad)[:48] if ad else t("chart_price"))
+    fig.add_trace(go.Candlestick(x=xs, open=ac["open"], high=ac["high"], low=ac["low"], close=ac["close"], name=ad_kisa,
                                  increasing_line_color=T.RENK_ARTI, decreasing_line_color=T.RENK_EKSI, increasing_fillcolor="#e8f9ee", decreasing_fillcolor="#fde8e8"), row=1, col=1)
     if ma_ac:
         fig.add_trace(go.Scatter(x=xs, y=ma20.to_numpy()[kes], mode="lines", name=t("chart_ma20"), line=dict(color="#e08a00", width=1.3)), row=1, col=1)
@@ -415,7 +417,8 @@ def mum_paneli(iid, para, anahtar):
     if not pazar:                       # hisse/fon hafta sonu islem gormez; kripto 7 gun islem gorur
         fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
     fig.update_yaxes(automargin=True)
-    fig.update_layout(height=380 + 130 * (len(paneller) - 1), margin=dict(l=10, r=10, t=10, b=10), xaxis_rangeslider_visible=False, hovermode="x unified",
+    fig.update_xaxes(hoverformat=HOVER_TARIH.get(L, "%d.%m.%Y"))
+    fig.update_layout(height=380 + 130 * (len(paneller) - 1), margin=dict(l=10, r=10, t=10, b=10), xaxis_rangeslider_visible=False, hovermode="x unified", hoverlabel=dict(namelength=-1),
                       paper_bgcolor="#f0f4f8", plot_bgcolor="#ffffff", legend=dict(orientation="h", y=1.04))
     MUM.goster(fig, MUM_DONEMLER[secim], 380 + 130 * (len(paneller) - 1), "mum_" + anahtar, L, t("zoom_days"), t("zoom_on"), t("zoom_off"))
     st.caption(f"{t('ccy_price', c=para)}  |  {t('candle_src_crypto') if pazar else t('candle_src')}")
@@ -426,14 +429,17 @@ def dt_bugun():
     return _dt.date.today()
 
 
-def fiyat_grafigi(iid, para, anahtar):
+def fiyat_grafigi(iid, para, anahtar, ad=None):
+    if ad:
+        st.markdown(f"**{ad}**")
     secim = st.radio(t("period"), list(DONEMLER), index=3, horizontal=True, format_func=t, key="per_" + anahtar)
     g = c_fiyat(URL, int(iid), DONEMLER[secim])
     if g.empty:
         st.info(t("no_data")); return
     fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.78, 0.22], vertical_spacing=0.03)
-    fig.add_trace(go.Scatter(x=g["d"], y=g["close"], mode="lines", name=t("chart_price"), line=dict(color=T.RENK_CIZGI, width=1.8)), row=1, col=1)
+    fig.add_trace(go.Scatter(x=g["d"], y=g["close"], mode="lines", name=(str(ad)[:48] if ad else t("chart_price")), line=dict(color=T.RENK_CIZGI, width=1.8)), row=1, col=1)
     fig.add_trace(go.Bar(x=g["d"], y=g["volume"], name=t("chart_volume"), marker_color=T.RENK_HACIM), row=2, col=1)
+    fig.update_xaxes(hoverformat=HOVER_TARIH.get(L, "%d.%m.%Y"))
     fig.update_layout(height=430, margin=dict(l=10, r=10, t=10, b=10), showlegend=False, paper_bgcolor="#f0f4f8", plot_bgcolor="#ffffff",
                       hovermode="x unified")
     st.plotly_chart(fig, width="stretch", key="fig_" + anahtar)
@@ -507,7 +513,7 @@ def sayfa_home():
         st.divider()
         st.subheader(f"{t('bud_detail')}: {r0['mnemonic']}  -  {str(r0['name'])[:60]}")
         skor_paneli(skorla(pd.DataFrame({"instrument_id": [int(r0["instrument_id"])]})).iloc[0])
-        mum_paneli(r0["instrument_id"], "EUR", "alt")
+        mum_paneli(r0["instrument_id"], "EUR", "alt", f"{r0['name']} ({r0['mnemonic']})")
     else:
         st.caption(t("bud_pick_hint"))
     st.caption(t("home_note"))
@@ -560,7 +566,7 @@ def sayfa_stocks():
     m[2].metric(t("col_pe"), n(r["pe"], 1))
     m[3].metric(t("col_pb"), n(r["pb"], 2))
     skor_paneli(r)
-    mum_paneli(r["instrument_id"], r["price_currency"], "stocks")
+    mum_paneli(r["instrument_id"], r["price_currency"], "stocks", f"{r['name']} ({r['mnemonic']})")
     st.subheader(t("fund_title"))
     if pd.isna(r["ni_asof"]) and pd.isna(r["eq_asof"]):
         st.info(t("fund_none"))
@@ -631,7 +637,7 @@ def sayfa_funds():
             st.info(t("no_data"))
         else:
             skor_paneli(r)
-            mum_paneli(r["instrument_id"], r["currency"], "funds")
+            mum_paneli(r["instrument_id"], r["currency"], "funds", f"{r['name']} ({r['mnemonic']})")
 
 
 def sayfa_fx():

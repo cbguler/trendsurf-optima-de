@@ -492,3 +492,7 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Grafik: de_mum.py + de_mum_bilesen/ (Plotly.js yerel dosya). Fare tekerlegi yakinlastirma (grafige tiklayinca acilir/kapanir), surukleyerek kaydirma, gorunen araliga gore her Y ekseninin yeniden olceklenmesi (RSI sabit 0-100), secilen donem ilk pencere. Turkiye'deki grafigin mantigi; Python'a deger dondurmez (sayfa yeniden calismaz).
 - Testler: test_ekran 53/53, test_bitvavo_ohlc 7/7, test_de_optimizasyon 20/20, test_de_i18n 11/11; gercek tarayicida (Playwright) kenar cubugu daralmasi, satir secimi, tekerlek yakinlastirma, kaydirma ve gercek Bitvavo verisiyle kripto grafigi dogrulandi.
 - Sirada: Turkiye surumune bu grafigin tasinmasi (ayri adim, TR deposu); menu sayfalari (3. ve 4. madde).
+
+## Grafik: varlik adi ve imlec (12.12.2026, dal faz2-grafik-baslik)
+- Mum/kapanis grafiklerinde seri adi artik "Fiyat" degil varlik adi (kod): "Musterbeispiel AG 25 (MB25)"; grafigin ustunde de ad yazar. Imlec kutusunda ad kisaltilmaz (hoverlabel.namelength=-1); tarih gg.aa.yyyy (en: Ay gg, yyyy).
+- Turkiye surumune ayni birlesik imlec (x unified) eklendi: ayni gune ait dikey cizgi ve tum serilerin degerleri tek kutuda.
