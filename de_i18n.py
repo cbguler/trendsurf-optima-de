@@ -279,8 +279,11 @@ _M = {
     "chart_ma20": ("MA20", "MA20", "MA20"),
     "chart_ma50": ("MA50", "MA50", "MA50"),
     "chart_boll": ("Bollinger", "Bollinger", "Bollinger"),
+    "chart_boll_up": ("Bollinger üst", "Bollinger oben", "Bollinger upper"),
+    "chart_boll_lo": ("Bollinger alt", "Bollinger unten", "Bollinger lower"),
+    "chart_macd_hist": ("MACD histogram", "MACD-Histogramm", "MACD histogram"),
     "chart_macd_line": ("MACD", "MACD", "MACD"),
-    "chart_macd_sig": ("Sinyal", "Signal", "Signal"),
+    "chart_macd_sig": ("MACD sinyal", "MACD-Signal", "MACD signal"),
     "help_body": (
         "**Bu ekran ne gösterir?** Xetra'da işlem gören enstrümanların fiyatlarını (günlük kapanış), avro bazlı F/K ve PD/DD oranlarını, temel verileri ve ECB kurlarını gösterir.\n\n"
         "**Veri kaynakları:** Fiyat ve temel veri Yahoo Finance; ABD/Kanada hisselerinde özkaynak, net kar ve hisse sayısı için SEC EDGAR (yayım tarihli); kurlar Avrupa Merkez Bankası; evren Xetra listesi.\n\n"

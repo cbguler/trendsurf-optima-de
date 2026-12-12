@@ -521,3 +521,6 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - ACIK NOKTA (Bahri onayina tabi): corporate_actions'ta temettunun para birimi saklanmiyor; verim, temettu para biriminin fiyatinkiyle ayni oldugu varsayilarak hesaplaniyor (skor motorundaki temettu verimi de ayni varsayimla). Gercek veride cok yuksek verimli satirlar gorulurse para birimi uyumsuzlugu olabilir; gercek veride kontrol edilmeli (bu ortamda gercek veriye erisim yok).
 - Duzeltme: Degerli Madenler tablosunun fiyat basligi "Fiyat (EUR)" yerine "Fiyat (islem para birimi)" (ETC'ler EUR disi olabilir).
 - Testler: test_ekran 93/93 (ceyreklik odeyen hissede 4 odeme, ETF filtresi, esik), test_de_i18n 11/11.
+
+## Grafik: cizgi adlari imlec kutusunda (12.12.2026, dal faz3-grafik-adlar)
+- Bollinger'in iki bandi artik "Bollinger ust" / "Bollinger alt" (3 dilli, de_i18n chart_boll_up/lo); aciklama satirinda da iki ayri girdi. MACD histogrami ham "hist" yerine "MACD histogram", MACD sinyal cizgisi "MACD sinyal". MA20, MA50, RSI, MACD, Hacim zaten adlariyla gorunuyordu. Turkiye surumunde ayni adlandirma (v2.0.7.461).

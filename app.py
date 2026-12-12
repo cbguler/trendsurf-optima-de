@@ -410,8 +410,8 @@ def mum_paneli(iid, para, anahtar, ad=None):
         fig.add_trace(go.Scatter(x=xs, y=ma20.to_numpy()[kes], mode="lines", name=t("chart_ma20"), line=dict(color="#e08a00", width=1.3)), row=1, col=1)
         fig.add_trace(go.Scatter(x=xs, y=ma50.to_numpy()[kes], mode="lines", name=t("chart_ma50"), line=dict(color="#6a1b8a", width=1.3)), row=1, col=1)
     if bb_ac:
-        for seri, ad in ((ust, t("chart_boll")), (alt, t("chart_boll"))):
-            fig.add_trace(go.Scatter(x=xs, y=seri.to_numpy()[kes], mode="lines", name=ad, line=dict(color="#7f9cc9", width=1, dash="dot"), showlegend=(seri is ust)), row=1, col=1)
+        for seri, ad in ((ust, t("chart_boll_up")), (alt, t("chart_boll_lo"))):     # iki bant ayri adla: imlec kutusunda hangisi oldugu belli olur
+            fig.add_trace(go.Scatter(x=xs, y=seri.to_numpy()[kes], mode="lines", name=ad, line=dict(color="#7f9cc9", width=1, dash="dot")), row=1, col=1)
     fig.add_trace(go.Bar(x=xs, y=ac["volume"], name=t("chart_volume"), marker_color=T.RENK_HACIM), row=2, col=1)
     sira = 3
     if rsi_ac:
@@ -421,7 +421,7 @@ def mum_paneli(iid, para, anahtar, ad=None):
         fig.update_yaxes(range=[0, 100], row=sira, col=1)
         sira += 1
     if macd_ac:
-        fig.add_trace(go.Bar(x=xs, y=hist.to_numpy()[kes], name="hist", marker_color="#9db4d8", showlegend=False), row=sira, col=1)
+        fig.add_trace(go.Bar(x=xs, y=hist.to_numpy()[kes], name=t("chart_macd_hist"), marker_color="#9db4d8", showlegend=False), row=sira, col=1)
         fig.add_trace(go.Scatter(x=xs, y=macd.to_numpy()[kes], mode="lines", name=t("chart_macd_line"), line=dict(color=T.RENK_CIZGI, width=1.3)), row=sira, col=1)
         fig.add_trace(go.Scatter(x=xs, y=sinyal.to_numpy()[kes], mode="lines", name=t("chart_macd_sig"), line=dict(color="#e08a00", width=1.3)), row=sira, col=1)
     if not pazar:                       # hisse/fon hafta sonu islem gormez; kripto 7 gun islem gorur
