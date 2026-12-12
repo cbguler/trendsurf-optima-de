@@ -25,3 +25,16 @@ RENK_CIZGI = "#2c3e6b"
 RENK_HACIM = "#9db4d8"
 RENK_ARTI = "#1a7a3a"
 RENK_EKSI = "#b71c1c"
+
+# Kenar cubugu gizleme/acma dugmeleri (Turkiye uygulamasindaki gibi): kapaliyken acma oku sabit konumda her zaman erisilebilir;
+# acikken kapatma dugmesi hep gorunur (Streamlit varsayilanda yalniz fare ustundeyken gosterir). Eski ve yeni Streamlit test kimlikleri birlikte.
+CSS_KENAR = """<style>
+[data-testid="collapsedControl"],[data-testid="stSidebarCollapsedControl"],[data-testid="stExpandSidebarButton"]{
+    position:fixed!important; top:8px!important; left:8px!important; z-index:999999!important;
+    background:#ffffffcc!important; border-radius:8px!important; visibility:visible!important; opacity:1!important;}
+[data-testid="stSidebarCollapseButton"],[data-testid="stSidebarHeader"] button,[data-testid="stSidebarCollapseButton"] button{
+    visibility:visible!important; opacity:1!important;}
+[data-stale="true"],[data-testid="stSidebar"][data-stale="true"],[data-testid="stAppViewContainer"][data-stale="true"]{opacity:1!important;filter:none!important;transition:none!important;}
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"]{gap:0.35rem!important;}
+[data-testid="stSidebar"] hr{margin:0.6rem 0!important;}
+</style>"""

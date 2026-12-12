@@ -473,3 +473,11 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Tablo sutunlari: Kategori, Kod, Ad, Optima Skor, Trend-Risk Puani, 3A Getiri, Sinyal, RSI, 1A Getiri, Fiyat (EUR), Adet, Tutar (EUR); altinda butce kullanimi, toplam, kalan; secilen sayisi istenenden azsa aciklama; kripto varsa asgari emir tutari kontrol edilmez notu. Nakit yedegi satirlarinda Trend-Risk Puani yerine "(nakit yedegi)".
 - Veri: de_opt_veri.evren_oku (salt okunur), 10 dk onbellek. Metinler tr/de/en (de_i18n bud_* ve risk_*, cat_*).
 - Eksik: kuresel ve kategori guvenceli stratejiler (yalniz Trend-Risk var, strateji secimi yok), satira tiklayinca analiz, kayitli kullanici tercihleri (Kullanicilar blogu gelince), referans oran karsilastirma blogu.
+
+## Ana Sayfa duzeltmeleri (12.12.2026, dal faz2-ana-sayfa; Bahri'nin 10 maddelik listesinden 1, 2, 5-10)
+- Logo ve favicon Bahri'nin verdigi dosyalarla degistirildi (favicon 512x512; logo 2112x1890'dan 640 genislige kuculterek).
+- Kenar cubugu: Turkiye'deki gibi kapatilip acilabilir; kapaliyken acma oku sol ustte sabit, acikken kapatma dugmesi hep gorunur (de_tema.CSS_KENAR; eski ve yeni Streamlit test kimlikleri).
+- Onerilen dagilim tablosu: sayfa genisligine yayilir (Turkiye CSS'i); sutun sirasi Kategori, Kod, Ad, 3A %, 1A %, RSI, Optima, Trend-Risk, Sinyal, Birim, Fiyat EUR, Tutar EUR; sayilar sagda, Sinyal ortada; satir secilince altinda Detay (Optima Skor paneli + mum grafigi; kripto icin DB kapanis grafigi). TOPLAM satiri ust cizgili, Butce Kullanimi / Toplam Tutar / Kalan sagda (Tutar sutununun altinda).
+- Iki 3B pasta grafik (de_grafik.py, Turkiye SVG geometrisi): Kategori Dagilimi ve Butce Sepetinin Optima Skor Bilesimi (tutara gore agirlikli bilesenler).
+- Testler: test_ekran 42/42 (baslik sirasi, Birim/Fiyat/Tutar sagda, iki pasta, toplam <= butce).
+- Sirada (Bahri'nin 3. ve 4. maddeleri): Kriptolar ve Degerli Madenler sayfalari (veri hazir), sonra Butce Dagilim Stratejisi (kuresel, kategori guvenceli), Portfoyum, Temettu, Halka Arz, Haberler, Abonelik, El Kitabi, e-posta/uyari ayarlari, admin, cikis (kullanici sistemi gerektirir).

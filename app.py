@@ -11,6 +11,7 @@ from plotly.subplots import make_subplots
 import de_i18n as I
 import de_opt_veri as OV
 import de_optimizasyon as O
+import de_grafik as G
 import de_tema as T
 import de_veri as V
 import teknik_gosterge as TG
@@ -18,6 +19,7 @@ import yahoo_ohlc as YO
 
 st.set_page_config(page_title="TrendSurf Optima - DE", page_icon="favicon.png", layout="wide", initial_sidebar_state="expanded")
 st.markdown(T.CSS, unsafe_allow_html=True)
+st.markdown(T.CSS_KENAR, unsafe_allow_html=True)
 
 SAYFALAR = ["home", "stocks", "funds", "fx", "health", "help"]
 DONEMLER = {"p_1m": 30, "p_3m": 90, "p_6m": 180, "p_1y": 365, "p_5y": 1825, "p_max": 3700}
@@ -140,10 +142,34 @@ def adet_metni(miktar, kesirli):
     return n(miktar, 0)
 
 
+PASTA_RENK = ["#1b2a4a", "#3b9eff", "#00d4aa", "#f4a300", "#e74c3c", "#9b59b6", "#2ecc71", "#e67e22", "#1abc9c", "#e91e63"]
+SKOR_RENK = {"comp_rsi": "#1d4ed8", "comp_mom": "#15803d", "comp_vol": "#b45309", "comp_pe": "#7e22ce", "comp_pb": "#a21caf", "comp_div": "#0e7490"}
+
+
+def sepet_bilesimi(rows):
+    """Sepetteki varliklarin Optima skor bilesenleri, tutara gore agirlikli ortalama ({bilesen_anahtari: puan})."""
+    ids = pd.DataFrame({"instrument_id": [int(r["instrument_id"]) for r in rows], "tutar": [float(r["gercek"]) for r in rows]})
+    sk = skorla(ids)
+    acc, toplam = {}, 0.0
+    for _, x in sk.iterrows():
+        if x["tutar"] <= 0 or x.get("durum") != "ok" or pd.isna(x.get("skor")):
+            continue
+        temel = bool(x["temel_var"])
+        olcek = 1.0 if temel else 100.0 / 75.0
+        for k, kol in (("comp_rsi", "rsi_s"), ("comp_mom", "mom_s"), ("comp_vol", "vol_s"), ("comp_pe", "fk_s"), ("comp_pb", "pdd_s"), ("comp_div", "tem_s")):
+            if k in ("comp_pe", "comp_pb", "comp_div") and not temel:
+                continue
+            if pd.notna(x[kol]):
+                acc[k] = acc.get(k, 0.0) + float(x[kol]) * olcek * float(x["tutar"])
+        toplam += float(x["tutar"])
+    return {k: v / toplam for k, v in acc.items()} if toplam > 0 else {}
+
+
 def butce_blogu(butce, risk, max_varlik):
     if butce <= 0:
         st.info(t("bud_empty"))
         return
+    st.markdown("<style>@media (min-width: 769px){.block-container{padding-left:1rem!important;padding-right:1rem!important;max-width:100%!important;}}</style>", unsafe_allow_html=True)
     st.subheader(t("bud_title", butce=n(butce, 0), risk=t("risk_" + risk), max=max_varlik))
     st.caption(t("bud_note"))
     d, gun = c_opt_evren(URL)
@@ -156,26 +182,64 @@ def butce_blogu(butce, risk, max_varlik):
         t("bud_col_cat"): [t("cat_" + r["cat"]) for r in rows],
         t("col_ticker"): [r["ticker"] for r in rows],
         t("col_name"): [r["ad"] for r in rows],
-        t("bud_col_qty"): [adet_metni(r["miktar"], r["kesirli"]) for r in rows],
-        t("col_price"): [n(r["fiyat"], 4 if r["fiyat"] < 1 else 2) for r in rows],
-        t("bud_col_amt"): [n(r["gercek"]) for r in rows],
-        t("bud_col_trs"): [(n(r["tr_puan"], 1) if r["tr_puan"] is not None else t("bud_cash_fill")) for r in rows],
-        t("col_signal"): [sinyal_etiket(r["sinyal"]) for r in rows],
         t("bud_col_r3"): [pc(r["ret3m"]) for r in rows],
         t("bud_col_r1"): [pc(r["ret1m"]) for r in rows],
         "RSI": [n(r["rsi"], 1) for r in rows],
-        t("col_score"): [n(r["skor"], 1) for r in rows],
+        t("bud_col_opt"): [n(r["skor"], 1) for r in rows],
+        t("bud_col_trs"): [(n(r["tr_puan"], 1) if r["tr_puan"] is not None else t("bud_cash_fill")) for r in rows],
+        t("col_signal"): [sinyal_etiket(r["sinyal"]) for r in rows],
+        t("bud_col_qty"): [adet_metni(r["miktar"], r["kesirli"]) for r in rows],
+        t("bud_col_price"): [n(r["fiyat"], 4 if r["fiyat"] < 1 else 2) for r in rows],
+        t("bud_col_amt"): [n(r["gercek"]) for r in rows],
     })
-    st.dataframe(tablo_goster(tablo), hide_index=True, width="stretch")
+    sag = ("bud_col_r3", "bud_col_r1", "bud_col_opt", "bud_col_trs", "bud_col_qty", "bud_col_price", "bud_col_amt")
+    kolon_ayar = {t(k): st.column_config.TextColumn(t(k), width="small", alignment="right") for k in sag}
+    kolon_ayar["RSI"] = st.column_config.TextColumn("RSI", width="small", alignment="right")
+    kolon_ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), width="small", alignment="center")
+    kolon_ayar[t("bud_col_cat")] = st.column_config.TextColumn(t("bud_col_cat"), width="small")
+    kolon_ayar[t("col_ticker")] = st.column_config.TextColumn(t("col_ticker"), width="small")
+    olay = st.dataframe(tablo_goster(tablo), hide_index=True, width="stretch", height=35 * (len(rows) + 1) + 3, column_config=kolon_ayar,
+                        on_select="rerun", selection_mode="single-row", key="tbl_butce")
+    secili = olay.selection.rows if olay and olay.selection else []
     toplam = sum(r["gercek"] for r in rows)
-    st.markdown(f"**{t('bud_total')}** - {t('bud_usage')}: **{pc(toplam / butce * 100, 1).lstrip('+')}%** | {t('bud_total_amt')}: **{n(toplam)} EUR** | {t('bud_left')}: **{n(s['kalan_butce'])} EUR**")
+    st.markdown(
+        "<div style='border-top:2px solid #2c3e6b;padding:8px 4px;display:flex;justify-content:space-between;'>"
+        f"<b style='font-size:13px;color:#6c7a9c;'>{t('bud_total')}</b>"
+        f"<span style='font-size:14px;'>{t('bud_usage')}: <b style='color:#1b2a4a;'>{n(toplam / butce * 100, 1)}%</b>"
+        f"&nbsp;&nbsp;|&nbsp;&nbsp;{t('bud_total_amt')}: <b style='color:#1b2a4a;'>{n(toplam)} EUR</b>"
+        f"&nbsp;&nbsp;|&nbsp;&nbsp;{t('bud_left')}: <b style='color:#1b2a4a;'>{n(s['kalan_butce'])} EUR</b></span></div>",
+        unsafe_allow_html=True)
     if len(rows) < max_varlik:
         st.caption(t("bud_short", istenen=max_varlik, verilen=len(rows)))
     if any(r["kesirli"] for r in rows):
         st.caption(t("bud_crypto_note"))
 
+    if secili:
+        r0 = rows[secili[0]]
+        st.divider()
+        st.subheader(f"{t('bud_detail')}: {r0['ticker']}  -  {str(r0['ad'])[:60]}")
+        sk = skorla(pd.DataFrame({"instrument_id": [int(r0["instrument_id"])]})).iloc[0]
+        skor_paneli(sk)
+        mum_paneli(r0["instrument_id"], "EUR", "butce")
+    else:
+        st.caption(t("bud_pick_hint"))
 
-# ---------------------------------------------------------------- ortak bilesenler
+    kat = {}
+    for r in rows:
+        kat[r["cat"]] = kat.get(r["cat"], 0.0) + float(r["gercek"])
+    kat = {k: v for k, v in kat.items() if v > 0}
+    p1, p2 = st.columns(2)
+    fmt = lambda v, dec: n(v, dec)
+    with p1:
+        st.markdown(G.pasta_svg([t("cat_" + k) for k in kat], list(kat.values()), PASTA_RENK[:len(kat)], t("bud_pie_cat"), fmt), unsafe_allow_html=True)
+    with p2:
+        bil = {k: round(v, 1) for k, v in sepet_bilesimi(rows).items() if round(v, 1) > 0}
+        if bil:
+            st.markdown(G.pasta_svg([t(k) for k in bil], list(bil.values()), [SKOR_RENK.get(k, "#6b7280") for k in bil], t("bud_pie_score"), fmt, baslangic_aci=-180.0), unsafe_allow_html=True)
+        else:
+            st.caption(t("bud_pie_none"))
+
+
 def kalite_metni(r):
     if r["reliable"]:
         return t("q_ok")
