@@ -119,8 +119,13 @@ def yukle(dsn, seed=7):
     # temettu ve bolunme
     ca = []
     for i, isin, m, ad, tip, para in hisseler[:20]:
-        for yil in (2023, 2024, 2025):
+        for yil in (2023, 2024, 2025, 2026):
             ca.append((i, dt.date(yil, 5, 15), "dividend", round(rnd.uniform(0.2, 3.0), 2), None, None))
+    # ilk hisse son 12 ayda toplam 4 odeme yapar (dongudeki Mayis 2026 + asagidaki 3) ve bir ETF temettu oder (Temettu sayfasi testleri)
+    for ay, gun, tutar in ((2, 14, 0.40), (8, 14, 0.40), (11, 13, 0.45)):
+        ca.append((hisseler[0][0], dt.date(2026, ay, gun), "dividend", tutar, None, None))
+    etf = [e for e in enst if e[4] == "ETF"][0]
+    ca.append((etf[0], dt.date(2026, 6, 20), "dividend", 0.75, None, None))
     ca.append((hisseler[3][0], dt.date(2025, 7, 1), "split", None, 2.0, 1.0))
     execute_values(cur, "insert into corporate_actions (instrument_id, d, kind, amount, numerator, denominator) values %s", ca)
     cur.execute("insert into depo_olcum (olculdu, db_bayt, fiyat_satir, son_fiyat_gunu) values (now() - interval '1 day', 700000000, 9000000, %s), (now(), 705000000, 9004000, %s)",

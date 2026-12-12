@@ -68,6 +68,19 @@ where i.listed and i.instrument_type = 'CRYPTO'
 order by px.volume desc nulls last, i.name
 """
 
+TEMETTU_LISTE_SQL = """
+select s.instrument_id, s.isin, s.mnemonic, s.name, s.currency, s.instrument_type, s.price_date, s.price_raw, t.ttm, t.n_pay, ls.son_d, ls.son_tutar
+from (select i.instrument_id, i.isin, i.mnemonic, i.name, i.currency, i.instrument_type, px.d as price_date, px.close as price_raw
+      from instruments i
+      join lateral (select d, close from prices where instrument_id = i.instrument_id order by d desc limit 1) px on true
+      where i.listed and i.instrument_type in ('CS', 'ETF')) s
+join lateral (select sum(a.amount)::float8 as ttm, count(*) as n_pay from corporate_actions a
+              where a.instrument_id = s.instrument_id and a.kind = 'dividend' and a.d > s.price_date - 365 and a.d <= s.price_date) t on t.n_pay > 0
+join lateral (select a.d as son_d, a.amount::float8 as son_tutar from corporate_actions a
+              where a.instrument_id = s.instrument_id and a.kind = 'dividend' order by a.d desc limit 1) ls on true
+order by t.ttm / nullif(s.price_raw, 0) desc nulls last, s.name
+"""
+
 SKOR_SQL = """
 select instrument_id, hesaplandi, fiyat_gunu, bayat, durum, gecmis_gun, rsi, ret1m, ret3m, vol, trend, ma20, ma20_oran, sma60_alti, ma50, macd, macd_sig, h52, l52, pos52, max_dd,
        hacim_trendi, hacim_orani, skor_duz, dd_duz, temel_var, pe as skor_pe, pb as skor_pb, dy, rsi_s, mom_s, vol_s, fk_s, pdd_s, tem_s,
@@ -131,6 +144,11 @@ def kripto_pazar(url, instrument_id):
 
 def kripto(url):
     return _sorgu(url, KRIPTO_SQL)
+
+
+def temettu_listesi(url):
+    """Son 12 ayda temettu kaydi olan hisse/ETF'ler: 12 aylik toplam, odeme sayisi, son temettu gunu ve tutari (12 ay = son fiyat gununden geriye 365 gun)."""
+    return _sorgu(url, TEMETTU_LISTE_SQL)
 
 
 def skorlar(url):

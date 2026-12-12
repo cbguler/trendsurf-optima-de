@@ -24,7 +24,7 @@ st.set_page_config(page_title="TrendSurf Optima - DE", page_icon="favicon.png", 
 st.markdown(T.CSS, unsafe_allow_html=True)
 st.markdown(T.CSS_KENAR, unsafe_allow_html=True)
 
-SAYFALAR = ["home", "stocks", "funds", "metals", "crypto", "fx", "health", "help"]
+SAYFALAR = ["home", "stocks", "funds", "metals", "crypto", "dividends", "fx", "health", "help"]
 HOVER_TARIH = {"tr": "%d.%m.%Y", "de": "%d.%m.%Y", "en": "%b %d, %Y"}
 DONEMLER = {"p_1m": 30, "p_3m": 90, "p_6m": 180, "p_1y": 365, "p_5y": 1825, "p_max": 3700}
 MUM_DONEMLER = {"p_3m": 90, "p_6m": 180, "p_1y": 365, "p_2y": 730}
@@ -54,6 +54,8 @@ def c_hisseler(u): return V.hisseler(u)
 def c_fonlar(u): return V.fonlar(u)
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_kripto(u): return V.kripto(u)
+@st.cache_data(ttl=1800, show_spinner=False)
+def c_temettu_liste(u): return V.temettu_listesi(u)
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_skorlar(u): return V.skorlar(u)
 @st.cache_data(ttl=86400, show_spinner=False)
@@ -682,10 +684,10 @@ def sayfa_metals():
     d = d.sort_values(["maden", "name"]).reset_index(drop=True)
     st.caption(t("metals_note") + "  |  " + t("metals_count", n=n(len(d), 0)))
     goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], t("col_metal"): d["maden"].map(lambda m: t("metal_" + m)),
-                           t("col_currency"): d["currency"], t("col_price"): d["price_raw"].map(lambda v: n(v)),
+                           t("col_currency"): d["currency"], t("col_price_native"): d["price_raw"].map(lambda v: n(v)),
                            t("col_d1"): d["d1"].map(pc), t("col_m1"): d["ret1m"].map(pc), t("bud_col_opt"): d["skor"].map(lambda v: n(v, 1)),
                            t("col_signal"): d["sinyal"].map(sinyal_etiket), t("col_date"): d["price_date"].map(dtm)})
-    ayar = {t(k): st.column_config.TextColumn(t(k), alignment="right") for k in ("col_price", "col_d1", "col_m1", "bud_col_opt")}
+    ayar = {t(k): st.column_config.TextColumn(t(k), alignment="right") for k in ("col_price_native", "col_d1", "col_m1", "bud_col_opt")}
     ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), alignment="center")
     olay = st.dataframe(tablo_goster(goster), hide_index=True, width="stretch", height=min(380, 35 * (len(d) + 1) + 3), column_config=ayar,
                         on_select="rerun", selection_mode="single-row", key="tbl_metals")
@@ -733,6 +735,46 @@ def sayfa_crypto():
         else:
             skor_paneli(r)
             mum_paneli(r["instrument_id"], "EUR", "crypto", f"{r['name']} ({r['mnemonic']})")
+    else:
+        st.caption(t("bud_pick_hint"))
+
+
+def sayfa_dividends():
+    st.title(t("divp_title"))
+    f = c_temettu_liste(URL)
+    if f.empty:
+        st.warning(t("divp_none")); return
+    f = skorla(f)
+    f["verim"] = f["ttm"] / f["price_raw"] * 100
+    c1, c2, c3 = st.columns([3, 2, 2])
+    ara = c1.text_input(t("search"), key="tem_ara")
+    turler = c2.multiselect(t("col_type"), ["CS", "ETF"], default=["CS", "ETF"], format_func=lambda k: t("cat_Hisse" if k == "CS" else "cat_ETF"), key="tem_tur")
+    esik = c3.number_input(t("divp_min_yield"), min_value=0.0, value=0.0, step=0.5, key="tem_esik")
+    d = f[f["instrument_type"].isin(turler) & (f["verim"].fillna(0) >= esik)]
+    if ara:
+        a = ara.strip().lower()
+        d = d[d["name"].str.lower().str.contains(a, regex=False) | d["mnemonic"].fillna("").str.lower().str.contains(a, regex=False) | d["isin"].str.lower().str.contains(a, regex=False)]
+    d = d.sort_values(["verim", "name"], ascending=[False, True]).reset_index(drop=True)
+    medyan = n(d["verim"].median(), 2) if len(d) else "-"
+    st.caption(t("divp_note") + "  |  " + t("divp_count", n=n(len(d), 0), medyan=medyan))
+    goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], t("col_type"): d["instrument_type"].map(lambda k: t("cat_Hisse" if k == "CS" else "cat_ETF")),
+                           t("col_currency"): d["currency"], t("col_price_native"): d["price_raw"].map(fiyat_metni), t("divp_col_ttm"): d["ttm"].map(fiyat_metni),
+                           t("divp_col_yield"): d["verim"].map(lambda v: n(v, 2)), t("divp_col_npay"): d["n_pay"].map(lambda v: n(v, 0)),
+                           t("divp_col_last"): d["son_d"].map(dtm), t("divp_col_last_amt"): d["son_tutar"].map(fiyat_metni),
+                           t("bud_col_opt"): d["skor"].map(lambda v: n(v, 1)), t("col_signal"): d["sinyal"].map(sinyal_etiket)})
+    ayar = {t(k): st.column_config.TextColumn(t(k), alignment="right") for k in ("col_price_native", "divp_col_ttm", "divp_col_yield", "divp_col_npay", "divp_col_last_amt", "bud_col_opt")}
+    ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), alignment="center")
+    sec = tablo_sec_ayarli(tablo_goster(goster), "dividends", ayar)
+    if sec is not None:
+        r = d.iloc[sec]
+        st.subheader(f"{t('detail')}: {r['name']} ({r['mnemonic']})")
+        skor_paneli(r)
+        dv = c_temettu(URL, int(r["instrument_id"]))
+        dv = dv[dv["kind"] == "dividend"]
+        if not dv.empty:
+            st.subheader(t("div_title"))
+            st.dataframe(pd.DataFrame({t("col_date"): dv["d"].map(dtm), t("col_amount"): dv["amount"].map(fiyat_metni)}), hide_index=True, width="stretch", height=min(300, 35 * (len(dv) + 1) + 3))
+        mum_paneli(r["instrument_id"], r["currency"], "dividends", f"{r['name']} ({r['mnemonic']})")
     else:
         st.caption(t("bud_pick_hint"))
 
@@ -785,4 +827,4 @@ def sayfa_help():
 
 
 BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10, "trend_risk")
-{"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "fx": sayfa_fx, "health": sayfa_health, "help": sayfa_help}[sayfa]()
+{"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "fx": sayfa_fx, "health": sayfa_health, "help": sayfa_help}[sayfa]()

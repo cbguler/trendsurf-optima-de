@@ -9,6 +9,7 @@ if not DSN:
     raise SystemExit(0)
 
 import de_veri as V
+import de_i18n as I
 from streamlit.testing.v1 import AppTest
 
 SONUC = []
@@ -38,7 +39,7 @@ except Exception:
     ok(True, "salt okunur oturum yazmayi reddeder")
 os.environ["NEON_DB_URL"] = DSN
 for dil in ("tr", "de", "en"):
-    for sayfa in ("home", "stocks", "funds", "metals", "crypto", "fx", "health", "help"):
+    for sayfa in ("home", "stocks", "funds", "metals", "crypto", "dividends", "fx", "health", "help"):
         at = AppTest.from_file("app.py", default_timeout=60)
         at.session_state["dil"] = dil
         at.run()
@@ -130,5 +131,29 @@ for dil in ("tr", "de", "en"):
     ok(all(v[0] and v[1] for v in sonuc.values()), f"strateji {dil}: uc stratejide de tablo olusur, hata yok")
     ok(any("Trend-Risk" in c or "Trend-Risiko" in c for c in sonuc["trend_risk"][2]) and not any("Trend-Risk" in c or "Trend-Risiko" in c for c in sonuc["kuresel"][2] + sonuc["kategori_guvenceli"][2]),
        f"strateji {dil}: Trend-Risk sutunu yalniz Trend-Risk stratejisinde")
+
+# Temettu sayfasi: liste, filtreler, satir secimi, her dilde
+for dil in ("tr", "de", "en"):
+    at = AppTest.from_file("app.py", default_timeout=60)
+    at.session_state["dil"] = dil
+    at.run()
+    at.sidebar.radio[0].set_value("dividends").run()
+    tb = [d.value for d in at.dataframe]
+    ok(not at.exception and len(tb) == 1 and len(tb[0]) == 21, f"temettu {dil}: son 12 ayda temettusu olan 20 hisse + 1 ETF listelenir ({len(tb[0]) if tb else None})")
+    kol = list(tb[0].columns) if tb else []
+    ok(I.t("divp_col_yield", dil) in kol and I.t("divp_col_npay", dil) in kol, f"temettu {dil}: verim ve odeme sayisi sutunlari")
+    if tb:
+        dfv = tb[0]
+        ilk = dfv[dfv.iloc[:, 0] == "MB01"]
+        npay = ilk[I.t("divp_col_npay", dil)].iloc[0] if len(ilk) else None
+        ok(npay == "4", f"temettu {dil}: ceyreklik odeyen hissede 12 ayda 4 odeme (bulunan: {npay})")
+at = AppTest.from_file("app.py", default_timeout=60)
+at.run()
+at.sidebar.radio[0].set_value("dividends").run()
+at.multiselect[0].set_value(["ETF"]).run()
+ok(not at.exception and len(at.dataframe[0].value) == 1, "temettu: tur filtresi yalniz ETF")
+at.multiselect[0].set_value(["CS", "ETF"]).run()
+at.number_input[0].set_value(1000.0).run()
+ok(not at.exception and len(at.dataframe[0].value) == 0, "temettu: cok yuksek verim esigi listeyi bosaltir, hata yok")
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

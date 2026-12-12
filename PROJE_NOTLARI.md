@@ -513,3 +513,11 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Turkiye'den farklar (Bahri onayina tabi): goreli dusus trendi grubu her zaman kategori (Turkiye'de TEFAS'ta fon turu); likidite/veri tazeligi on suzgeci Trend-Risk ile ayni (_on_suz).
 - Tabloda Trend-Risk sutunu yalniz Trend-Risk stratejisinde; her strateji icin ayri 3 dilli aciklama notu.
 - Testler: test_de_optimizasyon 32/32, test_ekran 79/79, test_de_i18n 11/11.
+
+## Temettu sayfasi (12.12.2026, dal faz3-temettu)
+- Kenar cubugunda Kriptolar'dan sonra "Temettu". Kaynak: corporate_actions (Yahoo temettu olaylari, fiyat yukleyici zaten yaziyor); yeni kaynak/tablo yok. de_veri.TEMETTU_LISTE_SQL: son fiyat gunundan geriye 365 gun icinde temettu kaydi olan hisse (CS) ve ETF'ler.
+- Sutunlar: Kod, Ad, Tur, Para birimi, Fiyat, Temettu/hisse (12A toplam), Verim % (= 12A toplam / son fiyat), Odeme sayisi (12A), Son temettu (ex) gunu, Son tutar, Optima, Sinyal. Filtre: arama, tur (Hisse/ETF), en az verim. Satir secince skor paneli + temettu gecmisi + fiyat grafigi.
+- Odeme sikligi (yillik/ceyreklik) YAZILMAZ; yalnizca 12 aydaki odeme sayisi gosterilir (tahmin yok). Gelecek temettu tarihi/tutari tahmini yok.
+- ACIK NOKTA (Bahri onayina tabi): corporate_actions'ta temettunun para birimi saklanmiyor; verim, temettu para biriminin fiyatinkiyle ayni oldugu varsayilarak hesaplaniyor (skor motorundaki temettu verimi de ayni varsayimla). Gercek veride cok yuksek verimli satirlar gorulurse para birimi uyumsuzlugu olabilir; gercek veride kontrol edilmeli (bu ortamda gercek veriye erisim yok).
+- Duzeltme: Degerli Madenler tablosunun fiyat basligi "Fiyat (EUR)" yerine "Fiyat (islem para birimi)" (ETC'ler EUR disi olabilir).
+- Testler: test_ekran 93/93 (ceyreklik odeyen hissede 4 odeme, ETF filtresi, esik), test_de_i18n 11/11.
