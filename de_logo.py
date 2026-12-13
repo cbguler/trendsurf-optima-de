@@ -17,7 +17,7 @@ def _anim_html():
     import base64
     with open(ANIM, "rb") as f:
         b = base64.b64encode(f.read()).decode("ascii")
-    return f'<img src="data:image/webp;base64,{b}" width="230" style="border-radius:8px;display:block;margin-bottom:12px;">'
+    return f'<img src="data:image/webp;base64,{b}" width="230" style="display:block;margin-bottom:12px;">'
 
 
 def _normal():
