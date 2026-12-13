@@ -1,5 +1,6 @@
 """TrendSurf Optima - Almanya (Faz 1 ekrani). Turkce / Almanca / Ingilizce. Veriyi yalniz okur (Neon, NEON_DB_URL).
 Calistirma: streamlit run app.py  (Streamlit Cloud: Secrets'a NEON_DB_URL ekleyin)."""
+import datetime as dt
 import os
 
 import numpy as np
@@ -25,12 +26,13 @@ import de_veri as V
 import teknik_gosterge as TG
 import yahoo_ohlc as YO
 import doviz_yukle as DV
+import de_portfoy as PF
 
 st.set_page_config(page_title="TrendSurf Optima - DE", page_icon="favicon.png", layout="wide", initial_sidebar_state="expanded")
 st.markdown(T.CSS, unsafe_allow_html=True)
 st.markdown(T.CSS_KENAR, unsafe_allow_html=True)
 
-SAYFALAR_TEMEL = ["home", "stocks", "funds", "metals", "crypto", "dividends", "fx", "settings"]
+SAYFALAR_TEMEL = ["home", "portfolio", "stocks", "funds", "metals", "crypto", "dividends", "fx", "settings"]
 HOVER_TARIH = {"tr": "%d.%m.%Y", "de": "%d.%m.%Y", "en": "%b %d, %Y"}
 DONEMLER = {"p_1m": 30, "p_3m": 90, "p_6m": 180, "p_1y": 365, "p_5y": 1825, "p_max": 3700}
 MUM_DONEMLER = {"p_3m": 90, "p_6m": 180, "p_1y": 365, "p_2y": 730}
@@ -111,6 +113,8 @@ def c_temettu(u, i): return V.temettuler(u, i)
 def c_doviz(u): return V.doviz(u)
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_saglik(u): return V.saglik(u)
+@st.cache_data(ttl=600, show_spinner=False)
+def c_portfoy_varliklar(u): return PF.varliklar(u)
 
 
 # ---------------------------------------------------------------- dil ve kenar cubugu
@@ -547,8 +551,8 @@ def alt_tablo(df, anahtar, sag=(), orta=()):
     return satirlar[0] if satirlar else None
 
 
-def tablo_sec_ayarli(df_gosterim, anahtar, ayar):
-    olay = st.dataframe(df_gosterim, hide_index=True, width="stretch", height=380, column_config=ayar, on_select="rerun",
+def tablo_sec_ayarli(df_gosterim, anahtar, ayar, yukseklik=380):
+    olay = st.dataframe(df_gosterim, hide_index=True, width="stretch", height=yukseklik, column_config=ayar, on_select="rerun",
                         selection_mode="single-row", key="tbl_" + anahtar)
     satirlar = olay.selection.rows if olay and olay.selection else []
     return satirlar[0] if satirlar else None
@@ -1053,6 +1057,144 @@ def sayfa_settings():
         st.rerun()
 
 
+def sayfa_portfolio():
+    st.title(t("pf_title"))
+    if not KULLANICI:
+        return
+    uid = KULLANICI["id"]
+    st.caption(t("pf_note"))
+    ileti = st.session_state.pop("_pf_ileti", None)
+    if ileti:
+        st.success(ileti)
+    try:
+        var = c_portfoy_varliklar(URL)
+        poz = PF.listele(URL, uid)
+    except Exception:
+        st.error(t("acc_err_db")); return
+    tur_ad = {"CS": "m_stocks", "ETF": "m_etf", "ETC": "m_etc", "ETN": "m_etn", "CRYPTO": "m_crypto", "FX": "page_fx"}
+    tur_etiket = lambda k: t(tur_ad.get(k, "")) if k in tur_ad else (k or "")
+    bugun = dt.date.today()
+
+    def hata_goster(kod):
+        st.error(t({"adet": "pf_err_qty", "maliyet": "pf_err_cost", "tarih": "pf_err_date"}[kod]))
+
+    with st.expander(t("pf_add"), expanded=poz.empty):
+        if var.empty:
+            st.warning(t("no_data"))
+        else:
+            etiket = {int(i): f"{m} - {str(a)[:50]} ({tur_etiket(tr)})" for i, m, a, tr in zip(var["instrument_id"], var["mnemonic"], var["name"], var["tur"])}
+            sec = st.selectbox(t("pf_asset"), list(etiket), index=None, format_func=lambda i: etiket[i], placeholder=t("pf_asset_ph"), key="pf_varlik")
+            if sec is None:
+                st.caption(t("pf_pick_asset"))
+            else:
+                v = var[var["instrument_id"] == sec].iloc[0]
+                if v["tur"] == "FX":
+                    st.caption(t("pf_fx_hint"))
+                c1, c2, c3 = st.columns([1, 1, 1])
+                tarih = c1.date_input(t("pf_date"), value=bugun, max_value=bugun, format="DD.MM.YYYY", key="pf_tarih")
+                adet_m = c2.text_input(t("pf_qty"), value="1", key="pf_adet")
+                maliyet_m = c3.text_input(t("pf_cost"), value=n(float(v["price_eur"]), 6 if v["price_eur"] < 0.01 else 4 if v["price_eur"] < 1 else 2), key=f"pf_maliyet_{sec}")
+                not_ = st.text_input(t("pf_note_lbl"), max_chars=200, key="pf_not")
+                adet, maliyet = PF.sayi_oku(adet_m, L), PF.sayi_oku(maliyet_m, L)
+                if adet is not None and maliyet is not None:
+                    st.caption(t("pf_detected", adet=adet_metni(adet, True) if adet != round(adet) else n(adet, 0), maliyet=fiyat_metni(maliyet), toplam=n(adet * maliyet)))
+                if st.button(t("pf_add_btn"), key="pf_ekle_btn"):
+                    h = PF.dogrula(adet, maliyet, tarih)
+                    if h:
+                        hata_goster(h)
+                    else:
+                        try:
+                            PF.ekle(URL, uid, sec, adet, maliyet, tarih, not_)
+                        except Exception:
+                            st.error(t("acc_err_db")); return
+                        for k in ("pf_varlik", "pf_adet", "pf_not", f"pf_maliyet_{sec}"):
+                            st.session_state.pop(k, None)
+                        st.session_state["_pf_ileti"] = t("pf_ok_added")
+                        st.rerun()
+
+    if poz.empty:
+        st.info(t("pf_empty")); return
+    d = PF.degerle(poz, var)
+    sk = skorla(d[["instrument_id"]].drop_duplicates())
+    d = d.merge(sk[["instrument_id", "skor", "sinyal"]], on="instrument_id", how="left")
+    evren, gun = c_opt_evren(URL)
+    tr_puan = {}
+    kat_idler = evren[evren["instrument_id"].isin(d["instrument_id"])]
+    for kat in kat_idler["Kategori"].unique():
+        hv = O.havuz(evren, kat, gun)
+        tr_puan.update(dict(zip(hv["instrument_id"], hv["_tr"])))
+    d["tr_puan"] = d["instrument_id"].map(tr_puan)
+
+    st.subheader(t("pf_table"))
+    adet_goster = lambda q: n(q, 0) if q == round(q) else adet_metni(q, True)
+    goster = pd.DataFrame({
+        t("col_ticker"): d["mnemonic"].fillna("-"), t("col_name"): d["name"].fillna("-"), t("pf_col_type"): d["tur"].map(lambda k: tur_etiket(k) if isinstance(k, str) else "-"),
+        t("pf_col_date"): d["purchase_date"].map(dtm), t("pf_col_qty"): d["quantity"].map(adet_goster),
+        t("pf_col_cost"): d["unit_cost_eur"].map(fiyat_metni), t("pf_col_now"): d["price_eur"].map(fiyat_metni),
+        t("pf_col_value"): d["deger"].map(lambda v: n(v) if v == v else "-"), t("pf_col_pl"): d["kz"].map(lambda v: n(v) if v == v else "-"),
+        t("pf_col_plpct"): d["kz_pct"].map(lambda v: pc(v) if v == v else "-"),
+        t("bud_col_opt"): d["skor"].map(lambda v: n(v, 1) if v == v else ""), t("bud_col_trs"): d["tr_puan"].map(lambda v: n(v, 1) if v == v else ""),
+        t("col_signal"): d["sinyal"].map(sinyal_etiket)})
+    sag = ("pf_col_qty", "pf_col_cost", "pf_col_now", "pf_col_value", "pf_col_pl", "pf_col_plpct", "bud_col_opt", "bud_col_trs")
+    ayar = {t(k): st.column_config.TextColumn(t(k), alignment="right") for k in sag}
+    ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), alignment="center")
+    sec_i = tablo_sec_ayarli(tablo_goster(goster), "portfoy", ayar, yukseklik=min(380, 35 * (len(goster) + 1) + 3))
+    fiyatli = d[d["price_eur"].notna()]
+    maliyet_t, deger_t = float(fiyatli["maliyet"].sum()), float(fiyatli["deger"].sum())
+    kz_t = deger_t - maliyet_t
+    m = st.columns(4)
+    m[0].metric(t("pf_total_cost"), n(maliyet_t))
+    m[1].metric(t("pf_total_value"), n(deger_t))
+    m[2].metric(t("pf_total_pl"), n(kz_t))
+    m[3].metric(t("pf_col_plpct"), pc((deger_t / maliyet_t - 1) * 100) if maliyet_t > 0 else "-")
+    if len(fiyatli) < len(d):
+        st.caption(t("pf_no_price"))
+    if sec_i is None:
+        st.caption(t("pf_pick_hint")); return
+
+    r = d.iloc[sec_i]
+    sid = int(r["id"])
+    st.markdown("<hr style='border:0;border-top:4px solid #1b2a4a;margin:28px 0 18px 0;'>", unsafe_allow_html=True)
+    st.subheader(f"{t('bud_detail')}: {r['mnemonic'] if isinstance(r['mnemonic'], str) else '-'}  -  {str(r['name'])[:60] if isinstance(r['name'], str) else ''}")
+    with st.form(f"pf_duzelt_{sid}"):
+        e1, e2, e3 = st.columns(3)
+        e_tarih = e1.date_input(t("pf_date"), value=r["purchase_date"], max_value=bugun, format="DD.MM.YYYY")
+        e_adet = e2.text_input(t("pf_qty"), value=adet_goster(r["quantity"]))
+        e_mal = e3.text_input(t("pf_cost"), value=fiyat_metni(r["unit_cost_eur"]))
+        e_not = st.text_input(t("pf_note_lbl"), value=r["note"] if isinstance(r["note"], str) else "", max_chars=200)
+        kaydet = st.form_submit_button(t("pf_save"), key=f"pf_kaydet_btn")
+    if kaydet:
+        a_, m_ = PF.sayi_oku(e_adet, L), PF.sayi_oku(e_mal, L)
+        h = PF.dogrula(a_, m_, e_tarih)
+        if h:
+            hata_goster(h)
+        else:
+            try:
+                bulundu = PF.guncelle(URL, uid, sid, a_, m_, e_tarih, e_not)
+            except Exception:
+                st.error(t("acc_err_db")); return
+            if bulundu:
+                st.session_state["_pf_ileti"] = t("pf_ok_saved"); st.rerun()
+            st.error(t("pf_err_notfound"))
+    with st.popover(t("pf_delete")):
+        st.caption(t("pf_delete_confirm"))
+        if st.button(t("pf_delete_yes"), key=f"pf_sil_{sid}"):
+            try:
+                PF.sil(URL, uid, sid)
+            except Exception:
+                st.error(t("acc_err_db")); return
+            st.session_state["_pf_ileti"] = t("pf_ok_deleted"); st.rerun()
+
+    if isinstance(r["mnemonic"], str):
+        iid = int(r["instrument_id"])
+        fx = r["tur"] == "FX"
+        skor_paneli(skorla(pd.DataFrame({"instrument_id": [iid]})).iloc[0], ondalik=4 if fx else None)
+        if fx:
+            mum_paneli(iid, str(r["mnemonic"])[3:], "pf", f"{r['name']} ({r['mnemonic']})", yahoo=DV.yahoo_sembol(r["mnemonic"]))
+        else:
+            mum_paneli(iid, "EUR", "pf", f"{r['name']} ({r['mnemonic']})")
+
+
 BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10, "trend_risk")
-{"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "fx": sayfa_fx, "settings": sayfa_settings, "admin": sayfa_admin}[sayfa]()
+{"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "fx": sayfa_fx, "settings": sayfa_settings, "portfolio": sayfa_portfolio, "admin": sayfa_admin}[sayfa]()
 GIR.cikis_dugmesi(L)

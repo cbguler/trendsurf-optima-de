@@ -16,7 +16,7 @@ def ok(k, ad):
     print(("TAMAM " if k else "HATA  ") + ad)
 
 
-A._calistir(DSN, "drop table if exists app_sessions; drop table if exists app_users;")
+A._calistir(DSN, "drop table if exists app_portfolio; drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
 A.sema_kur(DSN)
 A.sema_kur(DSN)
 ok(True, "sema iki kez kurulur (idempotent)")
@@ -104,6 +104,6 @@ ok(A.giris(DSN, "gec@ornek.de", "Gizli1234")["kod"] == "onay_bekliyor", "admin_e
 g = A.giris(DSN, "GEC@ornek.de", "Gizli1234", False, " Gec@Ornek.de ")
 ok(g["ok"] and g["kullanici"]["is_admin"] and g["kullanici"]["is_active"], "admin_eposta sonradan tanimlandi: giriste aktif ve yonetici")
 ok(not A.giris(DSN, "ali@ornek.de", "YeniSifre123", False, "gec@ornek.de")["ok"], "baskasinin hesabi yonetici olmaz")
-A._calistir(DSN, "drop table if exists app_sessions; drop table if exists app_users;")
+A._calistir(DSN, "drop table if exists app_portfolio; drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

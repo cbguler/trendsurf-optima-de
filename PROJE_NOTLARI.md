@@ -631,3 +631,13 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Baslangic degerleri: Butce 500 EUR (eskiden 20.000), Max Varlik Sayisi 5 (eskiden 10); Risk Toleransi Orta kaldi. (Bahri "Risk toleransi 500 EUR" dedi; 500 EUR butce olarak uygulandi.)
 - Birim sutunu: kesirli adet (kripto) YALNIZ gosterimde kisaltilir: >=1000 tam sayi, >=10 iki hane, >=1 dort hane, <1 sekiz haneye kadar (sondaki sifirlar atilir); hesaplar (`optimize`) 8 haneli tam hassasiyetli miktari kullanmaya devam eder.
 - Test: test_ekran 168/168.
+
+## faz4-portfoy (13 Aralik 2026) - Portfoyum 1. asama: pozisyonlar
+- Yeni sayfa "Portfoyum" (Ana Sayfa'dan sonra, tum uyelerde). Kapsam (Bahri'nin secimi): pozisyon ekle/duzelt/sil + tablo + detay; satis gecmisi, komisyon, sermaye/nakit, kiyaslama ve e-posta raporu/uyarilar sonraki asamalar (SMTP secret'lari gerekecek).
+- Tablo `app_portfolio` (de_auth.SEMA_SQL; kullanici silinince cascade): user_id, instrument_id, quantity > 0, unit_cost_eur >= 0, purchase_date, note. Her alim ayri satir (Turkiye gibi). Tum islemler user_id ile sinirli (baska kullanicinin satiri okunmaz/degistirilmez/silinmez).
+- Eklenebilir varliklar: fiyati olan tum enstrumanlar (hisse, ETF, ETC, ETN, kripto, doviz). Guncel fiyat EUR: EUR disi para birimi ECB kuruyla cevrilir, kripto aynen, doviz 1/kur. Birim maliyet kullanicidan EUR olarak alinir; varsayilan guncel fiyat.
+- Sayi girisi (`de_portfoy.sayi_oku`): tr/de nokta binlik, virgul ondalik; tek noktali tam 3 haneli ('3.325') binlik sayilir, 'ondalik' tek noktali ('2.5', '0.001') ondalik; en: tersi. Girilen sayi "Algilanan: ..." satiriyla gosterilir.
+- Tablo: Kod, Ad, Tur, Alim Tarihi, Miktar, Maliyet EUR (birim), Guncel EUR, Deger EUR, K/Z EUR, K/Z %, Optima, Trend-Risk (kategori havuzunda AL adayi ise), Sinyal; altinda toplam maliyet/deger/K-Z. Satir secilince duzeltme formu, silme (onayli), Optima skor paneli ve mum grafigi (doviz icin 4 hane + Yahoo).
+- Fiyati bulunamayan (listeden cikmis) enstrumanlar tabloda gorunur, toplamlara dahil edilmez.
+- Test: test_de_portfoy 46/46 (veri katmani), test_ekran 179/179.
+- ACIK KONU (Bahri'ya soruldu): doviz skorlari/sinyalleri EUR/XXX kuru uzerinden hesaplaniyor; XXX satin alan icin yon ters (EUR/AUD yukseliyorsa AUD degeri DUSUYOR). Karar bekliyor.

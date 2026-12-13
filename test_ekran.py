@@ -1,5 +1,6 @@
 """Faz 1 ekran - butunlesik test (yerel Postgres + sentetik veri gerekir). Ortam degiskeni EKRAN_TEST_DSN yoksa ATLANIR.
 Kurulum: ekran_test_verisi.py ile sentetik veriyi yukleyin, sonra EKRAN_TEST_DSN=<dsn> python test_ekran.py"""
+import datetime as dt
 import os
 import sys
 
@@ -227,7 +228,7 @@ ok(not any("data:image/webp;base64" in m.value for m in at.sidebar.markdown) and
 
 # Giris kapisi: giris yokken yalniz giris/kayit ekrani; kayit -> onay bekler -> onay -> giris -> cikis (gercek yerel veritabaniyla)
 import de_auth as A
-A._calistir(DSN, "drop table if exists app_sessions; drop table if exists app_users;")
+A._calistir(DSN, "drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
 os.environ["ADMIN_EPOSTA"] = "yonetici@ornek.de"
 for dil in ("tr", "de", "en"):
     at = _ORJ_FROM_FILE("app.py", default_timeout=60)
@@ -256,6 +257,36 @@ at.text_input(key="giris_sifre").set_value("Gizli1234")
 ok(not at.exception and len(at.sidebar.radio) >= 1 and at.session_state["kullanici"]["email"] == "ali@ornek.de" and at.session_state["auth_jeton"], "giris: basarili, sayfa listesi gorunur")
 ok(any("Ali Veli" in m.value for m in at.sidebar.markdown) and any(b.label == I.t("acc_logout", "tr") for b in at.sidebar.button), "giris: kenar cubugunda ad ve cikis butonu")
 ok(len(A._calistir(DSN, "select 1 from app_sessions", None, "hepsi")) == 1, "giris: oturum DB'ye yazildi")
+# Portfoyum: bos portfoy, ekleme (dogrulama dahil), tablo, toplamlar, duzeltme, silme
+import de_portfoy as _PF
+at.sidebar.radio[0].set_value("portfolio").run()
+ok(not at.exception and any(x.value == I.t("pf_title", "tr") for x in at.title) and any(I.t("pf_empty", "tr") in i.value for i in at.info), "portfoyum: bos portfoy mesaji")
+_var = _PF.varliklar(DSN)
+_cs = _var[_var["tur"] == "CS"].iloc[0]; _iid = int(_cs["instrument_id"])
+at.selectbox(key="pf_varlik").set_value(_iid).run()
+at.text_input(key="pf_adet").set_value("0")
+[b for b in at.button if b.key == "pf_ekle_btn"][0].click().run()
+ok(any(I.t("pf_err_qty", "tr") in e.value for e in at.error) and _PF.listele(DSN, uid).empty, "portfoyum: gecersiz miktar reddedilir, satir eklenmez")
+at.text_input(key="pf_adet").set_value("10,5"); at.text_input(key=f"pf_maliyet_{_iid}").set_value("50")
+[b for b in at.button if b.key == "pf_ekle_btn"][0].click().run()
+_l = _PF.listele(DSN, uid)
+ok(not at.exception and len(_l) == 1 and abs(_l["quantity"].iloc[0] - 10.5) < 1e-9 and abs(_l["unit_cost_eur"].iloc[0] - 50.0) < 1e-9, "portfoyum: pozisyon eklendi (10,5 adet, 50 EUR)")
+ok(any(I.t("pf_ok_added", "tr") in x.value for x in at.success), "portfoyum: ekleme basari mesaji")
+_tb = [d.value for d in at.dataframe]
+ok(len(_tb) == 1 and len(_tb[0]) == 1 and _tb[0][I.t("col_ticker", "tr")].iloc[0] == _cs["mnemonic"], "portfoyum: tabloda eklenen varlik")
+_cols = list(_tb[0].columns)
+ok(_cols[-3:] == [I.t("bud_col_opt", "tr"), I.t("bud_col_trs", "tr"), I.t("col_signal", "tr")] and I.t("pf_col_pl", "tr") in _cols, f"portfoyum: sutunlar: {_cols}")
+_mt = {m.label: m.value for m in at.metric}
+_beklenen = 10.5 * 50.0
+ok(I.t("pf_total_cost", "tr") in _mt and _mt[I.t("pf_total_cost", "tr")] == I.sayi(_beklenen, 2, "tr"), f"portfoyum: toplam maliyet {_mt.get(I.t('pf_total_cost', 'tr'))}")
+# duzeltme ve silme (tablo satiri AppTest ile secilemez: veri katmani ayni islevleri sayfa kodu cagirir)
+_sid = int(_l["id"].iloc[0])
+ok(_PF.guncelle(DSN, uid, _sid, 4, 40.0, dt.date.today(), "not") and _PF.listele(DSN, uid)["quantity"].iloc[0] == 4, "portfoyum: duzeltme veri katmaninda calisir")
+# sayfa her dilde hatasiz acilir
+for _dil in ("de", "en", "tr"):
+    at.session_state["dil"] = _dil; at.run()
+    ok(not at.exception and any(x.value == I.t("pf_title", _dil) for x in at.title), f"portfoyum {_dil}: hatasiz acilir")
+_PF.sil(DSN, uid, _sid)
 [b for b in at.sidebar.button if b.label == I.t("acc_logout", "tr")][0].click().run()
 ok("kullanici" not in at.session_state and len(at.sidebar.radio) == 0 and len(A._calistir(DSN, "select 1 from app_sessions", None, "hepsi")) == 0, "cikis: oturum silinir, giris ekrani doner")
 ay = A.kayit(DSN, "yonetici@ornek.de", "Yonetici123", "Yonetici", "yonetici@ornek.de")
@@ -335,6 +366,6 @@ at2.button(key="bayrak_dugme_en").click().run()
 ok(not at2.exception and at2.session_state["dil"] == "en" and at2.session_state["sayfa_sec"] == "home", "bayrak: Ingiliz bayragi dili Ingilizce yapar, sayfa korunur")
 at2.button(key="bayrak_dugme_de").click().run()
 ok(not at2.exception and at2.session_state["dil"] == "de", "bayrak: Alman bayragi dili Almanca yapar")
-A._calistir(DSN, "drop table if exists app_sessions; drop table if exists app_users;")
+A._calistir(DSN, "drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

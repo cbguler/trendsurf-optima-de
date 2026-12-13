@@ -43,6 +43,17 @@ create table if not exists app_sessions (
     expires_at timestamptz not null
 );
 create index if not exists app_sessions_user on app_sessions(user_id);
+create table if not exists app_portfolio (
+    id            serial primary key,
+    user_id       integer not null references app_users(id) on delete cascade,
+    instrument_id integer not null,
+    quantity      numeric(28,10) not null check (quantity > 0),
+    unit_cost_eur numeric(28,10) not null check (unit_cost_eur >= 0),
+    purchase_date date not null,
+    note          text,
+    created_at    timestamptz not null default now()
+);
+create index if not exists app_portfolio_user on app_portfolio(user_id);
 """
 
 
