@@ -10,7 +10,8 @@ Kurallar (Turkiye ile ayni, Almanya'ya uyarlama Bahri'nin 11.12.2026 onaylariyla
     Kripto KESIRLI miktar (borsanin minimum emir tutari bu surumde kontrol edilmez).
   * Dolmayan yerler Nakit (gecelik/nakit ETF) ile doldurulur - Turkiye'deki para piyasasi fonu yedeginin karsiligi.
   * Artan bakiye tam adetli varliklara birer lot eklenerek dagitilir.
-Likidite suzgeci (benim onerim, Bahri onayina tabi): son 20 gunluk ortalama gunluk ciro >= MIN_CIRO_EUR."""
+Likidite suzgeci (benim onerim, Bahri onayina tabi): son 20 gunluk ortalama gunluk ciro >= MIN_CIRO_EUR (doviz haric: hacim verisi yoktur).
+  * Doviz (13.12.2026): EUR/XXX pariteleri, TAM ADET XXX; 1 birim XXX'in fiyati 1 / kur EUR (evren_hazirla'da cevrilir). Pay: DOVIZ_PAYI."""
 import time
 
 import pandas as pd
@@ -27,14 +28,17 @@ VARSAYILAN_STRATEJI = "trend_risk"
 MIN_SKOR = 60.0          # kuresel / kategori_guvenceli: Optima skoru alt siniri (Turkiye ile ayni)
 TREND_GRUP_MIN = 5       # kategori ortanca Ret3M icin en az uye sayisi (Turkiye ile ayni)
 
-# Risk profili -> kategori agirliklari (Bahri onayli, 11.12.2026). Her satir %100.
-RISK_AGIRLIK = {
+# Risk profili -> kategori agirliklari. Doviz payi Bahri'nin 13.12.2026 karari (Turkiye'nin yarisi: 10 / 7,5 / 5 / 4 / 2,5);
+# diger kategoriler, 11.12.2026'da onaylanan eski oranlarini koruyarak (birbirlerine orani degismez) (1 - doviz payi) ile carpilir. Her satir %100.
+DOVIZ_PAYI = {"Çok Düşük": 0.10, "Düşük": 0.075, "Orta": 0.05, "Yüksek": 0.04, "Çok Yüksek": 0.025}
+_ESKI_AGIRLIK = {
     "Çok Düşük":  {"Nakit": 0.40, "Tahvil": 0.30, "ETF": 0.10, "ETC": 0.10, "Hisse": 0.08, "Kripto": 0.02},
     "Düşük":      {"Nakit": 0.20, "Tahvil": 0.25, "ETF": 0.15, "ETC": 0.15, "Hisse": 0.20, "Kripto": 0.05},
     "Orta":       {"Nakit": 0.10, "Tahvil": 0.15, "ETF": 0.15, "ETC": 0.15, "Hisse": 0.35, "Kripto": 0.10},
     "Yüksek":     {"Nakit": 0.05, "Tahvil": 0.08, "ETF": 0.10, "ETC": 0.12, "Hisse": 0.45, "Kripto": 0.20},
     "Çok Yüksek": {"Nakit": 0.00, "Tahvil": 0.05, "ETF": 0.05, "ETC": 0.10, "Hisse": 0.50, "Kripto": 0.30},
 }
+RISK_AGIRLIK = {r: {**{c: round(w * (1 - DOVIZ_PAYI[r]), 6) for c, w in a.items()}, "Döviz": DOVIZ_PAYI[r]} for r, a in _ESKI_AGIRLIK.items()}
 
 
 def _sayi(x):
@@ -52,6 +56,10 @@ def evren_hazirla(ham: pd.DataFrame) -> pd.DataFrame:
     kat = [K.kategori(t, g, a, p)[0] for t, g, a, p in zip(ham["instrument_type"], ham["product_group_desc"], ham["name"], ham["currency"])]
     d = ham.assign(Kategori=kat)
     d = d[d["Kategori"].notna()].copy()
+    fx = d["Kategori"] == "Döviz"
+    if fx.any():                                        # kur = 1 EUR kac XXX; alinan sey XXX oldugundan 1 birim XXX'in fiyati 1 / kur (EUR)
+        d["son_fiyat"] = d["son_fiyat"].astype(float)
+        d.loc[fx, "son_fiyat"] = 1.0 / d.loc[fx, "son_fiyat"].where(d.loc[fx, "son_fiyat"] > 0)
     return d.rename(columns={"mnemonic": "Ticker", "name": "Ad", "son_fiyat": "Son_Fiyat", "skor": "Skor", "rsi": "RSI", "ret1m": "Ret1M",
                              "ret3m": "Ret3M", "vol": "Vol", "ma20_oran": "MA20_Oran", "sma60_alti": "SMA60_Alti", "veri_sinirli": "Veri_Sinirli"})
 
@@ -89,7 +97,7 @@ def _on_suz(d: pd.DataFrame, cat: str, en_yeni_gun) -> pd.DataFrame:
         d = d[~d["bayat"].fillna(False).astype(bool)]
     if "fiyat_tarihi" in d.columns and en_yeni_gun is not None:
         d = d[d["fiyat_tarihi"].notna() & ((pd.to_datetime(en_yeni_gun) - pd.to_datetime(d["fiyat_tarihi"])).dt.days <= MAX_VERI_YASI_GUN)]
-    if "ort_ciro" in d.columns:
+    if "ort_ciro" in d.columns and cat != "Döviz":      # doviz hacimsizdir (ECB kuru); likidite suzgeci uygulanmaz
         d = d[d["ort_ciro"].map(_sayi).fillna(0) >= MIN_CIRO_EUR]
     if cat == "Hisse" and "guvenilir" in d.columns:
         d = d[d["guvenilir"].fillna(False).astype(bool)]

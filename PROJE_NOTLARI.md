@@ -617,3 +617,12 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Cozum: `trend_risk_puani(..., uygun=...)` yuzdeligi yalniz uygun (sinyali AL) olanlar arasinda hesaplar, digerlerine puan yazilmaz (butce havuzuyla ayni mantik). Puani gorunen her parite AL'dir.
 - Doviz tablosu artik Trend-Risk puanina gore azalan siralanir; puansiz pariteler altta, kendi aralarinda sabit liste sirasiyla (USD, GBP, ...). Eskiden sabit liste sirasiydi.
 - Test: test_ekran 161/161, test_de_optimizasyon 35/35.
+
+## faz4-doviz-butce (13 Aralik 2026)
+- Doviz butce optimizasyonuna katildi (7. kategori "Doviz"; Bahri kararlari: pay Turkiye'nin yarisi, TAM ADET).
+- Doviz payi (`de_optimizasyon.DOVIZ_PAYI`): Cok Dusuk %10, Dusuk %7,5, Orta %5, Yuksek %4, Cok Yuksek %2,5. Diger kategoriler eski (11.12.2026 onayli) oranlarini koruyarak (birbirlerine orani degismeden) (1 - doviz payi) ile carpilir; her satir %100 (`_ESKI_AGIRLIK` eski tabloyu saklar). Orta 10 varlikta yer dagilimi: Nakit 1, Tahvil 1, ETF 1, ETC 2, Hisse 3, Kripto 1, Doviz 1 (eskiden Hisse 4, Doviz yoktu).
+- Fiyat/miktar: kur 1 EUR = x XXX oldugundan 1 birim XXX'in fiyati 1/kur EUR'dur; `evren_hazirla` FX satirlarinda son fiyati 1/kur'a cevirir. Tabloda "Fiyat EUR" bu deger (EUR/NZD icin 0,5977), "Birim" alinan yabanci para adedi (tam sayi). Fiyat 0,01'in altindaysa 6 hane gosterilir (JPY).
+- Likidite suzgeci (ort. gunluk ciro) doviz icin uygulanmaz: doviz hacimsizdir (ECB kuru).
+- Secim kurallari ayni (Trend-Risk: AL kapisi + 3A getiri/vol; Optimal ve Kategorik dagilim: kendi kurallari). Doviz AL adayi yoksa yeri Nakit ETF ile dolar (mevcut mekanizma).
+- Ana sayfada doviz satirina tiklaninca detay: Optima skor paneli (4 hane) + Yahoo mum grafigi (EURXXX=X).
+- Bahri'nin tarayicida dogruladigi sinyal/puan kurallari degismedi. Test: test_de_optimizasyon 46/46, test_ekran 161/161.

@@ -7,7 +7,7 @@ enstrumanlar optimizasyona ALINMAZ (kur cevrimi/capraz fiyat yasak). Saf fonksiy
 Siniflandirma yalniz Xetra urun grubu ve ad kaliplarina dayanir; yanlis sinif ihtimali raporda orneklerle gosterilir."""
 import re
 
-KATEGORILER = ("Hisse", "ETF", "Tahvil", "Nakit", "ETC", "Kripto")
+KATEGORILER = ("Hisse", "ETF", "Tahvil", "Nakit", "ETC", "Kripto", "Döviz")
 
 NAKIT_KALIBI = re.compile(r"overnight|\bov\.?\s?rate|\bcash\b|money market|geldmarkt|€STR|\bESTR\b|eonia", re.I)
 EUR_DISI_AD = re.compile(r"\b(DL|USD|GBP|CHF|JPY)\b|\bDL[A-Z]*\b|\bUSD\b", re.I)
@@ -41,6 +41,8 @@ def kategori(tur, urun_grubu, ad, para_birimi="EUR"):
     """(kategori | None, neden): None ise optimizasyona alinmaz ve neden nedir."""
     if tur == "CRYPTO":
         return "Kripto", ""
+    if tur == "FX":                                  # EUR/XXX pariteleri: para birimi XXX'tir ama enstruman EUR ile ifade edilir (1 birim XXX = 1/kur EUR)
+        return "Döviz", ""
     if (para_birimi or "EUR") != "EUR":
         return None, "EUR disi para birimi"
     if tur == "ETN":

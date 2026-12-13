@@ -51,7 +51,7 @@ if tr_ok:
 for p, a in O.RISK_AGIRLIK.items():
     ok(abs(sum(a.values()) - 1.0) < 1e-9, f"risk profili '{p}' agirliklari %100")
 y = O.yer_sayilari(O.RISK_AGIRLIK["Orta"], 10)
-ok(sum(y.values()) == 10 and y == {"Nakit": 1, "Tahvil": 1, "ETF": 1, "ETC": 2, "Hisse": 4, "Kripto": 1}, f"Orta profil 10 varlik yer dagilimi (esit artikta agirlik, sonra ad: Hisse 4, ETC 2): {y}")
+ok(sum(y.values()) == 10 and y == {"Nakit": 1, "Tahvil": 1, "ETF": 1, "ETC": 2, "Hisse": 3, "Kripto": 1, "Döviz": 1}, f"Orta profil 10 varlik yer dagilimi (doviz %5 eklendi): {y}")
 
 # havuz suzgeci
 d = evren([satir("OK1", "Hisse", 50, ret3m=20), satir("SAT1", "Hisse", 50, ma20=0.97), satir("DUS1", "Hisse", 50, sma60_alti=True),
@@ -77,6 +77,7 @@ for i in range(3):
 rows += [satir("N1", "Nakit", 110, ret3m=0.6, vol=0.2), satir("N2", "Nakit", 100, ret3m=0.5, vol=0.2)]
 rows += [satir("G1", "ETC", 55, ret3m=8), satir("E1", "ETF", 70, ret3m=9), satir("E2", "ETF", 65, ret3m=7)]
 rows += [satir("BTC", "Kripto", 87000.0, ret3m=15, vol=45), satir("DOGE", "Kripto", 0.31, ret3m=12, vol=80)]
+rows += [satir("EURAUD", "Döviz", 1 / 1.6561, ret3m=2.5, vol=6, ciro=None)]
 d = evren(rows)
 s = O.optimize(d, 10000.0, O.RISK_AGIRLIK["Orta"], 10, GUN)
 sec = {r["ticker"]: r for r in s["secilenler"]}
@@ -148,5 +149,21 @@ ok(list(_p.iloc[:3]) == [66.7, 100.0, 33.3] and pd.isna(_p.iloc[3]), f"trend_ris
 ok(float(O.trend_risk_puani(pd.Series([2.0]), pd.Series([None])).iloc[0]) == 100.0, "trend_risk_puani: tek varlik 100, vol bilinmiyorsa 30 varsayilir")
 _u = O.trend_risk_puani(pd.Series([10.0, 5.0, -4.0, 8.0]), pd.Series([20.0, 5.0, 10.0, 10.0]), uygun=pd.Series([True, True, False, True]))
 ok(list(_u.iloc[[0, 1, 3]]) == [33.3, 100.0, 66.7] and pd.isna(_u.iloc[2]), f"trend_risk_puani(uygun): yuzdelik yalniz uygunlar arasinda, digerleri NaN: {list(_u)}")
+# Doviz (13.12.2026): kategori, kur -> 1 birim XXX fiyati (EUR), likidite muafiyeti, tam adet, risk payi
+import de_kategori as _K
+ok(_K.kategori("FX", None, "EUR/USD", "USD")[0] == "Döviz" and _K.kategori("FX", None, "EUR/JPY", "JPY")[0] == "Döviz", "kategori: FX enstrumani para birimi EUR olmasa da 'Doviz'")
+ok(_K.kategori("CS", "X", "Corp", "USD")[0] is None, "kategori: EUR disi hisse yine alinmaz")
+ok({r: round(O.RISK_AGIRLIK[r]["Döviz"], 4) for r in O.RISK_AGIRLIK} == {"Çok Düşük": 0.1, "Düşük": 0.075, "Orta": 0.05, "Yüksek": 0.04, "Çok Yüksek": 0.025}, "doviz payi: 10 / 7,5 / 5 / 4 / 2,5")
+for _r, _a in O.RISK_AGIRLIK.items():
+    _e = O._ESKI_AGIRLIK[_r]; _k = [c for c in _e if _e[c] > 0]
+    ok(all(abs(_a[c] / _a[_k[0]] - _e[c] / _e[_k[0]]) < 1e-4 for c in _k), f"'{_r}': eski kategorilerin birbirine orani degismedi")
+_ham = pd.DataFrame({"instrument_id": [1, 2], "mnemonic": ["EURUSD", "EURJPY"], "name": ["EUR/USD", "EUR/JPY"], "instrument_type": ["FX", "FX"], "product_group_desc": [None, None],
+                     "currency": ["USD", "JPY"], "son_fiyat": [1.25, 160.0]})
+_ev = O.evren_hazirla(_ham)
+ok(list(_ev["Kategori"]) == ["Döviz", "Döviz"] and abs(_ev["Son_Fiyat"].iloc[0] - 0.8) < 1e-9 and abs(_ev["Son_Fiyat"].iloc[1] - 0.00625) < 1e-9, f"evren_hazirla: kur 1/kur fiyatina cevrilir: {list(_ev['Son_Fiyat'])}")
+_fx = [r for r in s["secilenler"] if r["cat"] == "Döviz"]
+ok(len(_fx) == 1 and not _fx[0]["kesirli"] and isinstance(_fx[0]["miktar"], int) and _fx[0]["miktar"] >= 1, f"doviz secildi, tam adet, hacimsiz oldugu halde likidite suzgecine takilmadi: {_fx and (_fx[0]['miktar'], _fx[0]['gercek'])}")
+ok(len(O.havuz(evren([satir("EURUSD", "Döviz", 0.8, ret3m=2, vol=6, ciro=None), satir("HIS", "Hisse", 50, ciro=None)]), "Döviz", GUN)) == 1
+   and len(O.havuz(evren([satir("HIS", "Hisse", 50, ciro=None)]), "Hisse", GUN)) == 0, "likidite suzgeci yalniz doviz icin muaf")
 print(f"{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

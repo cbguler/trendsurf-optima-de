@@ -267,7 +267,7 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
         t("bud_col_trs"): [(n(r["tr_puan"], 1) if r["tr_puan"] is not None else t("bud_cash_fill")) for r in rows],
         t("col_signal"): [sinyal_etiket(r["sinyal"]) for r in rows],
         t("bud_col_qty"): [adet_metni(r["miktar"], r["kesirli"]) for r in rows],
-        t("bud_col_price"): [n(r["fiyat"], 4 if r["fiyat"] < 1 else 2) for r in rows],
+        t("bud_col_price"): [n(r["fiyat"], 6 if r["fiyat"] < 0.01 else 4 if r["fiyat"] < 1 else 2) for r in rows],
         t("bud_col_amt"): [n(r["gercek"]) for r in rows],
     })
     if strateji != "trend_risk":      # Trend-Risk puani yalniz Trend-Risk stratejisinde (Turkiye ile ayni)
@@ -293,6 +293,8 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
         st.caption(t("bud_short", istenen=max_varlik, verilen=len(rows)))
     if any(r["kesirli"] for r in rows):
         st.caption(t("bud_crypto_note"))
+    if any(r["cat"] == "Döviz" for r in rows):
+        st.caption(t("bud_fx_note"))
 
     kat = {}
     for r in rows:
@@ -600,8 +602,12 @@ def sayfa_home():
         r0 = secimler[kazanan][1].iloc[yeni_sec[kazanan]]
         st.markdown("<hr style='border:0;border-top:4px solid #1b2a4a;margin:28px 0 18px 0;'>", unsafe_allow_html=True)     # Almanya Piyasasi genel bakisi burada biter; secilen varligin analizi altindadir
         st.subheader(f"{t('bud_detail')}: {r0['mnemonic']}  -  {str(r0['name'])[:60]}")
-        skor_paneli(skorla(pd.DataFrame({"instrument_id": [int(r0["instrument_id"])]})).iloc[0])
-        mum_paneli(r0["instrument_id"], "EUR", "alt", f"{r0['name']} ({r0['mnemonic']})")
+        if DV.yahoo_sembolu_mu(r0["mnemonic"]):                 # doviz: kur 4 hane, mum Yahoo'dan (EURUSD=X), para birimi parite kodunun sonu
+            skor_paneli(skorla(pd.DataFrame({"instrument_id": [int(r0["instrument_id"])]})).iloc[0], ondalik=4)
+            mum_paneli(r0["instrument_id"], str(r0["mnemonic"])[3:], "alt", f"{r0['name']} ({r0['mnemonic']})", yahoo=DV.yahoo_sembol(r0["mnemonic"]))
+        else:
+            skor_paneli(skorla(pd.DataFrame({"instrument_id": [int(r0["instrument_id"])]})).iloc[0])
+            mum_paneli(r0["instrument_id"], "EUR", "alt", f"{r0['name']} ({r0['mnemonic']})")
     else:
         st.markdown("<hr style='border:0;border-top:4px solid #1b2a4a;margin:28px 0 18px 0;'>", unsafe_allow_html=True)
         st.caption(t("bud_pick_hint"))
