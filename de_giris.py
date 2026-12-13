@@ -23,6 +23,11 @@ def _dogrula(url, jeton):
     return A.oturum_kullanicisi(url, jeton)
 
 
+def kullanici_yenile():
+    """Profil/plan degisince oturum onbellegini bosaltir; sonraki calismada kullanici bilgisi DB'den taze okunur."""
+    _dogrula.clear()
+
+
 def _cerez_yoneticisi():
     try:
         import extra_streamlit_components as stx

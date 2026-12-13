@@ -575,3 +575,11 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Ayar: `DONGU_SN`, `CIK_SN/CIK_BAS`, `GIR_SN/GIR_BAS` (de_logo.py). Normal logo artik 230 px kutuda ortalidir (eskiden sola dayali 150 px).
 - Tarayicida olculdu: kutu ve normal logo konumu gecis boyunca ve sunucu degisiminden sonra aynidir; opaklik 29,2 sn'de 0,47/0, 30,5 sn'de 0/0,67, 34 sn'de 0/1.
 - Test: test_ekran 122/122, diger paketler gecer.
+
+## faz4-ayarlar (13 Aralik 2026)
+- Yeni sayfa "Ayarlar" (kenar cubugunda Doviz Kurlari'ndan sonra, tum uyelerde): Hesap Bilgileri (ad soyad, telefon; e-posta degistirilemez; plan/yonetici etiketi ve uyelik tarihi), Sifre Degistir (mevcut sifre dogrulanir, en az 8 karakter; basarida diger cihazlardaki oturumlar kapanir, mevcut oturum korunur), Tercihler (varsayilan dil ve butce stratejisi; hesaba kaydedilir).
+- Kayitli tercih yalniz kullanici Ayarlar'dan kaydettiyse uygulanir (`ayar.tercih_kayitli`): DB'deki varsayilan 'tr' giristen once secilmis Almanca/Ingilizce secimini ezmesin. Dil her giriste bir kez uygulanir (oturum icinde secim kutusu yine serbest); strateji ana sayfadaki secimin varsayilani olur.
+- Radyo (sayfa listesi) sabit anahtar (`sayfa_sec`) aldi: dil degisince secili sayfa artik Ana Sayfa'ya donmez (eskiden etiketler degisince radyo sifirlaniyordu; bu ayni zamanda kenar cubugundan dil degistirmeyi de duzeltir).
+- Profil/tercih kaydi sonrasi oturum onbellegi bosaltilir (`de_giris.kullanici_yenile`), kenar cubugundaki ad hemen guncellenir.
+- E-posta raporu ve uyari ayarlari BU ADIMDA YOK: TV'de bunlar Portfoyum'e bagli (portfoy raporu, kar realizasyonu uyarisi: peak_tracker) ve SMTP secret'lari gerektirir; Portfoyum sayfasiyla birlikte eklenecek. Yeni kayitta yoneticiye e-posta da SMTP secret'lariyla birlikte gelecek.
+- Test: test_ekran 134/134 (profil, bos ad, yanlis/kisa/eslesmeyen sifre, sifre degisimi, tercih kaydi, yeni oturumda kayitli dil ve strateji); gercek tarayicida dogrulandi.

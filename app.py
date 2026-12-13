@@ -28,7 +28,7 @@ st.set_page_config(page_title="TrendSurf Optima - DE", page_icon="favicon.png", 
 st.markdown(T.CSS, unsafe_allow_html=True)
 st.markdown(T.CSS_KENAR, unsafe_allow_html=True)
 
-SAYFALAR_TEMEL = ["home", "stocks", "funds", "metals", "crypto", "dividends", "fx"]
+SAYFALAR_TEMEL = ["home", "stocks", "funds", "metals", "crypto", "dividends", "fx", "settings"]
 HOVER_TARIH = {"tr": "%d.%m.%Y", "de": "%d.%m.%Y", "en": "%b %d, %Y"}
 DONEMLER = {"p_1m": 30, "p_3m": 90, "p_6m": 180, "p_1y": 365, "p_5y": 1825, "p_max": 3700}
 MUM_DONEMLER = {"p_3m": 90, "p_6m": 180, "p_1y": 365, "p_2y": 730}
@@ -114,6 +114,8 @@ def c_saglik(u): return V.saglik(u)
 
 
 # ---------------------------------------------------------------- dil ve kenar cubugu
+if "_dil_bekle" in st.session_state:        # kayitli dil tercihi: secim kutusu olusmadan once uygulanir
+    st.session_state["dil"] = st.session_state.pop("_dil_bekle")
 if "dil" not in st.session_state:
     q = st.query_params.get("dil", "tr")
     st.session_state["dil"] = q if q in I.DILLER else "tr"
@@ -143,6 +145,13 @@ def _admin_eposta():
 
 KULLANICI = GIR.kapi(_url(), L, _admin_eposta()) if _url() else None
 
+# Kayitli dil tercihi (yalniz kullanici Ayarlar'dan kaydettiyse): oturumda her giriste bir kez uygulanir
+if KULLANICI and (KULLANICI.get("ayar") or {}).get("tercih_kayitli") and st.session_state.get("_tercih_uid") != KULLANICI["id"]:
+    st.session_state["_tercih_uid"] = KULLANICI["id"]
+    if KULLANICI.get("lang") in I.DILLER and KULLANICI["lang"] != L:
+        st.session_state["_dil_bekle"] = KULLANICI["lang"]
+        st.rerun()
+
 YONETICI = bool(KULLANICI and KULLANICI["is_admin"])
 SAYFALAR = SAYFALAR_TEMEL + (["admin"] if YONETICI else [])
 BEKLEYEN = 0
@@ -157,7 +166,7 @@ with st.sidebar:
     st.divider()
     if BEKLEYEN:      # sayi, sayfa adinin icine konmaz: etiket degisirse radyo secimi sifirlanir
         st.warning(I.t("admin_pending_notice", L, n=BEKLEYEN))
-    sayfa = st.radio(I.t("nav", L), SAYFALAR, format_func=lambda k: I.t("page_" + k, L), label_visibility="collapsed")
+    sayfa = st.radio(I.t("nav", L), SAYFALAR, format_func=lambda k: I.t("page_" + k, L), label_visibility="collapsed", key="sayfa_sec")
 
 # Turkiye uygulamasindaki gibi: ilk acilista kenar cubugu tam genislikte; ilk etkilesimden sonra daralir, fare uzerine gelince acilir.
 if st.session_state.get("_kenar_ilk_gecti", False):
@@ -195,6 +204,8 @@ def butce_girisleri():
         risk = st.select_slider(t("bud_risk"), options=list(O.RISK_AGIRLIK), value="Orta", format_func=lambda k: t("risk_" + k), key="bud_risk_v")
         max_varlik = st.slider(t("bud_max"), min_value=2, max_value=30, value=10, step=1, help=t("bud_max_help"), key="bud_max_v")
         st.markdown(f"**{t('strat_title')}**")
+        if "strateji_v" not in st.session_state and KULLANICI and KULLANICI.get("strategy") in O.STRATEJILER:
+            st.session_state["strateji_v"] = KULLANICI["strategy"]       # kayitli varsayilan strateji
         strateji = st.radio("strateji", list(O.STRATEJILER), format_func=lambda k: t("strat_" + k), label_visibility="collapsed", key="strateji_v")
         st.caption(t("strat_side_note"))
     return butce, risk, max_varlik, strateji
@@ -918,6 +929,80 @@ def sayfa_admin():
         saglik_icerik()
 
 
+def sayfa_settings():
+    st.title(t("set_title"))
+    if not KULLANICI:
+        return
+    ileti = st.session_state.pop("_ayar_ileti", None)
+    if ileti:
+        st.success(ileti)
+    uid = KULLANICI["id"]
+
+    st.subheader(t("set_account"))
+    with st.form("ayar_profil"):
+        st.text_input(t("set_email_ro"), value=KULLANICI["email"], disabled=True)
+        ad = st.text_input(t("acc_name"), value=KULLANICI["full_name"], key="ayar_ad")
+        tel = st.text_input(t("set_phone"), value=KULLANICI.get("phone") or "", key="ayar_tel")
+        kaydet = st.form_submit_button(t("set_save"), key="ayar_profil_btn")
+    st.caption(t("acc_role_admin") if KULLANICI["is_admin"] else t("acc_plan", plan=t("plan_" + KULLANICI["plan"])))
+    if KULLANICI.get("created_at"):
+        st.caption(t("set_since", tarih=dtm(KULLANICI["created_at"])))
+    if kaydet:
+        if not ad.strip():
+            st.error(t("acc_err_name"))
+        else:
+            try:
+                AUTH.profil_guncelle(URL, uid, ad, tel)
+            except Exception:
+                st.error(t("acc_err_db")); return
+            GIR.kullanici_yenile()
+            st.session_state["_ayar_ileti"] = t("set_profile_ok")
+            st.rerun()
+
+    st.divider()
+    st.subheader(t("set_pw_title"))
+    with st.form("ayar_sifre", clear_on_submit=True):
+        eski = st.text_input(t("set_pw_old"), type="password", key="ayar_pw_eski")
+        yeni = st.text_input(t("set_pw_new"), type="password", key="ayar_pw_yeni")
+        yeni2 = st.text_input(t("set_pw_new2"), type="password", key="ayar_pw_yeni2")
+        sifre_gonder = st.form_submit_button(t("set_pw_btn"), key="ayar_sifre_btn")
+    if sifre_gonder:
+        if not (eski and yeni and yeni2):
+            st.warning(t("acc_fill_all"))
+        elif yeni != yeni2:
+            st.error(t("acc_err_pw_match"))
+        else:
+            try:
+                r = AUTH.sifre_degistir(URL, uid, eski, yeni, st.session_state.get("auth_jeton"))
+            except Exception:
+                st.error(t("acc_err_db")); return
+            if r == "ok":
+                st.success(t("set_pw_ok"))
+            else:
+                st.error(t("set_pw_err_old" if r == "eski" else "acc_err_pw_short"))
+
+    st.divider()
+    st.subheader(t("set_pref_title"))
+    st.caption(t("set_pref_note"))
+    kayitli = bool((KULLANICI.get("ayar") or {}).get("tercih_kayitli"))
+    with st.form("ayar_tercih"):
+        dil_sec = st.selectbox(t("set_pref_lang"), list(I.DILLER), index=list(I.DILLER).index(KULLANICI["lang"] if kayitli and KULLANICI["lang"] in I.DILLER else L),
+                               format_func=lambda k: I.DIL_ADI[k], key="ayar_dil")
+        st_sec = st.selectbox(t("set_pref_strat"), list(O.STRATEJILER), index=list(O.STRATEJILER).index(KULLANICI["strategy"]) if KULLANICI.get("strategy") in O.STRATEJILER else 0,
+                              format_func=lambda k: t("strat_" + k), key="ayar_strateji")
+        tercih_gonder = st.form_submit_button(t("set_save"), key="ayar_tercih_btn")
+    if tercih_gonder:
+        try:
+            AUTH.tercih_kaydet(URL, uid, dil=dil_sec, strateji=st_sec, ayar={"tercih_kayitli": True})
+        except Exception:
+            st.error(t("acc_err_db")); return
+        GIR.kullanici_yenile()
+        st.session_state["strateji_v"] = st_sec
+        st.session_state["_dil_bekle"] = dil_sec
+        st.session_state["_ayar_ileti"] = I.t("set_pref_ok", dil_sec)
+        st.rerun()
+
+
 BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10, "trend_risk")
-{"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "fx": sayfa_fx, "admin": sayfa_admin}[sayfa]()
+{"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "fx": sayfa_fx, "settings": sayfa_settings, "admin": sayfa_admin}[sayfa]()
 GIR.cikis_dugmesi(L)
