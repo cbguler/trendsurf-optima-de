@@ -561,3 +561,9 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Ana Sayfa: Almanya Piyasasi genel bakisi (butce tablosu, pastalar, piyasa ozeti, yukselen/dusenler, skorlar) kalin cizgiyle biter; secilen varligin analizi (skor + grafik) cizginin altindadir. Butce tablosu da "en son secilen" mantigina katildi (`butce_blogu` artik (satirlar, secili) dondurur).
 - Test: test_ekran 119/119 (yonetim: onay, plan, pasif, reddet, uye gorunumu, cikis dugmesi en altta).
 - Sirada (Bahri'nin listesi): e-posta ve uyari ayarlari, Doviz'in TV'deki gibi finansal varlik olmasi, Portfoyum, Halka Arz, Abonelik, El Kitabi.
+
+## faz4-logo-animasyon (13 Aralik 2026)
+- Kenar cubugu logosu: Bahri'nin hazirladigi animasyonlu logo (`logo_anim.webp`, 10 sn'lik klipten 360 px, 10 kare/sn, 3 dongulu animasyonlu WebP, ~600 KB; ses yok) sayfa ilk acilisinda oynar; `de_logo.SURE` (33 sn) sonra normal logoya (`logo.png`) gecilir. Gecis sunucu tarafinda zamana baglidir (st.fragment run_every); dongu sayisini artirmak icin dosyayi yeniden uretmek ve SURE'yi guncellemek yeter.
+- st.image animasyonlu WebP'yi PNG'ye cevirip animasyonu kaybettirdigi icin <img> + base64 kullanilir (yalniz ilk 33 sn gonderilir).
+- Tarayicida dogrulandi: 5. sn'de animasyon (WebP), 37. sn'de normal logo (PNG).
+- Not: oturum ayni sekmede yenilenince (F5) yeni oturum sayilir, animasyon yeniden baslar; menuden sayfa degistirmek baslatmaz.

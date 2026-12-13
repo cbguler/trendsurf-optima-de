@@ -17,6 +17,7 @@ import de_grafik as G
 import de_mum as MUM
 import de_yorum as YRM
 import de_giris as GIR
+import de_logo as LOGO
 import de_auth as AUTH
 import de_tema as T
 import de_veri as V
@@ -118,8 +119,7 @@ if "dil" not in st.session_state:
     st.session_state["dil"] = q if q in I.DILLER else "tr"
 
 with st.sidebar:
-    if os.path.exists("logo.png"):
-        st.image("logo.png", width=150)
+    LOGO.goster()
     st.selectbox(I.t("language", st.session_state["dil"]), I.DILLER, key="dil", format_func=lambda k: I.DIL_ADI[k])
     L = st.session_state["dil"]
     st.query_params["dil"] = L

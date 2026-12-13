@@ -178,6 +178,19 @@ at.multiselect[0].set_value(["CS", "ETF"]).run()
 at.number_input[0].set_value(1000.0).run()
 ok(not at.exception and len(at.dataframe[0].value) == 0, "temettu: cok yuksek verim esigi listeyi bosaltir, hata yok")
 
+# Animasyonlu logo: dosya var, 3 dongulu animasyonlu WebP; ilk SURE saniyede animasyon, sonra normal logo
+import de_logo as LG
+from PIL import Image as _Im
+_an = _Im.open("logo_anim.webp")
+ok(_an.n_frames > 50 and _an.info.get("loop") == 3, "logo_anim.webp animasyonlu ve 3 dongulu")
+at = AppTest.from_file("app.py", default_timeout=60)
+at.run()
+ok(any("data:image/webp;base64" in m.value for m in at.sidebar.markdown), "ilk acilista kenar cubugunda animasyonlu logo")
+import time as _t
+at.session_state["_logo_t0"] = _t.time() - LG.SURE - 1
+at.run()
+ok(not any("data:image/webp;base64" in m.value for m in at.sidebar.markdown) and len(at.sidebar.get("imgs")) == 1 or any(e.type == "image" for e in at.sidebar), "sure dolunca normal logo")
+
 # Giris kapisi: giris yokken yalniz giris/kayit ekrani; kayit -> onay bekler -> onay -> giris -> cikis (gercek yerel veritabaniyla)
 import de_auth as A
 A._calistir(DSN, "drop table if exists app_sessions; drop table if exists app_users;")
