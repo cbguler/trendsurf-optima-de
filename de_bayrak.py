@@ -48,12 +48,12 @@ def _css(secili):
         kural.append(
             f"[data-testid=\"stSidebar\"] .st-key-bayrak_{k} button{{background-color:#fff!important;background-image:url('{_uri(k)}')!important;"
             f"background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important;"
-            f"height:38px!important;min-height:38px!important;padding:0!important;width:100%!important;border:1px solid #8aa5cf!important;"
+            f"height:19px!important;min-height:19px!important;padding:0!important;width:35px!important;min-width:35px!important;border:1px solid #8aa5cf!important;"
             f"border-radius:5px!important;font-size:0!important;opacity:{1 if k == secili else .55};}}"
             f"[data-testid=\"stSidebar\"] .st-key-bayrak_{k} button:hover{{opacity:1;border-color:#1b2a4a!important;}}"
             f"[data-testid=\"stSidebar\"] .st-key-bayrak_{k} button *{{font-size:0!important;color:transparent!important;}}"
         )
-    kural.append(f"[data-testid=\"stSidebar\"] .st-key-bayrak_{secili} button{{outline:3px solid #1b2a4a;outline-offset:1px;border-color:#1b2a4a!important;}}")
+    kural.append(f"[data-testid=\"stSidebar\"] .st-key-bayrak_{secili} button{{outline:2px solid #1b2a4a;outline-offset:1px;border-color:#1b2a4a!important;}}")
     return "<style>" + "".join(kural) + "</style>"
 
 
@@ -66,7 +66,7 @@ def goster():
     secili = st.session_state.get("dil", "tr")
     st.markdown(_css(secili), unsafe_allow_html=True)
     st.caption(I.t("language", secili))
-    for kolon, k in zip(st.columns(len(SIRA), gap="small"), SIRA):
+    for kolon, k in zip(st.columns([1, 1, 1, 3.2], gap="small")[:len(SIRA)], SIRA):
         with kolon:
             with st.container(key=f"bayrak_{k}"):
-                st.button(ETIKET[k], key=f"bayrak_dugme_{k}", on_click=_sec, args=(k,), use_container_width=True)
+                st.button(ETIKET[k], key=f"bayrak_dugme_{k}", on_click=_sec, args=(k,))
