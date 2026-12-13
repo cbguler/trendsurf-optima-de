@@ -185,11 +185,11 @@ _an = _Im.open("logo_anim.webp")
 ok(_an.n_frames > 50 and _an.info.get("loop") == 3, "logo_anim.webp animasyonlu ve 3 dongulu")
 at = AppTest.from_file("app.py", default_timeout=60)
 at.run()
-ok(any("data:image/webp;base64" in m.value for m in at.sidebar.markdown), "ilk acilista kenar cubugunda animasyonlu logo")
+ok(any("data:image/webp;base64" in m.value and 'class="tl-kutu tl-gecis"' in m.value and "tlGir" in m.value for m in at.sidebar.markdown), "ilk acilista kenar cubugunda animasyonlu logo, capraz solma CSS'iyle")
 import time as _t
 at.session_state["_logo_t0"] = _t.time() - LG.SURE - 1
 at.run()
-ok(not any("data:image/webp;base64" in m.value for m in at.sidebar.markdown) and len(at.sidebar.get("imgs")) == 1 or any(e.type == "image" for e in at.sidebar), "sure dolunca normal logo")
+ok(not any("data:image/webp;base64" in m.value for m in at.sidebar.markdown) and any("tl-sabit" in m.value and 'class="tl-kutu tl-gecis"' not in m.value for m in at.sidebar.markdown), "sure dolunca ayni kutuda yalniz normal logo (animasyon verisi gonderilmez)")
 
 # Giris kapisi: giris yokken yalniz giris/kayit ekrani; kayit -> onay bekler -> onay -> giris -> cikis (gercek yerel veritabaniyla)
 import de_auth as A

@@ -568,3 +568,10 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Tarayicida dogrulandi: 5. sn'de animasyon (WebP), 37. sn'de normal logo (PNG).
 - Duzeltme (faz4-logo-seffaf): videonun bej arka plani vardi, Bahri saydam istedi. Kare kare arka plan tahmini (morfolojik kapama + yumusatma) ve 'color to alpha' ile arka plan alfaya cevrildi (koyu ogeler ve renkler korunur, isik parlamalari beyaz yari saydam), kucuk lekeler temizlendi, alfa 16 seviyeye indirildi. 320x180, 10 kare/sn, 100 kare, RGBA animasyonlu WebP ~1,5 MB. Kaynak videonun alfa kanalli (WebM/MOV/PNG dizisi) surumu verilirse daha temiz sonuc alinir.
 - Not: oturum ayni sekmede yenilenince (F5) yeni oturum sayilir, animasyon yeniden baslar; menuden sayfa degistirmek baslatmaz.
+
+## faz4-logo-gecis (13 Aralik 2026)
+- Sorun: animasyondan normal logoya gecis sunucu tarafinda (fragment) eleman degistirerek yapiliyordu; iki gorsel farkli boyut/konumdaydi, bu yuzden ust uste binme ve atlama oluyordu.
+- Cozum (`de_logo.py`): iki gorsel tek sabit boyutlu kutuda (230x134, ortali) ust uste durur; gecis tarayicida CSS ile yapilir: animasyon solar (28,6 - 29,9 sn), hemen ardindan normal logo belirir (29,6 - 31,2 sn). Iki kompozisyon farkli oldugundan (animasyon 16:9, logo daha dik) uzun capraz ortusme "hayalet" goruntu verirdi; bu yuzden ortak an kisa tutuldu. 36. sn'de sunucu ayni geometride yalniz normal logoyu yazar (gorunur degisiklik yok, animasyon verisi artik gonderilmez).
+- Ayar: `DONGU_SN`, `CIK_SN/CIK_BAS`, `GIR_SN/GIR_BAS` (de_logo.py). Normal logo artik 230 px kutuda ortalidir (eskiden sola dayali 150 px).
+- Tarayicida olculdu: kutu ve normal logo konumu gecis boyunca ve sunucu degisiminden sonra aynidir; opaklik 29,2 sn'de 0,47/0, 30,5 sn'de 0/0,67, 34 sn'de 0/1.
+- Test: test_ekran 122/122, diger paketler gecer.
