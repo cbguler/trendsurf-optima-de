@@ -18,6 +18,7 @@ import de_mum as MUM
 import de_yorum as YRM
 import de_giris as GIR
 import de_logo as LOGO
+import de_bayrak as BAYRAK
 import de_auth as AUTH
 import de_tema as T
 import de_veri as V
@@ -122,7 +123,7 @@ if "dil" not in st.session_state:
 
 with st.sidebar:
     LOGO.goster()
-    st.selectbox(I.t("language", st.session_state["dil"]), I.DILLER, key="dil", format_func=lambda k: I.DIL_ADI[k])
+    BAYRAK.goster()
     L = st.session_state["dil"]
     st.query_params["dil"] = L
 
