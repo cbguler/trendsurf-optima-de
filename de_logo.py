@@ -19,7 +19,7 @@ GIR_SN, GIR_BAS = 1.6, DONGU_SN - 0.4       # normal logo: 29.6 - 31.2 sn
 SURE = DONGU_SN + 6  # bu saniyeden sonra sunucu yalniz normal logoyu cizer (solma bitmis olur)
 
 _CSS = """<style>
-.tl-kutu{position:relative;width:230px;height:134px;margin:0 0 12px 0;}
+.tl-kutu{position:relative;width:100%;height:134px;margin:0 0 12px 0;}
 .tl-kutu img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:block;}
 .tl-sabit{width:150px;}
 .tl-anim{width:230px;}

@@ -590,3 +590,8 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Boyut: bayraklar 35x19 px (ilk surumun yarisi), logonun altinda ortali (5 sutun: kenarlar bos, ortadaki uc sutun bayrak); "Dil" etiketi de ortali; secili cerceve 2 px.
 - Dil artik secim kutusu degil duz oturum anahtari (`dil`); tiklama callback ile yazilir, kayitli dil tercihi (`_dil_bekle`) ve test altyapisi aynen calisir. Ayarlar'daki "Varsayilan dil" secim kutusu (metin adli) korundu.
 - Test: test_ekran 138/138 (dugme sirasi, her bayragin dili degistirmesi, sayfanin korunmasi); gercek tarayicida bayraklarin cizildigi ve dilin degistigi dogrulandi.
+
+## faz4-bayrak-hiza (13 Aralik 2026)
+- Sorun: logo kutusu sabit 230 px ve sola dayaliydi, bayraklar ise kenar cubugunun tam ortasindaydi; kenar cubugu genisligi tarayicida farkli olunca (ornegin 380 px) bayraklar logonun sagina kayiyordu.
+- Cozum: logo kutusu (`de_logo.py` `.tl-kutu`) kenar cubugu icerik genisligini kaplar, gorseller kutuda %50'ye ortalanir; bayraklar tek satirda sabit 35 px'lik uc sutun, aralarinda 12 px, satir ortali (`de_bayrak.py`). Boylece logo (yazi TRENDSURF logonun tam genisligidir) ve bayrak grubu ayni dikey eksende ortalanir.
+- Olculdu: kenar cubugu 300 px'te logo merkezi 150 / bayrak grubu 150; 380 px'te 190 / 190. Test: test_ekran 138/138.
