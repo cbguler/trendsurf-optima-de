@@ -599,3 +599,8 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Yorum (`de_yorum.yorum`) doviz icin 4 ondalik kullanir (`ondalik` parametresi).
 - BUTCE OPTIMIZASYONU HENUZ DOVIZI ICERMIYOR: `de_kategori.kategori` FX icin "bilinmeyen tur" dondurur, optimizasyon disinda kalir. Dahil etmek icin risk seviyesi basina kategori agirligi, kesirli tutar ve likidite filtresi istisnasi Bahri'nin kararini gerektirir (tahmin edilmedi).
 - Test: test_doviz_yukle 16/16, test_ekran 149/149 (11 satir, sira, dile gore para adi, hacimsiz demo mum).
+
+## faz4-bayrak-hiza (13 Aralik 2026)
+- Sorun: logo kutusu sabit 230 px ve sola dayaliydi, bayraklar ise kenar cubugunun tam ortasindaydi; kenar cubugu genisligi tarayicida farkli olunca (ornegin 380 px) bayraklar logonun sagina kayiyordu.
+- Cozum: logo kutusu (`de_logo.py` `.tl-kutu`) kenar cubugu icerik genisligini kaplar, gorseller kutuda %50'ye ortalanir; bayraklar tek satirda sabit 35 px'lik uc sutun, aralarinda 12 px, satir ortali (`de_bayrak.py`). Boylece logo (yazi TRENDSURF logonun tam genisligidir) ve bayrak grubu ayni dikey eksende ortalanir.
+- Olculdu: kenar cubugu 300 px'te logo merkezi 150 / bayrak grubu 150; 380 px'te 190 / 190. Test: test_ekran 138/138.
