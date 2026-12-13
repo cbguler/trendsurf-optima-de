@@ -24,6 +24,7 @@ import de_tema as T
 import de_veri as V
 import teknik_gosterge as TG
 import yahoo_ohlc as YO
+import doviz_yukle as DV
 
 st.set_page_config(page_title="TrendSurf Optima - DE", page_icon="favicon.png", layout="wide", initial_sidebar_state="expanded")
 st.markdown(T.CSS, unsafe_allow_html=True)
@@ -107,9 +108,7 @@ def c_temel(u, i): return V.temel_gecmisi(u, i)
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_temettu(u, i): return V.temettuler(u, i)
 @st.cache_data(ttl=600, show_spinner=False)
-def c_kurlar(u): return V.kurlar(u)
-@st.cache_data(ttl=600, show_spinner=False)
-def c_kur_gecmis(u, p, gun): return V.kur_gecmisi(u, p, gun)
+def c_doviz(u): return V.doviz(u)
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_saglik(u): return V.saglik(u)
 
@@ -340,8 +339,9 @@ def tablo_goster(goster):
     return goster.style.map(sinyal_stil, subset=[kol]) if kol in goster.columns else goster
 
 
-def skor_paneli(r):
+def skor_paneli(r, ondalik=None):
     """Skor, sinyal, uyari seritleri, bilesen pastasi ve adimlar. `r`: skorla() ile zenginlestirilmis satir."""
+    fm = (lambda v: n(v, ondalik)) if ondalik else fiyat_metni        # doviz kurlari 4 ondalik (1,0850); diger varliklar fiyat_metni
     st.subheader(t("score_title"))
     if r.get("durum") != "ok" or pd.isna(r.get("skor")):
         st.info(t("sc_missing")); return
@@ -390,14 +390,14 @@ def skor_paneli(r):
     g1[3].metric(t("ind_vol"), n(r["vol"], 1))
     g2 = st.columns(4)
     g2[0].metric(t("ind_trend"), t("trend_" + r["trend"]) if isinstance(r["trend"], str) else "")
-    g2[1].metric(t("ind_ma20"), fiyat_metni(r["ma20"]))
-    g2[2].metric(t("ind_ma50"), fiyat_metni(r["ma50"]) if pd.notna(r["ma50"]) else "")
+    g2[1].metric(t("ind_ma20"), fm(r["ma20"]))
+    g2[2].metric(t("ind_ma50"), fm(r["ma50"]) if pd.notna(r["ma50"]) else "")
     kd = 6 if max(abs(r["macd"]), abs(r["macd_sig"])) < 0.01 else 3        # kucuk fiyatli (kripto) varliklarda MACD 0,000 gorunmesin
     g2[3].metric(t("ind_macd"), f"{n(r['macd'], kd)} / {n(r['macd_sig'], kd)}")
     g3 = st.columns(4)
     g3[0].metric(t("ind_52w"), n(r["pos52"], 1) if pd.notna(r["pos52"]) else "")
-    g3[1].metric(t("ind_h52"), fiyat_metni(r["h52"]) if pd.notna(r["h52"]) else "")
-    g3[2].metric(t("ind_l52"), fiyat_metni(r["l52"]) if pd.notna(r["l52"]) else "")
+    g3[1].metric(t("ind_h52"), fm(r["h52"]) if pd.notna(r["h52"]) else "")
+    g3[2].metric(t("ind_l52"), fm(r["l52"]) if pd.notna(r["l52"]) else "")
     g3[3].metric(t("ind_maxdd"), n(r["max_dd"], 1) if pd.notna(r["max_dd"]) else "")
     g4 = st.columns(4)
     vt = r["hacim_trendi"] if isinstance(r["hacim_trendi"], str) else "YOK"
@@ -415,14 +415,19 @@ def yorum_blogu(df, ad, para, anahtar, iid, aralik=None, gun=None):
             sonuc = YRM.analiz(dilim)
             if sonuc:
                 sonuc["donem_gun_sayisi"] = g
-            st.markdown(YRM.yorum(sonuc, ad or "", L, para))
+            st.markdown(YRM.yorum(sonuc, ad or "", L, para, 4 if anahtar == "fx" else None))
 
 
-def mum_paneli(iid, para, anahtar, ad=None):
+def mum_paneli(iid, para, anahtar, ad=None, yahoo=None):
     """Mum grafigi (hisse/fon: Yahoo, kripto: Bitvavo; ikisi de anlik) + hacim + istege bagli MA/Bollinger/RSI/MACD. Kaynak yoksa kapanis cizgisine duser."""
-    pazar = BV.pazar_adi(c_kripto_pazar(URL, int(iid)))
+    pazar = None if yahoo else BV.pazar_adi(c_kripto_pazar(URL, int(iid)))
     ohlc = None
-    if pazar:
+    if yahoo:                                   # doviz: sembol dogrudan verilir (EURUSD=X); fiyat gecmisi veritabaninda ECB kurudur
+        try:
+            ohlc = c_ohlc(yahoo)
+        except Exception:
+            ohlc = None
+    elif pazar:
         try:
             ohlc = c_ohlc_kripto(pazar)
         except Exception:
@@ -453,7 +458,8 @@ def mum_paneli(iid, para, anahtar, ad=None):
     macd, sinyal, hist = TG.macd_serisi(kapanis)
     kes = np.ones(len(x), dtype=bool)   # tum veri gonderilir; gorunen aralik tarayicida (tekerlek / surukleme) degisir
     ac = {k: ohlc[k].to_numpy()[kes] for k in ("open", "high", "low", "close", "volume")}
-    paneller = ["fiyat", "hacim"] + (["rsi"] if rsi_ac else []) + (["macd"] if macd_ac else [])
+    hacim_var = float(np.nan_to_num(ohlc["volume"].to_numpy(dtype=float)).sum()) > 0       # doviz mumlarinda hacim yok: panel acilmaz
+    paneller = ["fiyat"] + (["hacim"] if hacim_var else []) + (["rsi"] if rsi_ac else []) + (["macd"] if macd_ac else [])
     yuk = {"fiyat": 0.56, "hacim": 0.14, "rsi": 0.15, "macd": 0.15}
     toplam = sum(yuk[p] for p in paneller)
     fig = make_subplots(rows=len(paneller), cols=1, shared_xaxes=True, row_heights=[yuk[p] / toplam for p in paneller], vertical_spacing=0.025)
@@ -469,8 +475,9 @@ def mum_paneli(iid, para, anahtar, ad=None):
     if bb_ac:
         for seri, bad, bk in ((ust, t("chart_boll_up"), "boll_up"), (alt, t("chart_boll_lo"), "boll_lo")):     # iki bant ayri adla: imlec kutusunda hangisi oldugu belli olur
             fig.add_trace(go.Scatter(x=xs, y=seri.to_numpy()[kes], mode="lines", name=bad, line=dict(color="#7f9cc9", width=1, dash="dot"), hovertemplate=hv(bk, bad)), row=1, col=1)
-    fig.add_trace(go.Bar(x=xs, y=ac["volume"], name=t("chart_volume"), marker_color=T.RENK_HACIM), row=2, col=1)
-    sira = 3
+    if hacim_var:
+        fig.add_trace(go.Bar(x=xs, y=ac["volume"], name=t("chart_volume"), marker_color=T.RENK_HACIM), row=2, col=1)
+    sira = 3 if hacim_var else 2
     if rsi_ac:
         fig.add_trace(go.Scatter(x=xs, y=rsi.to_numpy()[kes], mode="lines", name=t("ind_rsi"), line=dict(color=T.RENK_CIZGI, width=1.3), hovertemplate=hv("rsi", t("ind_rsi"))), row=sira, col=1)
         for lv in (30, 70):
@@ -504,11 +511,13 @@ def fiyat_grafigi(iid, para, anahtar, ad=None):
     g = c_fiyat(URL, int(iid), DONEMLER[secim])
     if g.empty:
         st.info(t("no_data")); return
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.78, 0.22], vertical_spacing=0.03)
+    hacim_var = g["volume"].notna().any() and float(g["volume"].fillna(0).sum()) > 0       # doviz kurlarinda hacim yok: tek panel
+    fig = make_subplots(rows=2 if hacim_var else 1, cols=1, shared_xaxes=True, row_heights=[0.78, 0.22] if hacim_var else [1.0], vertical_spacing=0.03)
     fig.add_trace(go.Scatter(x=g["d"], y=g["close"], mode="lines", name=(str(ad)[:48] if ad else t("chart_price")), line=dict(color=T.RENK_CIZGI, width=1.8)), row=1, col=1)
-    fig.add_trace(go.Bar(x=g["d"], y=g["volume"], name=t("chart_volume"), marker_color=T.RENK_HACIM), row=2, col=1)
+    if hacim_var:
+        fig.add_trace(go.Bar(x=g["d"], y=g["volume"], name=t("chart_volume"), marker_color=T.RENK_HACIM), row=2, col=1)
     fig.update_xaxes(hoverformat=HOVER_TARIH.get(L, "%d.%m.%Y"))
-    fig.update_layout(height=430, margin=dict(l=10, r=10, t=10, b=10), showlegend=False, paper_bgcolor="#f0f4f8", plot_bgcolor="#ffffff",
+    fig.update_layout(height=430 if hacim_var else 340, margin=dict(l=10, r=10, t=10, b=10), showlegend=False, paper_bgcolor="#f0f4f8", plot_bgcolor="#ffffff",
                       hovermode="x unified")
     st.plotly_chart(fig, width="stretch", key="fig_" + anahtar)
     st.caption(t("ccy_price", c=para))
@@ -842,22 +851,45 @@ def sayfa_dividends():
         st.caption(t("bud_pick_hint"))
 
 
+def kur_metni(v):
+    """Doviz kuru: 100 ve ustu (JPY) 2, digerleri 4 ondalik (1,0850)."""
+    if v is None or pd.isna(v):
+        return ""
+    return n(v, 2 if abs(v) >= 100 else 4)
+
+
 def sayfa_fx():
     st.title(t("fx_title"))
-    k = c_kurlar(URL)
-    if k.empty:
+    f = c_doviz(URL)
+    if f.empty:
         st.warning(t("no_data")); return
-    k = k.assign(degisim=(k["rate"] / k["lag_rate"] - 1) * 100)
-    st.dataframe(pd.DataFrame({t("fx_pick"): k["currency"], t("col_rate"): k["rate"].map(lambda v: n(v, 4)), t("col_change"): k["degisim"].map(pc), t("col_date"): k["d"].map(dtm)}),
-                 hide_index=True, width="stretch")
-    p = st.selectbox(t("fx_pick"), list(k["currency"]), index=list(k["currency"]).index("USD") if "USD" in set(k["currency"]) else 0)
-    secim = st.radio(t("period"), list(DONEMLER), index=3, horizontal=True, format_func=t, key="per_fx")
-    g = c_kur_gecmis(URL, p, DONEMLER[secim])
-    if not g.empty:
-        fig = go.Figure(go.Scatter(x=g["d"], y=g["rate"], mode="lines", line=dict(color=T.RENK_CIZGI, width=1.8)))
-        fig.update_layout(height=360, margin=dict(l=10, r=10, t=10, b=10), paper_bgcolor="#f0f4f8", plot_bgcolor="#ffffff", hovermode="x unified")
-        st.plotly_chart(fig, width="stretch", key="fig_fx")
-    st.caption(t("fx_note"))
+    f = skorla(f)
+    f = f[f["mnemonic"].map(DV.yahoo_sembolu_mu)].copy()
+    f["para_adi"] = f["currency"].map(lambda c: t("cur_" + c))
+    ara = st.text_input(t("search"), key="doviz_ara")
+    d = f
+    if ara:
+        a = ara.strip().lower()
+        d = d[d["name"].str.lower().str.contains(a, regex=False) | d["currency"].str.lower().str.contains(a, regex=False) | d["para_adi"].str.lower().str.contains(a, regex=False)]
+    d = d.reset_index(drop=True)
+    st.caption(t("fx_note") + "  |  " + t("fx_count", n=n(len(d), 0)))
+    goster = pd.DataFrame({t("col_pair"): d["name"], t("col_currency"): d["para_adi"], t("col_rate"): d["price_raw"].map(kur_metni),
+                           t("col_d1"): d["d1"].map(pc), t("bud_col_r1"): d["ret1m"].map(pc), t("bud_col_r3"): d["ret3m"].map(pc), "RSI": d["rsi"].map(lambda v: n(v, 1)),
+                           t("bud_col_opt"): d["skor"].map(lambda v: n(v, 1)), t("col_signal"): d["sinyal"].map(sinyal_etiket), t("col_date"): d["price_date"].map(dtm)})
+    ayar = {t(k): st.column_config.TextColumn(t(k), alignment="right") for k in ("col_rate", "col_d1", "bud_col_r1", "bud_col_r3", "bud_col_opt")}
+    ayar["RSI"] = st.column_config.TextColumn("RSI", alignment="right")
+    ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), alignment="center")
+    sec = tablo_sec_ayarli(tablo_goster(goster), "fx", ayar)
+    if sec is not None:
+        r = d.iloc[sec]
+        st.subheader(f"{t('detail')}: {r['name']} ({r['para_adi']})")
+        if pd.isna(r["price_date"]):
+            st.info(t("no_data"))
+        else:
+            skor_paneli(r, ondalik=4)
+            mum_paneli(r["instrument_id"], r["currency"], "fx", f"{r['name']} ({r['para_adi']})", yahoo=DV.yahoo_sembol(r["mnemonic"]))
+    else:
+        st.caption(t("bud_pick_hint"))
 
 
 def saglik_icerik():

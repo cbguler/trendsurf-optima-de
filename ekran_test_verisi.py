@@ -5,6 +5,7 @@ import datetime as dt
 import random
 import sys
 
+import doviz_yukle
 import edgar_gecmis
 import edgar_yukle
 import evren_yukle
@@ -78,7 +79,7 @@ def yukle(dsn, seed=7):
     execute_values(cur, "insert into prices (instrument_id, d, close, volume) values %s", fiyatlar, page_size=5000)
     execute_values(cur, "insert into price_status (instrument_id, symbol, status, first_date, last_date, fetched_on, after_close, note) values %s", durum)
     # kurlar (1 EUR = x yabanci para)
-    kur = {"USD": 1.08, "CHF": 0.96, "GBP": 0.86, "JPY": 160.0, "SEK": 11.2, "NOK": 11.6}
+    kur = {"USD": 1.08, "CHF": 0.96, "GBP": 0.86, "JPY": 160.0, "SEK": 11.2, "NOK": 11.6, "AUD": 1.65, "CAD": 1.47, "NZD": 1.78, "DKK": 7.46, "CNY": 7.8}
     kur_satir = []
     for para, r0 in kur.items():
         r = r0
@@ -86,6 +87,7 @@ def yukle(dsn, seed=7):
             r *= 1 + rnd.gauss(0, 0.004)
             kur_satir.append((g, para, round(r, 5)))
     execute_values(cur, "insert into fx_rates (d, currency, rate) values %s", kur_satir, page_size=5000)
+    doviz_yukle.yaz(cur, bugun)                    # EUR/XXX doviz enstrumanlari + fiyatlar (fx_yukle'nin her yuklemeden sonra yaptigi)
     # temel veri: ilk 28 hisse icin (Yahoo benzeri); 29-35 eksik
     ful, durum_f = [], []
     hisseler = [e for e in enst if e[4] == "CS"]

@@ -20,6 +20,7 @@ import time
 import zipfile
 
 from saklama import kesim_tarihi
+import doviz_yukle
 
 URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.zip"
 UA = {"User-Agent": "Mozilla/5.0 (trendsurf-optima-de; veri-yukleme)"}
@@ -116,6 +117,14 @@ def calistir(url):
     except Exception as e:
         conn.rollback()
         print("HATA: yazma basarisiz (geri alindi):", type(e).__name__, str(e).splitlines()[0][:200])
+        return 1
+    try:
+        n_enst, n_fiyat = doviz_yukle.yaz(cur)
+        conn.commit()
+        print(f"Doviz varligi: {n_enst} enstruman, {n_fiyat} fiyat satiri yazildi/guncellendi")
+    except Exception as e:
+        conn.rollback()
+        print("HATA: doviz enstrumanlari yazilamadi (kurlar yazildi):", type(e).__name__, str(e).splitlines()[0][:200])
         return 1
     cur.execute("select count(*), count(distinct currency), min(d), max(d), pg_total_relation_size('fx_rates') from fx_rates")
     n, npara, ilk, son, boyut = cur.fetchone()

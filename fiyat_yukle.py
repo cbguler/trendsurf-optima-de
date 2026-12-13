@@ -185,7 +185,7 @@ def calistir(conn_url, pilot):
     pazartesi = bugun.weekday() == 0
     zorla = os.environ.get("FORCE_RETRY", "") == "1"
     cur.execute("select instrument_id, mnemonic, currency, instrument_type from instruments "
-                "where listed and mnemonic is not null and instrument_type <> 'CRYPTO'")
+                "where listed and mnemonic is not null and instrument_type not in ('CRYPTO','FX')")
     liste = sorted(cur.fetchall(), key=lambda r: (TUR_SIRASI.get(r[3], 9), r[0]))
     secili = ornekle(liste, pilot)
     cur.execute("select instrument_id, status, last_date, fetched_on, after_close from price_status")

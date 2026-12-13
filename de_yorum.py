@@ -265,14 +265,14 @@ def fiyat_bicim(v, dil):
     return _sayi(v, dil, 0 if a >= 1000 else 2 if a >= 1 else 4 if a >= 0.01 else 6)
 
 
-def yorum(t, ad, dil="tr", birim="EUR"):
+def yorum(t, ad, dil="tr", birim="EUR", ondalik=None):
     """analiz() sonucundan Markdown metni. t bos ise 'yeterli veri yok' mesaji."""
     s = M.get(dil, M["tr"])
     dil = dil if dil in M else "tr"
     if not t:
         return s["yetersiz"]
     b = birim
-    f = lambda x: fiyat_bicim(x, dil)
+    f = (lambda x: _sayi(float(x), dil, ondalik)) if ondalik else (lambda x: fiyat_bicim(x, dil))     # doviz kurlari sabit ondalik (1,0850)
     td = lambda d: tarih_uzun(d, dil)
     up = t["fiyat_ma_ustunde"]
     trend = s["trend_yukari"] if up else s["trend_asagi"]

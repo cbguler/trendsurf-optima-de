@@ -123,7 +123,7 @@ def mumlari_cek(market, son_gun, bugun_utc):
 SEMA_SQL = """
 alter table instruments drop constraint if exists instruments_instrument_type_check;
 alter table instruments add constraint instruments_instrument_type_check
-    check (instrument_type in ('CS','ETF','ETC','ETN','CRYPTO'));
+    check (instrument_type in ('CS','ETF','ETC','ETN','CRYPTO','FX'));
 """
 
 

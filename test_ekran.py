@@ -10,6 +10,7 @@ if not DSN:
 
 import de_veri as V
 import de_i18n as I
+import doviz_yukle as DVZ
 from streamlit.testing.v1 import AppTest
 
 SONUC = []
@@ -115,11 +116,23 @@ for dil in ("tr", "de", "en"):
     at.sidebar.radio[0].set_value("crypto").run()
     tb = [d.value for d in at.dataframe]
     ok(not at.exception and len(tb) == 1 and len(tb[0]) == 4, f"kriptolar {dil}: 4 kripto listelenir")
+    at.sidebar.radio[0].set_value("fx").run()
+    tb = [d.value for d in at.dataframe]
+    ok(not at.exception and len(tb) == 1 and len(tb[0]) == 11, f"doviz {dil}: 11 EUR paritesi listelenir (eski ECB kur tablosu degil)")
+    ok(len(tb) == 1 and tb[0].iloc[:, 0].astype(str).tolist() == [f"EUR/{p}" for p in DVZ.PARALAR], f"doviz {dil}: pariteler EUR/USD ... EUR/CNY sirasinda")
+    ok(len(tb) == 1 and I.t("cur_USD", dil) in set(tb[0].iloc[:, 1]) and I.t("cur_JPY", dil) in set(tb[0].iloc[:, 1]), f"doviz {dil}: para birimi adi secili dilde")
 at = AppTest.from_file("app.py", default_timeout=60)
 at.run()
 at.sidebar.radio[0].set_value("crypto").run()
 at.number_input[0].set_value(10 ** 12).run()
 ok(not at.exception and len(at.dataframe[0].value) == 0, "kriptolar: cok yuksek ciro esigi listeyi bosaltir, hata yok")
+
+# Doviz mumu: hacimsiz kaynakta hacim paneli acilmaz (EURUSD=X demo verisi hacimsiz); hacimli kaynakta (hisse) acilir
+import yahoo_ohlc as _YO
+_fx = _YO._sahte("EURUSD=X"); _hs = _YO._sahte("SAP.DE")
+ok(float(_fx["volume"].sum()) == 0 and 0.5 < float(_fx["close"].iloc[-1]) < 3 and float(_hs["volume"].sum()) > 0, "demo mum verisi: doviz hacimsiz ve kur seviyesinde, hisse hacimli")
+_src_app = open("app.py", encoding="utf-8").read()
+ok("hacim_var" in _src_app and 'if hacim_var:' in _src_app and "sira = 3 if hacim_var else 2" in _src_app, "mum paneli: hacim yoksa hacim paneli ve satir kaymasi kodda ele alinmis")
 
 # Grafik donemi ilk acilista 90 gun (3 ay)
 at = AppTest.from_file("app.py", default_timeout=60)

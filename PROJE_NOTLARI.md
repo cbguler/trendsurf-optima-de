@@ -590,3 +590,12 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Boyut: bayraklar 35x19 px (ilk surumun yarisi), logonun altinda ortali (5 sutun: kenarlar bos, ortadaki uc sutun bayrak); "Dil" etiketi de ortali; secili cerceve 2 px.
 - Dil artik secim kutusu degil duz oturum anahtari (`dil`); tiklama callback ile yazilir, kayitli dil tercihi (`_dil_bekle`) ve test altyapisi aynen calisir. Ayarlar'daki "Varsayilan dil" secim kutusu (metin adli) korundu.
 - Test: test_ekran 138/138 (dugme sirasi, her bayragin dili degistirmesi, sayfanin korunmasi); gercek tarayicida bayraklarin cizildigi ve dilin degistigi dogrulandi.
+
+## faz4-doviz (13 Aralik 2026)
+- Doviz artik TV'deki gibi finansal varlik: 11 parite (EUR/USD, GBP, CHF, JPY, AUD, CAD, NZD, NOK, SEK, DKK, CNY) `instruments` tablosunda `instrument_type='FX'` olarak tutulur (id 2_100_000_001 ve sonrasi, isin "FXEUR"+kod, mnemonic "EUR"+kod; kripto icin 2_000_000_000 tabani ayriydi). Kapanis fiyati `prices` tablosunda, kaynak ECB referans kuru (1 EUR = x yabanci para); hacim NULL.
+- Besleme: `doviz_yukle.yaz()` her `fx_yukle.py` calismasinda ECB verisi `fx_rates`e yazildiktan sonra cagrilir (artimli: son kayittan 10 gun geriden, ECB duzeltmeleri yayilir; tekrar calistirmak degisiklik uretmez). Skorlar mevcut gunluk `skor_hesapla` ile hesaplanir (FX ayri volatilite grubu, hacim trendi "YOK"). Ilk gercek skorlar: fx_yukle calistiktan sonraki skor_hesapla'da olusur.
+- `instrument_type` check kisitina 'FX' eklendi (`doviz_yukle.SEMA_SQL`, evren_yukle, kripto_yukle ayni listeyi kullanir). `evren_yukle` ve `fiyat_yukle` FX'i ve kriptoyu atlar (Xetra'ya ait degiller).
+- Sayfa: arama kutusu + tablo (Parite, Para Birimi, Kur, 1G/1A/3A, RSI, Optima, Sinyal, Tarih); satir secilince Optima Skor paneli (kur 4 hane, JPY ve >=100 icin 2 hane), mum grafigi ve "Grafigi Yorumla". Mum verisi Yahoo'dan anlik cekilir (EURUSD=X ... ), veritabaninda saklanmaz; hacim yoksa hacim paneli acilmaz. Not: Yahoo mumlari ile ECB kapanislari kucuk farklar gosterebilir (hisselerde DB kapanisi ile canli veri farki gibi).
+- Yorum (`de_yorum.yorum`) doviz icin 4 ondalik kullanir (`ondalik` parametresi).
+- BUTCE OPTIMIZASYONU HENUZ DOVIZI ICERMIYOR: `de_kategori.kategori` FX icin "bilinmeyen tur" dondurur, optimizasyon disinda kalir. Dahil etmek icin risk seviyesi basina kategori agirligi, kesirli tutar ve likidite filtresi istisnasi Bahri'nin kararini gerektirir (tahmin edilmedi).
+- Test: test_doviz_yukle 16/16, test_ekran 149/149 (11 satir, sira, dile gore para adi, hacimsiz demo mum).

@@ -136,6 +136,11 @@ def fonlar(url):
     return _sorgu(url, FON_SQL, (list(FON_TURLERI),))
 
 
+def doviz(url):
+    """ECB kurlarindan turetilen EUR/XXX doviz enstrumanlari (tur 'FX'): son kur, onceki kura gore gunluk degisim."""
+    return _sorgu(url, FON_SQL, (["FX"],)).sort_values("instrument_id").reset_index(drop=True)       # kimlik sirasi = doviz_yukle.PARALAR (USD ilk)
+
+
 def kripto_pazar(url, instrument_id):
     """Kripto enstrumani icin isin ('BITVAVO:BTC-EUR'); kripto degilse None."""
     d = _sorgu(url, "select isin from instruments where instrument_id = %s and instrument_type = 'CRYPTO'", (int(instrument_id),))

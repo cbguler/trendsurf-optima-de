@@ -44,11 +44,12 @@ def _sahte(sembol):
     """YALNIZ gelistirme (EKRAN_DEMO=1): ag olmadan deterministik sentetik mum verisi."""
     rng = np.random.default_rng(abs(hash(sembol)) % (2 ** 32))
     gunler = pd.bdate_range(end=dt.date.today(), periods=500)
-    c = 100 * np.exp(np.cumsum(rng.normal(0, 0.015, len(gunler))))
+    doviz = sembol.endswith("=X")                       # doviz: kur seviyesinde fiyat, dusuk oynaklik, hacim yok (Yahoo doviz mumlarinda hacim 0)
+    c = (1.1 if doviz else 100) * np.exp(np.cumsum(rng.normal(0, 0.004 if doviz else 0.015, len(gunler))))
     o = c * (1 + rng.normal(0, 0.004, len(gunler)))
     h = np.maximum(o, c) * (1 + abs(rng.normal(0, 0.006, len(gunler))))
     l = np.minimum(o, c) * (1 - abs(rng.normal(0, 0.006, len(gunler))))
-    return pd.DataFrame({"d": [x.date() for x in gunler], "open": o, "high": h, "low": l, "close": c, "volume": rng.integers(1000, 90000, len(gunler)).astype(float)})
+    return pd.DataFrame({"d": [x.date() for x in gunler], "open": o, "high": h, "low": l, "close": c, "volume": np.zeros(len(gunler)) if doviz else rng.integers(1000, 90000, len(gunler)).astype(float)})
 
 
 def getir(sembol, menzil="2y"):
