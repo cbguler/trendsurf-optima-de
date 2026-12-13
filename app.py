@@ -192,17 +192,17 @@ def butce_girisleri():
     with st.sidebar:
         st.divider()
         st.markdown(f"**{t('bud_amount')}**")
-        metin = st.text_input("butce", value=str(st.session_state.get("butce_val", 20000)), label_visibility="collapsed",
+        metin = st.text_input("butce", value=str(st.session_state.get("butce_val", 500)), label_visibility="collapsed",
                               placeholder=t("bud_placeholder"), key="butce_input")
         try:
             butce = max(int(metin.replace(".", "").replace(",", "").replace(" ", "")), 0)
             st.session_state["butce_val"] = butce
         except ValueError:
-            butce = int(st.session_state.get("butce_val", 20000))
+            butce = int(st.session_state.get("butce_val", 500))
         if butce > 0:
             st.caption(t("bud_selected", tutar=n(butce, 0)))
         risk = st.select_slider(t("bud_risk"), options=list(O.RISK_AGIRLIK), value="Orta", format_func=lambda k: t("risk_" + k), key="bud_risk_v")
-        max_varlik = st.slider(t("bud_max"), min_value=2, max_value=30, value=10, step=1, help=t("bud_max_help"), key="bud_max_v")
+        max_varlik = st.slider(t("bud_max"), min_value=2, max_value=30, value=5, step=1, help=t("bud_max_help"), key="bud_max_v")
         st.markdown(f"**{t('strat_title')}**")
         if "strateji_v" not in st.session_state and KULLANICI and KULLANICI.get("strategy") in O.STRATEJILER:
             st.session_state["strateji_v"] = KULLANICI["strategy"]       # kayitli varsayilan strateji
@@ -212,8 +212,16 @@ def butce_girisleri():
 
 
 def adet_metni(miktar, kesirli):
+    """Yalniz GOSTERIM: kesirli adette (kripto) buyuk adetlerde virgulden sonrasi kisaltilir (sutuna sigsin); hesaplar tam hassasiyetli miktarla yapilir."""
     if kesirli:
-        s = f"{miktar:.8f}".rstrip("0").rstrip(".")
+        m = float(miktar)
+        if m >= 1000:
+            return n(m, 0)
+        if m >= 10:
+            return n(m, 2)
+        if m >= 1:
+            return n(m, 4)
+        s = f"{m:.8f}".rstrip("0").rstrip(".")
         return s if L == "en" else s.replace(".", ",")
     return n(miktar, 0)
 

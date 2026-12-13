@@ -626,3 +626,8 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Secim kurallari ayni (Trend-Risk: AL kapisi + 3A getiri/vol; Optimal ve Kategorik dagilim: kendi kurallari). Doviz AL adayi yoksa yeri Nakit ETF ile dolar (mevcut mekanizma).
 - Ana sayfada doviz satirina tiklaninca detay: Optima skor paneli (4 hane) + Yahoo mum grafigi (EURXXX=X).
 - Bahri'nin tarayicida dogruladigi sinyal/puan kurallari degismedi. Test: test_de_optimizasyon 46/46, test_ekran 161/161.
+
+## faz4-varsayilan (13 Aralik 2026)
+- Baslangic degerleri: Butce 500 EUR (eskiden 20.000), Max Varlik Sayisi 5 (eskiden 10); Risk Toleransi Orta kaldi. (Bahri "Risk toleransi 500 EUR" dedi; 500 EUR butce olarak uygulandi.)
+- Birim sutunu: kesirli adet (kripto) YALNIZ gosterimde kisaltilir: >=1000 tam sayi, >=10 iki hane, >=1 dort hane, <1 sekiz haneye kadar (sondaki sifirlar atilir); hesaplar (`optimize`) 8 haneli tam hassasiyetli miktari kullanmaya devam eder.
+- Test: test_ekran 168/168.

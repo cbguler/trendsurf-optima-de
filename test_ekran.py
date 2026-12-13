@@ -74,7 +74,10 @@ for dil in ("tr", "de", "en"):
         ok(bas[3:9] == {"tr": ["3A %", "1A %", "RSI", "Optima", "Trend-Risk", "Sinyal"], "de": ["3M %", "1M %", "RSI", "Optima", "Trend-Risiko", "Signal"], "en": ["3M %", "1M %", "RSI", "Optima", "Trend-Risk", "Signal"]}[dil], f"butce tablosu {dil}: baslik sirasi")
         ok(bas[-3:] == {"tr": ["Birim", "Fiyat €", "Tutar €"], "de": ["Stück", "Kurs €", "Betrag €"], "en": ["Units", "Price €", "Amount €"]}[dil], f"butce tablosu {dil}: Birim, Fiyat, Tutar en sagda")
         tutar = bt[bt.columns[-1]].map(lambda v: float(str(v).replace(".", "").replace(",", ".") if dil != "en" else str(v).replace(",", "")))
-        ok(float(tutar.sum()) <= 20000.0 + 1e-6, f"butce tablosu {dil}: toplam tutar butceyi asmaz ({tutar.sum():.2f})")
+        ok(float(tutar.sum()) <= 500.0 + 1e-6, f"butce tablosu {dil}: toplam tutar butceyi asmaz ({tutar.sum():.2f})")
+        ok(len(bt) <= 5, f"butce tablosu {dil}: varsayilan en cok 5 varlik ({len(bt)})")
+    ok([x.value for x in at.text_input if x.key == "butce_input"] == ["500"] and [x.value for x in at.slider if x.key == "bud_max_v"] == [5]
+       and [x.value for x in at.select_slider if x.key == "bud_risk_v"] == ["Orta"], f"varsayilanlar {dil}: butce 500, max varlik 5, risk Orta")
 at = AppTest.from_file("app.py", default_timeout=60)
 at.run()
 ok(sum("<svg" in m.value for m in at.markdown) >= 2, "iki pasta grafik (kategori dagilimi, skor bilesimi) cizildi")
@@ -136,6 +139,15 @@ at.sidebar.radio[0].set_value("crypto").run()
 at.number_input[0].set_value(10 ** 12).run()
 ok(not at.exception and len(at.dataframe[0].value) == 0, "kriptolar: cok yuksek ciro esigi listeyi bosaltir, hata yok")
 
+# adet_metni: kesirli adet YALNIZ gosterimde kisaltilir (uygulamadaki fonksiyon kaynak koddan alinip denenir)
+import re as _re
+_src = open("app.py", encoding="utf-8").read()
+_m = _re.search(r"def adet_metni\(miktar, kesirli\):.*?\n\n\n", _src, _re.S)
+_ns = {"L": "tr", "n": lambda x, d=2: f"{x:,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".")}
+exec(_m.group(0), _ns)
+_a = _ns["adet_metni"]
+ok(_a(83368.07002918, True) == "83.368" and _a(15.12966883, True) == "15,13" and _a(2.34567891, True) == "2,3457" and _a(0.02301234, True) == "0,02301234" and _a(17, False) == "17",
+   f"adet_metni: buyuk kesirli adet kisaltilir, kucuk adet tam hassasiyetle gosterilir: {_a(83368.07002918, True)}, {_a(15.12966883, True)}, {_a(2.34567891, True)}, {_a(0.02301234, True)}")
 # Doviz mumu: hacimsiz kaynakta hacim paneli acilmaz (EURUSD=X demo verisi hacimsiz); hacimli kaynakta (hisse) acilir
 import yahoo_ohlc as _YO
 _fx = _YO._sahte("EURUSD=X"); _hs = _YO._sahte("SAP.DE")
