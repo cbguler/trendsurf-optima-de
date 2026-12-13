@@ -53,6 +53,7 @@ def _css(secili):
             f"[data-testid=\"stSidebar\"] .st-key-bayrak_{k} button:hover{{opacity:1;border-color:#1b2a4a!important;}}"
             f"[data-testid=\"stSidebar\"] .st-key-bayrak_{k} button *{{font-size:0!important;color:transparent!important;}}"
         )
+    kural.append("[data-testid=\"stSidebar\"] [class*=\"st-key-bayrak_\"]:not([class*=\"dugme\"]){align-items:center!important;}")
     kural.append(f"[data-testid=\"stSidebar\"] .st-key-bayrak_{secili} button{{outline:2px solid #1b2a4a;outline-offset:1px;border-color:#1b2a4a!important;}}")
     return "<style>" + "".join(kural) + "</style>"
 
@@ -65,8 +66,8 @@ def goster():
     """Kenar cubugunda yan yana uc bayrak; tiklanan bayragin dili 'dil' oturum anahtarina yazilir."""
     secili = st.session_state.get("dil", "tr")
     st.markdown(_css(secili), unsafe_allow_html=True)
-    st.caption(I.t("language", secili))
-    for kolon, k in zip(st.columns([1, 1, 1, 3.2], gap="small")[:len(SIRA)], SIRA):
+    st.markdown(f"<div style='text-align:center;color:#5b6b8a;font-size:.85rem;margin-bottom:2px'>{I.t('language', secili)}</div>", unsafe_allow_html=True)
+    for kolon, k in zip(st.columns([1.15, 1, 1, 1, 1.15], gap="small")[1:4], SIRA):
         with kolon:
             with st.container(key=f"bayrak_{k}"):
                 st.button(ETIKET[k], key=f"bayrak_dugme_{k}", on_click=_sec, args=(k,))

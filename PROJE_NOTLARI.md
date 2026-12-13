@@ -587,6 +587,6 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 ## faz4-bayrak (13 Aralik 2026)
 - Dil secimi: kenar cubugundaki acilir kutu yerine yan yana uc bayrak dugmesi (soldan saga Alman, Ingiliz, Turk); tiklanan bayragin dili secilir, secili bayrak koyu cerceveli, digerleri soluk. Giris/kayit ekraninda da gorunur (kenar cubugu giristen once cizilir).
 - Yeni modul `de_bayrak.py`: bayraklar emoji degil, satir ici SVG'dir (Windows'ta bayrak emojileri "DE/GB/TR" harfleri olarak gorunur; projede emoji de kullanilmaz). SVG'ler dugmenin CSS arka plani olarak verilir; dugme metni gorunmez ama erisilebilirlik icin dil adini tasir. Turk bayragi geometrisi bayrak yasasi insa sheet'ine gore (hilal r=1/4 ve 1/5, yildiz hilale dogru bir uc).
-- Boyut: bayraklar 35x19 px (ilk surumun yarisi), dar sutunlarda yan yana; secili cerceve 2 px.
+- Boyut: bayraklar 35x19 px (ilk surumun yarisi), logonun altinda ortali (5 sutun: kenarlar bos, ortadaki uc sutun bayrak); "Dil" etiketi de ortali; secili cerceve 2 px.
 - Dil artik secim kutusu degil duz oturum anahtari (`dil`); tiklama callback ile yazilir, kayitli dil tercihi (`_dil_bekle`) ve test altyapisi aynen calisir. Ayarlar'daki "Varsayilan dil" secim kutusu (metin adli) korundu.
 - Test: test_ekran 138/138 (dugme sirasi, her bayragin dili degistirmesi, sayfanin korunmasi); gercek tarayicida bayraklarin cizildigi ve dilin degistigi dogrulandi.
