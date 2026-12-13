@@ -210,7 +210,7 @@ _M = {
     "col_quality": ("Veri Kalitesi", "Datenqualität", "Data quality"),
     "col_currency": ("Para Birimi", "Währung", "Currency"),
     "col_type": ("Tür", "Typ", "Type"),
-    "col_rate": ("Kur", "Kurs", "Rate"),
+    "col_rate": ("Fiyat", "Preis", "Price"),
     "col_change": ("Değişim %", "Änderung %", "Change %"),
     "q_ok": ("Güvenilir", "Verlässlich", "Reliable"),
     "q_adr": ("ADR şüphesi", "ADR-Verdacht", "ADR suspected"),

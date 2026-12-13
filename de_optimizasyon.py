@@ -114,6 +114,14 @@ def _risk_basina_getiri(d: pd.DataFrame, vol_taban: float = 1.0) -> pd.Series:
     return d["Ret3M"].map(_sayi).astype(float) / vol.astype(float)
 
 
+def trend_risk_puani(ret3m, vol) -> pd.Series:
+    """Bir listedeki TUM varliklar icin Trend-Risk puani (0-100, en iyi 100): risk basina getiri (Ret3M / max(Vol, 1), vol bilinmiyorsa 30)
+    sirasinin yuzdeligi; havuz() ile ayni formul. Ret3M bilinmeyen satir NaN alir. Girdi: ayni indeksli iki seri."""
+    d = pd.DataFrame({"Ret3M": pd.Series(ret3m), "Vol": pd.Series(vol)})
+    m = _risk_basina_getiri(d)
+    return (m.rank(method="max", pct=True) * 100).round(1)
+
+
 def havuz(d_evren: pd.DataFrame, cat: str, en_yeni_gun=None) -> pd.DataFrame:
     """Bir kategorinin Trend-Risk aday havuzu: _m (risk basina getiri), _tr (0-100), _m azalan sirali."""
     d = _on_suz(d_evren, cat, en_yeni_gun)

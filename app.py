@@ -872,11 +872,13 @@ def sayfa_fx():
         a = ara.strip().lower()
         d = d[d["name"].str.lower().str.contains(a, regex=False) | d["currency"].str.lower().str.contains(a, regex=False) | d["para_adi"].str.lower().str.contains(a, regex=False)]
     d = d.reset_index(drop=True)
+    d["tr_puan"] = O.trend_risk_puani(d["ret3m"], d["vol"])
     st.caption(t("fx_note") + "  |  " + t("fx_count", n=n(len(d), 0)))
     goster = pd.DataFrame({t("col_pair"): d["name"], t("col_currency"): d["para_adi"], t("col_rate"): d["price_raw"].map(kur_metni),
                            t("col_d1"): d["d1"].map(pc), t("bud_col_r1"): d["ret1m"].map(pc), t("bud_col_r3"): d["ret3m"].map(pc), "RSI": d["rsi"].map(lambda v: n(v, 1)),
-                           t("bud_col_opt"): d["skor"].map(lambda v: n(v, 1)), t("col_signal"): d["sinyal"].map(sinyal_etiket), t("col_date"): d["price_date"].map(dtm)})
-    ayar = {t(k): st.column_config.TextColumn(t(k), alignment="right") for k in ("col_rate", "col_d1", "bud_col_r1", "bud_col_r3", "bud_col_opt")}
+                           t("bud_col_opt"): d["skor"].map(lambda v: n(v, 1)),
+                           t("bud_col_trs"): d["tr_puan"].map(lambda v: n(v, 1)), t("col_signal"): d["sinyal"].map(sinyal_etiket)})
+    ayar = {t(k): st.column_config.TextColumn(t(k), alignment="right") for k in ("col_rate", "col_d1", "bud_col_r1", "bud_col_r3", "bud_col_opt", "bud_col_trs")}
     ayar["RSI"] = st.column_config.TextColumn("RSI", alignment="right")
     ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), alignment="center")
     sec = tablo_sec_ayarli(tablo_goster(goster), "fx", ayar)

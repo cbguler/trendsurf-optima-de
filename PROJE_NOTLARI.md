@@ -604,3 +604,10 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Sorun: logo kutusu sabit 230 px ve sola dayaliydi, bayraklar ise kenar cubugunun tam ortasindaydi; kenar cubugu genisligi tarayicida farkli olunca (ornegin 380 px) bayraklar logonun sagina kayiyordu.
 - Cozum: logo kutusu (`de_logo.py` `.tl-kutu`) kenar cubugu icerik genisligini kaplar, gorseller kutuda %50'ye ortalanir; bayraklar tek satirda sabit 35 px'lik uc sutun, aralarinda 12 px, satir ortali (`de_bayrak.py`). Boylece logo (yazi TRENDSURF logonun tam genisligidir) ve bayrak grubu ayni dikey eksende ortalanir.
 - Olculdu: kenar cubugu 300 px'te logo merkezi 150 / bayrak grubu 150; 380 px'te 190 / 190. Test: test_ekran 138/138.
+
+## faz4-doviz-sutunlar (13 Aralik 2026)
+- Doviz tablosu: "Kur" sutunu "Fiyat" oldu (yalniz doviz tablosunda), "Fiyat Tarihi" sutunu kaldirildi, Optima'dan sonra "Trend-Risk" sutunu eklendi (sira: ... Optima, Trend-Risk, Sinyal).
+- Trend-Risk puani (`de_optimizasyon.trend_risk_puani`): 3 aylik getiri / max(volatilite, 1) siralamasinin listedeki TUM 11 parite icindeki yuzdeligi (en iyi 100); butce havuzundaki formulle ayni, fark yalniz kapsam (havuz yalniz AL adaylarini siralar, doviz tablosu hepsini).
+- Sinyal kurali DEGISMEDI (tum varliklarda ayni): fiyat < 0,98 x MA20 -> SAT; fiyat > MA60 ve 3 aylik getiri > 0 -> AL; digerleri TUT. Sinyal Optima skoruna bagli degildir; Optima genel durum ozetidir, secim ve sinyali belirlemez (Bahri bu kurali korumayi secti).
+- Fiyat gunu: ECB yalniz TARGET is gunlerinde kur yayimlar; hafta sonu ve tatilde son is gununun kuru gorunur.
+- Test: test_ekran 155/155, test_de_optimizasyon 34/34.
