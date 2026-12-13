@@ -119,10 +119,16 @@ for dil in ("tr", "de", "en"):
     at.sidebar.radio[0].set_value("fx").run()
     tb = [d.value for d in at.dataframe]
     ok(not at.exception and len(tb) == 1 and len(tb[0]) == 11, f"doviz {dil}: 11 EUR paritesi listelenir (eski ECB kur tablosu degil)")
-    ok(len(tb) == 1 and tb[0].iloc[:, 0].astype(str).tolist() == [f"EUR/{p}" for p in DVZ.PARALAR], f"doviz {dil}: pariteler EUR/USD ... EUR/CNY sirasinda")
+    ok(len(tb) == 1 and sorted(tb[0].iloc[:, 0].astype(str).tolist()) == sorted(f"EUR/{p}" for p in DVZ.PARALAR), f"doviz {dil}: 11 paritenin hepsi listede")
     _k = list(tb[0].columns) if len(tb) == 1 else []
     ok(I.t("col_date", dil) not in _k and _k[2:3] == [I.t("col_rate", dil)] and I.t("col_rate", dil) in ("Fiyat", "Preis", "Price"), f"doviz {dil}: fiyat tarihi sutunu yok, kur sutunu 'Fiyat' adinda")
     ok(_k[-3:] == [I.t("bud_col_opt", dil), I.t("bud_col_trs", dil), I.t("col_signal", dil)], f"doviz {dil}: Optima'dan sonra Trend-Risk, sonra Sinyal sutunu: {_k[-3:]}")
+    if len(tb) == 1:
+        _t = tb[0]; _tr = _t[I.t("bud_col_trs", dil)].astype(str).str.strip(); _sg = _t[I.t("col_signal", dil)].astype(str)
+        _al = _sg == I.t("sig_AL", dil); _tr_var = ~_tr.isin(["", "-", "nan", "None"])
+        _deg = [float(x.replace(".", "").replace(",", ".")) if dil != "en" else float(x) for x in _tr[_tr_var]]
+        ok(bool((_al == _tr_var).all()), f"doviz {dil}: Trend-Risk puani yalniz AL sinyalli satirlarda")
+        ok(_deg == sorted(_deg, reverse=True) and (_tr_var.iloc[:len(_deg)].all() if len(_deg) else True), f"doviz {dil}: tablo Trend-Risk puanina gore azalan; puansizlar altta ({_deg})")
     ok(len(tb) == 1 and I.t("cur_USD", dil) in set(tb[0].iloc[:, 1]) and I.t("cur_JPY", dil) in set(tb[0].iloc[:, 1]), f"doviz {dil}: para birimi adi secili dilde")
 at = AppTest.from_file("app.py", default_timeout=60)
 at.run()

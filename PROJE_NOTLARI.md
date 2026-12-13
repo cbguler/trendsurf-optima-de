@@ -611,3 +611,9 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Sinyal kurali DEGISMEDI (tum varliklarda ayni): fiyat < 0,98 x MA20 -> SAT; fiyat > MA60 ve 3 aylik getiri > 0 -> AL; digerleri TUT. Sinyal Optima skoruna bagli degildir; Optima genel durum ozetidir, secim ve sinyali belirlemez (Bahri bu kurali korumayi secti).
 - Fiyat gunu: ECB yalniz TARGET is gunlerinde kur yayimlar; hafta sonu ve tatilde son is gununun kuru gorunur.
 - Test: test_ekran 155/155, test_de_optimizasyon 34/34.
+
+## faz4-doviz-sira (13 Aralik 2026)
+- Sorun: Trend-Risk puani 11 paritenin hepsi arasinda siralaniyordu (goreceli), sinyal ise mutlak AL kapisindan (fiyat > MA60 ve Ret3M > 0) geciyordu; bu yuzden yuksek puanli bir parite TUT olabiliyordu (ornegin getirisi 0 olan EUR/DKK).
+- Cozum: `trend_risk_puani(..., uygun=...)` yuzdeligi yalniz uygun (sinyali AL) olanlar arasinda hesaplar, digerlerine puan yazilmaz (butce havuzuyla ayni mantik). Puani gorunen her parite AL'dir.
+- Doviz tablosu artik Trend-Risk puanina gore azalan siralanir; puansiz pariteler altta, kendi aralarinda sabit liste sirasiyla (USD, GBP, ...). Eskiden sabit liste sirasiydi.
+- Test: test_ekran 161/161, test_de_optimizasyon 35/35.

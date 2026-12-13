@@ -114,11 +114,14 @@ def _risk_basina_getiri(d: pd.DataFrame, vol_taban: float = 1.0) -> pd.Series:
     return d["Ret3M"].map(_sayi).astype(float) / vol.astype(float)
 
 
-def trend_risk_puani(ret3m, vol) -> pd.Series:
-    """Bir listedeki TUM varliklar icin Trend-Risk puani (0-100, en iyi 100): risk basina getiri (Ret3M / max(Vol, 1), vol bilinmiyorsa 30)
-    sirasinin yuzdeligi; havuz() ile ayni formul. Ret3M bilinmeyen satir NaN alir. Girdi: ayni indeksli iki seri."""
+def trend_risk_puani(ret3m, vol, uygun=None) -> pd.Series:
+    """Trend-Risk puani (0-100, en iyi 100): risk basina getiri (Ret3M / max(Vol, 1), vol bilinmiyorsa 30) sirasinin yuzdeligi; havuz() ile ayni formul.
+    `uygun` (ayni indeksli bool seri, ornegin sinyali AL olanlar) verilirse yuzdelik YALNIZ uygun olanlar arasinda hesaplanir ve uygun olmayanlar NaN alir
+    (butce havuzundaki gibi: puani olan her varlik AL kapisindan gecmistir). Verilmezse tum satirlar siralanir. Ret3M bilinmeyen satir NaN alir."""
     d = pd.DataFrame({"Ret3M": pd.Series(ret3m), "Vol": pd.Series(vol)})
     m = _risk_basina_getiri(d)
+    if uygun is not None:
+        m = m.where(pd.Series(uygun, index=d.index).fillna(False).astype(bool))
     return (m.rank(method="max", pct=True) * 100).round(1)
 
 

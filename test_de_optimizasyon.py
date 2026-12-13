@@ -146,5 +146,7 @@ ok([r["ticker"] for r in O.optimize(dp, 1000.0, {"Hisse": 1.0}, 2, GUN, "kuresel
 _p = O.trend_risk_puani(pd.Series([10.0, 5.0, -4.0, None]), pd.Series([20.0, 5.0, 10.0, 10.0]))
 ok(list(_p.iloc[:3]) == [66.7, 100.0, 33.3] and pd.isna(_p.iloc[3]), f"trend_risk_puani: sira ve bilinmeyen getiri NaN: {list(_p)}")
 ok(float(O.trend_risk_puani(pd.Series([2.0]), pd.Series([None])).iloc[0]) == 100.0, "trend_risk_puani: tek varlik 100, vol bilinmiyorsa 30 varsayilir")
+_u = O.trend_risk_puani(pd.Series([10.0, 5.0, -4.0, 8.0]), pd.Series([20.0, 5.0, 10.0, 10.0]), uygun=pd.Series([True, True, False, True]))
+ok(list(_u.iloc[[0, 1, 3]]) == [33.3, 100.0, 66.7] and pd.isna(_u.iloc[2]), f"trend_risk_puani(uygun): yuzdelik yalniz uygunlar arasinda, digerleri NaN: {list(_u)}")
 print(f"{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)
