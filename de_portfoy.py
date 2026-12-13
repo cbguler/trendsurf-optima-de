@@ -12,13 +12,12 @@ import de_auth as A
 
 VARLIK_SQL = """
 select i.instrument_id, i.mnemonic, i.name, i.instrument_type as tur, i.currency, px.d as fiyat_tarihi,
-       case when i.instrument_type = 'FX' then 1.0 / px.close
-            when i.instrument_type = 'CRYPTO' or i.currency = 'EUR' then px.close
+       case when i.instrument_type = 'CRYPTO' or i.currency = 'EUR' then px.close
             else px.close / fp.rate end as price_eur
 from instruments i
 join lateral (select d, close from prices where instrument_id = i.instrument_id and close > 0 order by d desc limit 1) px on true
 left join lateral (select r.rate from fx_rates r where r.currency = i.currency and r.d <= px.d order by r.d desc limit 1) fp on true
-where i.listed and (i.instrument_type in ('FX', 'CRYPTO') or i.currency = 'EUR' or fp.rate is not null)
+where i.listed and (i.instrument_type = 'CRYPTO' or i.currency = 'EUR' or fp.rate is not null)
 order by i.instrument_type, i.name
 """
 

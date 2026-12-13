@@ -40,6 +40,18 @@ def ayristir(j):
     return df
 
 
+def tersle(df):
+    """EURXXX mumlarini XXX/EUR yonune cevirir (1/x): yeni yuksek = 1/eski dusuk, yeni dusuk = 1/eski yuksek; hacim 0/bos kalir. Sifir/negatif fiyat satiri atilir."""
+    if df is None or df.empty:
+        return df
+    d = df.copy()
+    gecerli = (d[["open", "high", "low", "close"]] > 0).all(axis=1)
+    d = d[gecerli].copy()
+    o, h, l, c = d["open"], d["high"], d["low"], d["close"]
+    d["open"], d["high"], d["low"], d["close"] = 1.0 / o, 1.0 / l, 1.0 / h, 1.0 / c
+    return d.reset_index(drop=True)
+
+
 def _sahte(sembol):
     """YALNIZ gelistirme (EKRAN_DEMO=1): ag olmadan deterministik sentetik mum verisi."""
     rng = np.random.default_rng(abs(hash(sembol)) % (2 ** 32))

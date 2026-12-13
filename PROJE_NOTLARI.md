@@ -640,4 +640,17 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Tablo: Kod, Ad, Tur, Alim Tarihi, Miktar, Maliyet EUR (birim), Guncel EUR, Deger EUR, K/Z EUR, K/Z %, Optima, Trend-Risk (kategori havuzunda AL adayi ise), Sinyal; altinda toplam maliyet/deger/K-Z. Satir secilince duzeltme formu, silme (onayli), Optima skor paneli ve mum grafigi (doviz icin 4 hane + Yahoo).
 - Fiyati bulunamayan (listeden cikmis) enstrumanlar tabloda gorunur, toplamlara dahil edilmez.
 - Test: test_de_portfoy 46/46 (veri katmani), test_ekran 179/179.
-- ACIK KONU (Bahri'ya soruldu): doviz skorlari/sinyalleri EUR/XXX kuru uzerinden hesaplaniyor; XXX satin alan icin yon ters (EUR/AUD yukseliyorsa AUD degeri DUSUYOR). Karar bekliyor.
+- (Cozuldu: faz4-doviz-yon bolumune bak.)
+
+
+## faz4-doviz-yon (13.12.2026) - Doviz yonu: XXX/EUR (1 birim XXX'in avro fiyati)
+Sorun: doviz fiyati ECB kuru (1 EUR = rate XXX) olarak saklaniyordu; skor/sinyal/butce bu seri uzerinden calisinca yukselen EUR/AUD (AL) aslinda AUD'nin DEGER KAYBETMESI demekti ve
+optimizasyon dusen para birimini aliyordu. Bahri onayi: "uygundur" (XXX'in avro fiyati, TV'deki USD/TRY mantigi).
+- `doviz_yukle`: mnemonic 'USDEUR', ad 'USD/EUR', isin 'FXUSDEUR', currency 'EUR'; `prices.close = (1.0 / rate)::real`; `para_kodu(mnem)` (USDEUR -> USD), `yahoo_sembol('USDEUR') = 'EURUSD=X'` (Yahoo'nun standart cifti; eski 'EURUSD' mnemonic'i artik None).
+- GECIS: `yaz()` son kayitli fiyatin kura mi 1/kura mi yakin oldugunu bakar (`_eski_yon`); kura yakinsa saklama penceresindeki TUM gecmis 1/kur olarak yeniden yazilir (tek seferlik); sonrasi artimli ve idempotent. instruments satiri (isin, ad, mnemonic, currency) ayni kimlikte guncellenir.
+- Mum: `yahoo_ohlc.tersle` EURXXX mumlarini 1/x ile XXX/EUR yonune cevirir (open=1/o, high=1/low, low=1/high, close=1/c); `mum_paneli(..., ters=True)` doviz icin. Ters sembol (XXXEUR=X) Yahoo'da dogrulanmadigi icin KULLANILMAZ.
+- `de_optimizasyon.evren_hazirla`: 1/kur donusumu kaldirildi (fiyat zaten EUR); `de_portfoy.VARLIK_SQL`: FX price_eur = close.
+- app.py: para kodu `DV.para_kodu(mnemonic)`; `kur_metni`/`skor_paneli`: 0,01 altinda 6 ondalik (JPY/EUR 0,006196), digerleri 4; `de_yorum`: ayni 6 hane kurali; i18n `fx_title`, `fx_note`, `bud_fx_note` yeni metin.
+- Portfoyum: mevcut doviz pozisyonlarinin birim maliyeti girildigi gibi kalir (avro cinsinden birim fiyat); degerleme tutarli (price_eur = avro fiyat).
+- Test: test_doviz_yukle 18/18 (gecis testi dahil), test_de_portfoy 46/46, test_de_optimizasyon 46/46, test_ekran 180/180, diger takimlar gecti.
+- DEPLOY SIRASI: birlestir -> "ECB Kurlari Yukle" (FX gecmisini 1/kur yazar) -> "Skor Hesapla" (yaz=true) -> uygulamayi reboot.

@@ -41,7 +41,7 @@ def kategori(tur, urun_grubu, ad, para_birimi="EUR"):
     """(kategori | None, neden): None ise optimizasyona alinmaz ve neden nedir."""
     if tur == "CRYPTO":
         return "Kripto", ""
-    if tur == "FX":                                  # EUR/XXX pariteleri: para birimi XXX'tir ama enstruman EUR ile ifade edilir (1 birim XXX = 1/kur EUR)
+    if tur == "FX":                                  # XXX/EUR dovizleri: fiyat zaten avro cinsindendir (1 birim XXX kac EUR)
         return "Döviz", ""
     if (para_birimi or "EUR") != "EUR":
         return None, "EUR disi para birimi"

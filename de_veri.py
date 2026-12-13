@@ -137,7 +137,7 @@ def fonlar(url):
 
 
 def doviz(url):
-    """ECB kurlarindan turetilen EUR/XXX doviz enstrumanlari (tur 'FX'): son kur, onceki kura gore gunluk degisim."""
+    """ECB kurlarindan turetilen XXX/EUR doviz enstrumanlari (tur 'FX'; fiyat = 1 birim XXX'in avro karsiligi): son fiyat, onceki fiyata gore gunluk degisim."""
     return _sorgu(url, FON_SQL, (["FX"],)).sort_values("instrument_id").reset_index(drop=True)       # kimlik sirasi = doviz_yukle.PARALAR (USD ilk)
 
 

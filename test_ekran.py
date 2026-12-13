@@ -123,7 +123,7 @@ for dil in ("tr", "de", "en"):
     at.sidebar.radio[0].set_value("fx").run()
     tb = [d.value for d in at.dataframe]
     ok(not at.exception and len(tb) == 1 and len(tb[0]) == 11, f"doviz {dil}: 11 EUR paritesi listelenir (eski ECB kur tablosu degil)")
-    ok(len(tb) == 1 and sorted(tb[0].iloc[:, 0].astype(str).tolist()) == sorted(f"EUR/{p}" for p in DVZ.PARALAR), f"doviz {dil}: 11 paritenin hepsi listede")
+    ok(len(tb) == 1 and sorted(tb[0].iloc[:, 0].astype(str).tolist()) == sorted(f"{p}/EUR" for p in DVZ.PARALAR), f"doviz {dil}: 11 paritenin hepsi listede")
     _k = list(tb[0].columns) if len(tb) == 1 else []
     ok(I.t("col_date", dil) not in _k and _k[2:3] == [I.t("col_rate", dil)] and I.t("col_rate", dil) in ("Fiyat", "Preis", "Price"), f"doviz {dil}: fiyat tarihi sutunu yok, kur sutunu 'Fiyat' adinda")
     ok(_k[-3:] == [I.t("bud_col_opt", dil), I.t("bud_col_trs", dil), I.t("col_signal", dil)], f"doviz {dil}: Optima'dan sonra Trend-Risk, sonra Sinyal sutunu: {_k[-3:]}")
@@ -152,6 +152,8 @@ ok(_a(83368.07002918, True) == "83.368" and _a(15.12966883, True) == "15,13" and
 # Doviz mumu: hacimsiz kaynakta hacim paneli acilmaz (EURUSD=X demo verisi hacimsiz); hacimli kaynakta (hisse) acilir
 import yahoo_ohlc as _YO
 _fx = _YO._sahte("EURUSD=X"); _hs = _YO._sahte("SAP.DE")
+_t = _YO.tersle(_fx)
+ok(len(_t) == len(_fx) and abs(float(_t["close"].iloc[-1]) * float(_fx["close"].iloc[-1]) - 1) < 1e-9 and (_t["high"] >= _t["low"]).all() and (_t["high"] >= _t[["open", "close"]].max(axis=1) - 1e-12).all() and (_t["low"] <= _t[["open", "close"]].min(axis=1) + 1e-12).all(), "tersle: mumlar 1/x yonune cevrilir, yuksek >= dusuk ve gov. tutarli")
 ok(float(_fx["volume"].sum()) == 0 and 0.5 < float(_fx["close"].iloc[-1]) < 3 and float(_hs["volume"].sum()) > 0, "demo mum verisi: doviz hacimsiz ve kur seviyesinde, hisse hacimli")
 _src_app = open("app.py", encoding="utf-8").read()
 ok("hacim_var" in _src_app and 'if hacim_var:' in _src_app and "sira = 3 if hacim_var else 2" in _src_app, "mum paneli: hacim yoksa hacim paneli ve satir kaymasi kodda ele alinmis")

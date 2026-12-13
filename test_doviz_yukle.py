@@ -1,4 +1,4 @@
-"""Doviz varligi (EUR/XXX) testleri: saf fonksiyonlar + yerel Postgres (EKRAN_TEST_DSN, ekran_test_verisi.py ile yuklenmis)."""
+"""Doviz varligi (XXX/EUR: 1 birim XXX'in avro fiyati) testleri: saf fonksiyonlar + yerel Postgres (EKRAN_TEST_DSN, ekran_test_verisi.py ile yuklenmis)."""
 import datetime as dt
 import inspect
 import os
@@ -24,11 +24,11 @@ def ok(k, ad):
 # ---- saf fonksiyonlar
 ids = [D.kimlik(p) for p in D.PARALAR]
 ok(len(set(ids)) == len(D.PARALAR) == 11 and min(ids) > 2_000_000_000 and max(ids) < 2_147_483_647, "11 para birimi, kimlikler benzersiz ve kripto/Xetra araliklarindan ayri, integer sinirinda")
-ok(D.ad("USD") == "EUR/USD" and D.mnemonic("USD") == "EURUSD", "ad ve mnemonic: EUR/USD, EURUSD")
-ok(D.yahoo_sembol("EURUSD") == "EURUSD=X" and D.yahoo_sembol("eurjpy") == "EURJPY=X", "Yahoo sembolu: EURUSD -> EURUSD=X")
-ok(all(D.yahoo_sembol(x) is None for x in ("BTC", "EURXXX", "USDTRY", "", None, "EURTRY")), "liste disi, EUR olmayan ve bos semboller Yahoo'ya gonderilmez")
+ok(D.ad("USD") == "USD/EUR" and D.mnemonic("USD") == "USDEUR", "ad ve mnemonic: USD/EUR, USDEUR")
+ok(D.yahoo_sembol("USDEUR") == "EURUSD=X" and D.yahoo_sembol("jpyeur") == "EURJPY=X" and D.para_kodu("AUDEUR") == "AUD", "Yahoo sembolu: USDEUR -> EURUSD=X (standart cift); para kodu")
+ok(all(D.yahoo_sembol(x) is None for x in ("BTC", "XXXEUR", "USDTRY", "", None, "TRYEUR", "EURUSD")), "liste disi, EUR olmayan ve bos semboller Yahoo'ya gonderilmez (eski EURUSD yonu da)")
 sat = D.enstruman_satirlari(dt.date(2026, 12, 13))
-ok(all(s[4] == "FX" and s[1].startswith("FXEUR") and s[6] in D.PARALAR for s in sat) and len({s[1] for s in sat}) == 11, "enstruman satirlari: tur FX, isin benzersiz, para = kotasyon para birimi")
+ok(all(s[4] == "FX" and s[1] == f"FX{s[2][:3]}EUR" and s[6] == "EUR" and s[2][:3] in D.PARALAR for s in sat) and len({s[1] for s in sat}) == 11, "enstruman satirlari: tur FX, isin benzersiz, currency = EUR")
 ok(all(("'FX'" in inspect.getsource(m)) for m in (evren_yukle, fiyat_yukle, kripto_yukle)), "evren/fiyat/kripto yukleyicileri FX'i tanir (evren ve fiyat yukleyici FX'e dokunmaz, kripto kisit listesi FX icerir)")
 
 # ---- veritabani
@@ -50,11 +50,20 @@ else:
     _, f2 = D.yaz(cur)
     cur.execute("select close from prices where instrument_id=%s and d=%s", (D.kimlik("USD"), son))
     yeni = cur.fetchone()[0]
-    ok(f2 == 1 and abs(yeni - eski * 1.01) < 1e-3, f"ECB duzeltmesi son gunde yansir ({f2} satir guncellendi)")
+    ok(f2 == 1 and abs(yeni - 1.0 / (eski * 1.01)) < 1e-5, f"ECB duzeltmesi son gunde yansir, fiyat = 1/kur ({f2} satir guncellendi)")
     cur.execute("delete from prices where instrument_id=%s and d > %s", (D.kimlik("USD"), son - dt.timedelta(days=6)))
     silinen = cur.rowcount
     _, f3 = D.yaz(cur)
     ok(silinen > 0 and f3 == silinen, f"eksik kalan son gunler artimli calismada geri yazilir ({silinen} silindi, {f3} yazildi)")
+    # eski yon (fiyat = kur) kayitlari: tum gecmis 1/kur olarak yeniden yazilir; yeni yonde artimli kalir
+    cur.execute("update prices set close = (select rate from fx_rates f where f.currency = 'USD' and f.d = prices.d)::real where instrument_id = %s", (D.kimlik("USD"),))
+    cur.execute("select count(*) from prices where instrument_id = %s", (D.kimlik("USD"),))
+    toplam_usd = cur.fetchone()[0]
+    _, f4 = D.yaz(cur)
+    cur.execute("select count(*) from prices p join fx_rates f on f.currency = 'USD' and f.d = p.d where p.instrument_id = %s and abs(p.close - 1.0 / f.rate) < 1e-5", (D.kimlik("USD"),))
+    ok(f4 >= toplam_usd and cur.fetchone()[0] == toplam_usd, f"eski yon (fiyat = kur) algilanir ve tum gecmis 1/kur olarak yeniden yazilir ({f4} satir)")
+    _, f5 = D.yaz(cur)
+    ok(f5 == 0, "gecis sonrasi tekrar calisma idempotent")
     cur.execute("select count(*) from prices where instrument_id = %s and volume is not null", (D.kimlik("USD"),))
     ok(cur.fetchone()[0] == 0, "doviz fiyatlarinda hacim yok (NULL)")
     try:

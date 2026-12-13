@@ -272,7 +272,7 @@ def yorum(t, ad, dil="tr", birim="EUR", ondalik=None):
     if not t:
         return s["yetersiz"]
     b = birim
-    f = (lambda x: _sayi(float(x), dil, ondalik)) if ondalik else (lambda x: fiyat_bicim(x, dil))     # doviz kurlari sabit ondalik (1,0850)
+    f = (lambda x: _sayi(float(x), dil, 6 if abs(float(x)) < 0.01 else ondalik)) if ondalik else (lambda x: fiyat_bicim(x, dil))     # doviz: sabit ondalik (0,9234; 0,01 alti 6 hane)
     td = lambda d: tarih_uzun(d, dil)
     up = t["fiyat_ma_ustunde"]
     trend = s["trend_yukari"] if up else s["trend_asagi"]

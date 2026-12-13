@@ -44,9 +44,9 @@ fx = var[var["tur"] == "FX"]
 ok(len(fx) == 11, f"varliklar: 11 doviz ({len(fx)})")
 import psycopg2
 conn = psycopg2.connect(DSN); cur = conn.cursor()
-cur.execute("select p.close from prices p join instruments i on i.instrument_id = p.instrument_id where i.mnemonic = 'EURUSD' order by p.d desc limit 1")
+cur.execute("select p.close from prices p join instruments i on i.instrument_id = p.instrument_id where i.mnemonic = 'USDEUR' order by p.d desc limit 1")
 kur = float(cur.fetchone()[0])
-ok(abs(float(fx[fx["mnemonic"] == "EURUSD"]["price_eur"].iloc[0]) * kur - 1.0) < 1e-5, "doviz EUR fiyati = 1 / kur")
+ok(abs(float(fx[fx["mnemonic"] == "USDEUR"]["price_eur"].iloc[0]) - kur) < 1e-6, "doviz EUR fiyati = kayitli fiyat (1 birim XXX kac EUR)")
 kr = var[var["tur"] == "CRYPTO"]
 if not kr.empty:
     cur.execute("select close from prices where instrument_id = %s order by d desc limit 1", (int(kr["instrument_id"].iloc[0]),))
@@ -87,7 +87,7 @@ d = P.degerle(P.listele(DSN, u1), var).set_index("id")
 fiyat = float(var[var["instrument_id"] == iid]["price_eur"].iloc[0])
 ok(abs(d.loc[s1, "maliyet"] - 12 * 55.5) < 1e-6 and abs(d.loc[s1, "deger"] - 12 * fiyat) < 1e-6 and abs(d.loc[s1, "kz"] - (12 * fiyat - 12 * 55.5)) < 1e-6
    and abs(d.loc[s1, "kz_pct"] - ((fiyat / 55.5 - 1) * 100)) < 1e-6, "degerle: maliyet, deger, K/Z, K/Z %")
-ok(abs(d.loc[s3, "deger"] - 3325 * float(fx["price_eur"].iloc[0])) < 1e-6, "degerle: doviz pozisyonu tam birim x (1/kur)")
+ok(abs(d.loc[s3, "deger"] - 3325 * float(fx["price_eur"].iloc[0])) < 1e-6, "degerle: doviz pozisyonu tam birim x avro fiyati")
 # listeden cikmis enstruman: fiyat yok -> NaN, hata yok
 P.ekle(DSN, u1, 999999999, 1, 1.0, bugun)
 d = P.degerle(P.listele(DSN, u1), var)

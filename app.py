@@ -355,7 +355,7 @@ def tablo_goster(goster):
 
 def skor_paneli(r, ondalik=None):
     """Skor, sinyal, uyari seritleri, bilesen pastasi ve adimlar. `r`: skorla() ile zenginlestirilmis satir."""
-    fm = (lambda v: n(v, ondalik)) if ondalik else fiyat_metni        # doviz kurlari 4 ondalik (1,0850); diger varliklar fiyat_metni
+    fm = (lambda v: n(v, 6 if (v is not None and v == v and abs(v) < 0.01) else ondalik)) if ondalik else fiyat_metni        # doviz: 4 ondalik (JPY gibi 0,01 alti 6); diger varliklar fiyat_metni
     st.subheader(t("score_title"))
     if r.get("durum") != "ok" or pd.isna(r.get("skor")):
         st.info(t("sc_missing")); return
@@ -432,13 +432,15 @@ def yorum_blogu(df, ad, para, anahtar, iid, aralik=None, gun=None):
             st.markdown(YRM.yorum(sonuc, ad or "", L, para, 4 if anahtar == "fx" else None))
 
 
-def mum_paneli(iid, para, anahtar, ad=None, yahoo=None):
+def mum_paneli(iid, para, anahtar, ad=None, yahoo=None, ters=False):
     """Mum grafigi (hisse/fon: Yahoo, kripto: Bitvavo; ikisi de anlik) + hacim + istege bagli MA/Bollinger/RSI/MACD. Kaynak yoksa kapanis cizgisine duser."""
     pazar = None if yahoo else BV.pazar_adi(c_kripto_pazar(URL, int(iid)))
     ohlc = None
-    if yahoo:                                   # doviz: sembol dogrudan verilir (EURUSD=X); fiyat gecmisi veritabaninda ECB kurudur
+    if yahoo:                                   # doviz: sembol dogrudan verilir (EURUSD=X); ters=True: mumlar XXX/EUR yonune cevrilir (1/x)
         try:
             ohlc = c_ohlc(yahoo)
+            if ters and ohlc is not None:
+                ohlc = YO.tersle(ohlc)
         except Exception:
             ohlc = None
     elif pazar:
@@ -616,7 +618,7 @@ def sayfa_home():
         st.subheader(f"{t('bud_detail')}: {r0['mnemonic']}  -  {str(r0['name'])[:60]}")
         if DV.yahoo_sembolu_mu(r0["mnemonic"]):                 # doviz: kur 4 hane, mum Yahoo'dan (EURUSD=X), para birimi parite kodunun sonu
             skor_paneli(skorla(pd.DataFrame({"instrument_id": [int(r0["instrument_id"])]})).iloc[0], ondalik=4)
-            mum_paneli(r0["instrument_id"], str(r0["mnemonic"])[3:], "alt", f"{r0['name']} ({r0['mnemonic']})", yahoo=DV.yahoo_sembol(r0["mnemonic"]))
+            mum_paneli(r0["instrument_id"], DV.para_kodu(r0["mnemonic"]), "alt", f"{r0['name']} ({r0['mnemonic']})", yahoo=DV.yahoo_sembol(r0["mnemonic"]), ters=True)
         else:
             skor_paneli(skorla(pd.DataFrame({"instrument_id": [int(r0["instrument_id"])]})).iloc[0])
             mum_paneli(r0["instrument_id"], "EUR", "alt", f"{r0['name']} ({r0['mnemonic']})")
@@ -870,10 +872,10 @@ def sayfa_dividends():
 
 
 def kur_metni(v):
-    """Doviz kuru: 100 ve ustu (JPY) 2, digerleri 4 ondalik (1,0850)."""
+    """Doviz fiyati (1 birim yabanci paranin avro karsiligi): 0,01'den kucukse (JPY) 6, digerleri 4 ondalik (0,9234)."""
     if v is None or pd.isna(v):
         return ""
-    return n(v, 2 if abs(v) >= 100 else 4)
+    return n(v, 6 if abs(v) < 0.01 else 4)
 
 
 def sayfa_fx():
@@ -883,12 +885,13 @@ def sayfa_fx():
         st.warning(t("no_data")); return
     f = skorla(f)
     f = f[f["mnemonic"].map(DV.yahoo_sembolu_mu)].copy()
-    f["para_adi"] = f["currency"].map(lambda c: t("cur_" + c))
+    f["para"] = f["mnemonic"].map(DV.para_kodu)
+    f["para_adi"] = f["para"].map(lambda c: t("cur_" + c))
     ara = st.text_input(t("search"), key="doviz_ara")
     d = f
     if ara:
         a = ara.strip().lower()
-        d = d[d["name"].str.lower().str.contains(a, regex=False) | d["currency"].str.lower().str.contains(a, regex=False) | d["para_adi"].str.lower().str.contains(a, regex=False)]
+        d = d[d["name"].str.lower().str.contains(a, regex=False) | d["para"].str.lower().str.contains(a, regex=False) | d["para_adi"].str.lower().str.contains(a, regex=False)]
     d = d.reset_index(drop=True)
     d["tr_puan"] = O.trend_risk_puani(d["ret3m"], d["vol"], uygun=(d["sinyal"] == "AL"))      # puan yalniz AL adaylarinda (sinyaliyle celismez)
     d = d.assign(_sira=d["tr_puan"].fillna(-1.0)).sort_values(["_sira", "instrument_id"], ascending=[False, True], kind="mergesort").drop(columns="_sira").reset_index(drop=True)
@@ -908,7 +911,7 @@ def sayfa_fx():
             st.info(t("no_data"))
         else:
             skor_paneli(r, ondalik=4)
-            mum_paneli(r["instrument_id"], r["currency"], "fx", f"{r['name']} ({r['para_adi']})", yahoo=DV.yahoo_sembol(r["mnemonic"]))
+            mum_paneli(r["instrument_id"], r["para"], "fx", f"{r['name']} ({r['para_adi']})", yahoo=DV.yahoo_sembol(r["mnemonic"]), ters=True)
     else:
         st.caption(t("bud_pick_hint"))
 
@@ -1190,7 +1193,7 @@ def sayfa_portfolio():
         fx = r["tur"] == "FX"
         skor_paneli(skorla(pd.DataFrame({"instrument_id": [iid]})).iloc[0], ondalik=4 if fx else None)
         if fx:
-            mum_paneli(iid, str(r["mnemonic"])[3:], "pf", f"{r['name']} ({r['mnemonic']})", yahoo=DV.yahoo_sembol(r["mnemonic"]))
+            mum_paneli(iid, DV.para_kodu(r["mnemonic"]), "pf", f"{r['name']} ({r['mnemonic']})", yahoo=DV.yahoo_sembol(r["mnemonic"]), ters=True)
         else:
             mum_paneli(iid, "EUR", "pf", f"{r['name']} ({r['mnemonic']})")
 

@@ -11,7 +11,7 @@ Kurallar (Turkiye ile ayni, Almanya'ya uyarlama Bahri'nin 11.12.2026 onaylariyla
   * Dolmayan yerler Nakit (gecelik/nakit ETF) ile doldurulur - Turkiye'deki para piyasasi fonu yedeginin karsiligi.
   * Artan bakiye tam adetli varliklara birer lot eklenerek dagitilir.
 Likidite suzgeci (benim onerim, Bahri onayina tabi): son 20 gunluk ortalama gunluk ciro >= MIN_CIRO_EUR (doviz haric: hacim verisi yoktur).
-  * Doviz (13.12.2026): EUR/XXX pariteleri, TAM ADET XXX; 1 birim XXX'in fiyati 1 / kur EUR (evren_hazirla'da cevrilir). Pay: DOVIZ_PAYI."""
+  * Doviz (13.12.2026): XXX/EUR (1 birim XXX'in avro fiyati, veritabaninda zaten EUR), TAM ADET XXX. Pay: DOVIZ_PAYI."""
 import time
 
 import pandas as pd
@@ -56,10 +56,6 @@ def evren_hazirla(ham: pd.DataFrame) -> pd.DataFrame:
     kat = [K.kategori(t, g, a, p)[0] for t, g, a, p in zip(ham["instrument_type"], ham["product_group_desc"], ham["name"], ham["currency"])]
     d = ham.assign(Kategori=kat)
     d = d[d["Kategori"].notna()].copy()
-    fx = d["Kategori"] == "Döviz"
-    if fx.any():                                        # kur = 1 EUR kac XXX; alinan sey XXX oldugundan 1 birim XXX'in fiyati 1 / kur (EUR)
-        d["son_fiyat"] = d["son_fiyat"].astype(float)
-        d.loc[fx, "son_fiyat"] = 1.0 / d.loc[fx, "son_fiyat"].where(d.loc[fx, "son_fiyat"] > 0)
     return d.rename(columns={"mnemonic": "Ticker", "name": "Ad", "son_fiyat": "Son_Fiyat", "skor": "Skor", "rsi": "RSI", "ret1m": "Ret1M",
                              "ret3m": "Ret3M", "vol": "Vol", "ma20_oran": "MA20_Oran", "sma60_alti": "SMA60_Alti", "veri_sinirli": "Veri_Sinirli"})
 
