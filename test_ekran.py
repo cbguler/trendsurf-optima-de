@@ -52,7 +52,7 @@ except Exception:
     ok(True, "salt okunur oturum yazmayi reddeder")
 os.environ["NEON_DB_URL"] = DSN
 for dil in ("tr", "de", "en"):
-    for sayfa in ("home", "stocks", "funds", "metals", "crypto", "dividends", "fx", "health", "help"):
+    for sayfa in ("home", "stocks", "funds", "metals", "crypto", "dividends", "fx", "admin"):
         at = AppTest.from_file("app.py", default_timeout=60)
         at.session_state["dil"] = dil
         at.run()
@@ -213,6 +213,37 @@ ok(len(A._calistir(DSN, "select 1 from app_sessions", None, "hepsi")) == 1, "gir
 ok("kullanici" not in at.session_state and len(at.sidebar.radio) == 0 and len(A._calistir(DSN, "select 1 from app_sessions", None, "hepsi")) == 0, "cikis: oturum silinir, giris ekrani doner")
 ay = A.kayit(DSN, "yonetici@ornek.de", "Yonetici123", "Yonetici", "yonetici@ornek.de")
 ok(ay["ok"] and ay["yonetici"], "ADMIN_EPOSTA ortam degiskeni ve kayit: yonetici")
+# Yonetim paneli: bekleyen kayit gorunur, onaylaninca aktif olur; nav'da bekleyen sayisi; cikis dugmesi kenar cubugunun en altinda; plan yerine yonetici etiketi
+A.kayit(DSN, "yeni@ornek.de", "Gizli1234", "Yeni Uye")
+at = _ORJ_FROM_FILE("app.py", default_timeout=60)
+at.run()
+at.text_input(key="giris_eposta").set_value("yonetici@ornek.de"); at.text_input(key="giris_sifre").set_value("Yonetici123")
+[b for b in at.button if b.label == I.t("acc_login_btn", "tr")][0].click().run()
+ok(not at.exception and at.session_state["kullanici"]["is_admin"], "yonetici girisi")
+ok(at.sidebar.radio[0].options[-1].startswith(I.t("page_admin", "tr")) and any("1 " in w.value for w in at.sidebar.warning), "nav: yonetim sayfasi yoneticide var, bekleyen uyarisi kenar cubugunda")
+ok([b.label for b in at.sidebar.button][-1] == I.t("acc_logout", "tr"), "cikis dugmesi kenar cubugunun en altinda")
+ok(any(I.t("acc_role_admin", "tr") in c.value for c in at.sidebar.caption) and not any("free" in c.value.lower() or "Ücretsiz" in c.value for c in at.sidebar.caption), "yonetici hesabi: plan degil 'Yonetici hesabi' etiketi")
+at.sidebar.radio[0].set_value("admin").run()
+ok(not at.exception and any("(1)" in x.value for x in at.subheader), "yonetim: onay bekleyen sayisi 1")
+[b for b in at.button if b.label == I.t("admin_approve", "tr")][0].click().run()
+ok([u for u in A.kullanicilar(DSN) if u["email"] == "yeni@ornek.de"][0]["is_active"], "yonetim: onayla dugmesi hesabi aktif eder")
+yid = [u for u in A.kullanicilar(DSN) if u["email"] == "yeni@ornek.de"][0]["id"]
+at.selectbox(key=f"plan_{yid}").set_value("premium").run()
+ok([u for u in A.kullanicilar(DSN) if u["id"] == yid][0]["plan"] == "premium", "yonetim: plan secimi kaydedilir")
+[b for b in at.button if b.label == I.t("admin_disable", "tr")][0].click().run()
+ok(not [u for u in A.kullanicilar(DSN) if u["id"] == yid][0]["is_active"], "yonetim: pasife al")
+A.kayit(DSN, "red@ornek.de", "Gizli1234", "Red Uye")
+at.run()
+[b for b in at.button if b.label == I.t("admin_reject", "tr")][0].click().run()
+ok(all(u["email"] != "red@ornek.de" for u in A.kullanicilar(DSN)), "yonetim: reddet ve sil")
+ok(not any(b.label == I.t("admin_disable", "tr") and b.key == f"pasif_{[u for u in A.kullanicilar(DSN) if u['is_admin']][0]['id']}" for b in at.button), "yonetim: yonetici kendini pasife alamaz")
+# uye (yonetici degil): yonetim sayfasi yok, plan etiketi gorunur
+at = _ORJ_FROM_FILE("app.py", default_timeout=60)
+at.run()
+A.yonetici_guncelle(DSN, yid, aktif=True)
+at.text_input(key="giris_eposta").set_value("yeni@ornek.de"); at.text_input(key="giris_sifre").set_value("Gizli1234")
+[b for b in at.button if b.label == I.t("acc_login_btn", "tr")][0].click().run()
+ok(not any(o.startswith(I.t("page_admin", "tr")) for o in at.sidebar.radio[0].options) and any(I.t("plan_premium", "tr") in c.value for c in at.sidebar.caption), "uye: yonetim sayfasi yok, plan Premium gorunur")
 A._calistir(DSN, "drop table if exists app_sessions; drop table if exists app_users;")
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

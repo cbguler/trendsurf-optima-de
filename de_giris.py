@@ -105,6 +105,14 @@ def kapi(url, L, admin_eposta=""):
     kul = st.session_state.get("kullanici")
     jeton = st.session_state.get("auth_jeton")
     cm = _cerez_yoneticisi()
+    if st.session_state.pop("_cikis_iste", False):          # 'Cikis Yap' dugmesi en altta (cikis_dugmesi); islem burada, ayni calismada (cerez bileseni kesilmesin)
+        try:
+            A.cikis(url, st.session_state.get("auth_jeton"))
+        except Exception:
+            pass
+        _oturumu_temizle()
+        _dogrula.clear()
+        st.session_state["_cerez_sil"] = True
     if st.session_state.pop("_cerez_sil", False):
         _cerez_sil(cm, "del_tsode_auth_cikis")
         st.session_state["_cerez_siliniyor"] = True
@@ -136,15 +144,15 @@ def kapi(url, L, admin_eposta=""):
     with st.sidebar:
         st.divider()
         st.markdown(f"**{kul['full_name']}**")
-        st.caption(kul["email"] + ("  |  " + t("acc_admin_badge") if kul["is_admin"] else "") + "  |  " + t("acc_plan", plan=kul["plan"]))
-        if st.button(t("acc_logout"), key="cikis_btn", width="stretch"):
-            j = st.session_state.get("auth_jeton")
-            try:
-                A.cikis(url, j)
-            except Exception:
-                pass
-            st.session_state["_cerez_sil"] = True          # cerez, yeniden calismada silinir (hemen st.rerun() bilesenin calismasini keser)
-            _oturumu_temizle()
-            _dogrula.clear()
-            st.rerun()
+        st.caption(kul["email"])
+        st.caption(t("acc_role_admin") if kul["is_admin"] else t("acc_plan", plan=t("plan_" + kul["plan"])))
     return kul
+
+
+def cikis_dugmesi(L):
+    """Kenar cubugunun en altinda 'Cikis Yap'; betigin sonunda cagrilir. Islemi kapi() bir sonraki calismada yapar."""
+    with st.sidebar:
+        st.divider()
+        if st.button(I.t("acc_logout", L), key="cikis_btn", width="stretch"):
+            st.session_state["_cikis_iste"] = True
+            st.rerun()

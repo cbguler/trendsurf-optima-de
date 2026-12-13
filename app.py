@@ -17,6 +17,7 @@ import de_grafik as G
 import de_mum as MUM
 import de_yorum as YRM
 import de_giris as GIR
+import de_auth as AUTH
 import de_tema as T
 import de_veri as V
 import teknik_gosterge as TG
@@ -26,7 +27,7 @@ st.set_page_config(page_title="TrendSurf Optima - DE", page_icon="favicon.png", 
 st.markdown(T.CSS, unsafe_allow_html=True)
 st.markdown(T.CSS_KENAR, unsafe_allow_html=True)
 
-SAYFALAR = ["home", "stocks", "funds", "metals", "crypto", "dividends", "fx", "health", "help"]
+SAYFALAR_TEMEL = ["home", "stocks", "funds", "metals", "crypto", "dividends", "fx"]
 HOVER_TARIH = {"tr": "%d.%m.%Y", "de": "%d.%m.%Y", "en": "%b %d, %Y"}
 DONEMLER = {"p_1m": 30, "p_3m": 90, "p_6m": 180, "p_1y": 365, "p_5y": 1825, "p_max": 3700}
 MUM_DONEMLER = {"p_3m": 90, "p_6m": 180, "p_1y": 365, "p_2y": 730}
@@ -142,8 +143,20 @@ def _admin_eposta():
 
 KULLANICI = GIR.kapi(_url(), L, _admin_eposta()) if _url() else None
 
+YONETICI = bool(KULLANICI and KULLANICI["is_admin"])
+SAYFALAR = SAYFALAR_TEMEL + (["admin"] if YONETICI else [])
+BEKLEYEN = 0
+if YONETICI:
+    try:
+        BEKLEYEN = AUTH.bekleyen_sayisi(_url())
+    except Exception:
+        BEKLEYEN = 0
+
+
 with st.sidebar:
     st.divider()
+    if BEKLEYEN:      # sayi, sayfa adinin icine konmaz: etiket degisirse radyo secimi sifirlanir
+        st.warning(I.t("admin_pending_notice", L, n=BEKLEYEN))
     sayfa = st.radio(I.t("nav", L), SAYFALAR, format_func=lambda k: I.t("page_" + k, L), label_visibility="collapsed")
 
 # Turkiye uygulamasindaki gibi: ilk acilista kenar cubugu tam genislikte; ilk etkilesimden sonra daralir, fare uzerine gelince acilir.
@@ -218,9 +231,10 @@ def sepet_bilesimi(rows):
 
 
 def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
+    """Butce tablosu ve pastalar. Donus: (satirlar, secili_satir_indeksi_ya_da_None); ayrinti (skor + grafik) Ana Sayfa'da kalin cizginin altinda gosterilir."""
     if butce <= 0:
         st.info(t("bud_empty"))
-        return
+        return None
     st.markdown("<style>@media (min-width: 769px){.block-container{padding-left:1rem!important;padding-right:1rem!important;max-width:100%!important;}}</style>", unsafe_allow_html=True)
     st.subheader(t("bud_title", butce=n(butce, 0), risk=t("risk_" + risk), max=max_varlik))
     st.caption(t("bud_note" if strateji == "trend_risk" else "bud_note_" + strateji))
@@ -230,7 +244,7 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
     rows = s["secilenler"]
     if not rows:
         st.warning(t("no_data"))
-        return
+        return None
     tablo = pd.DataFrame({
         t("bud_col_cat"): [t("cat_" + r["cat"]) for r in rows],
         t("col_ticker"): [r["ticker"] for r in rows],
@@ -269,16 +283,6 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
     if any(r["kesirli"] for r in rows):
         st.caption(t("bud_crypto_note"))
 
-    if secili:
-        r0 = rows[secili[0]]
-        st.divider()
-        st.subheader(f"{t('bud_detail')}: {r0['ticker']}  -  {str(r0['ad'])[:60]}")
-        sk = skorla(pd.DataFrame({"instrument_id": [int(r0["instrument_id"])]})).iloc[0]
-        skor_paneli(sk)
-        mum_paneli(r0["instrument_id"], "EUR", "butce", f"{r0['ad']} ({r0['ticker']})")
-    else:
-        st.caption(t("bud_pick_hint"))
-
     kat = {}
     for r in rows:
         kat[r["cat"]] = kat.get(r["cat"], 0.0) + float(r["gercek"])
@@ -293,6 +297,7 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
             st.markdown(G.pasta_svg([t(k) for k in bil], list(bil.values()), [SKOR_RENK.get(k, "#6b7280") for k in bil], t("bud_pie_score"), fmt, baslangic_aci=-180.0), unsafe_allow_html=True)
         else:
             st.caption(t("bud_pie_none"))
+    return rows, (secili[0] if secili else None)
 
 
 def kalite_metni(r):
@@ -528,7 +533,7 @@ def tablo_sec(df_gosterim, anahtar):
 # ---------------------------------------------------------------- sayfalar
 def sayfa_home():
     st.title(t("home_title"))
-    butce_blogu(*BUTCE)
+    bsonuc = butce_blogu(*BUTCE)
     st.subheader(t("bud_overview"))
     o = c_ozet(URL)
     a = st.columns(6)
@@ -541,6 +546,9 @@ def sayfa_home():
     b[2].metric(t("m_last_price"), dtm(o["son_fiyat"]))
     b[3].metric(t("m_last_fx"), dtm(o["son_kur"]))
     secimler = {}
+    if bsonuc:                                   # butce tablosundaki secim de ayni "en son secilen" mantigina girer
+        brows, bidx = bsonuc
+        secimler["butce"] = (bidx, pd.DataFrame({"mnemonic": [r["ticker"] for r in brows], "name": [r["ad"] for r in brows], "instrument_id": [int(r["instrument_id"]) for r in brows]}))
     if not h.empty:
         son = h["price_date"].max()
         gh = h[h["reliable"] & (h["price_date"] == son) & h["d1"].notna()]
@@ -569,11 +577,12 @@ def sayfa_home():
     kazanan = st.session_state.get("_alt_son")
     if kazanan in yeni_sec and yeni_sec[kazanan] is not None:
         r0 = secimler[kazanan][1].iloc[yeni_sec[kazanan]]
-        st.divider()
+        st.markdown("<hr style='border:0;border-top:4px solid #1b2a4a;margin:28px 0 18px 0;'>", unsafe_allow_html=True)     # Almanya Piyasasi genel bakisi burada biter; secilen varligin analizi altindadir
         st.subheader(f"{t('bud_detail')}: {r0['mnemonic']}  -  {str(r0['name'])[:60]}")
         skor_paneli(skorla(pd.DataFrame({"instrument_id": [int(r0["instrument_id"])]})).iloc[0])
         mum_paneli(r0["instrument_id"], "EUR", "alt", f"{r0['name']} ({r0['mnemonic']})")
     else:
+        st.markdown("<hr style='border:0;border-top:4px solid #1b2a4a;margin:28px 0 18px 0;'>", unsafe_allow_html=True)
         st.caption(t("bud_pick_hint"))
     st.caption(t("home_note"))
 
@@ -839,8 +848,7 @@ def sayfa_fx():
     st.caption(t("fx_note"))
 
 
-def sayfa_health():
-    st.title(t("health_title"))
+def saglik_icerik():
     s = c_saglik(URL)
     if not s["db"].empty:
         st.metric(t("h_db"), n(s["db"].iloc[0, 0], 1) + " MB")
@@ -863,10 +871,53 @@ def sayfa_health():
                                        t("col_price_rows"): o["fiyat_satir"].map(lambda v: n(v, 0))}), hide_index=True, width="stretch")
 
 
-def sayfa_help():
-    st.title(t("help_title"))
-    st.markdown(t("help_body"))
+def sayfa_admin():
+    if not YONETICI:
+        st.error(t("admin_denied")); return
+    st.title(t("admin_title"))
+    sek_u, sek_s = st.tabs([t("admin_tab_members"), t("admin_tab_health")])
+    with sek_u:
+        try:
+            kul = AUTH.kullanicilar(URL)
+        except Exception:
+            st.error(t("acc_err_db")); return
+        bekleyen = [u for u in kul if not u["is_active"] and u["last_login"] is None]
+        uyeler = [u for u in kul if u not in bekleyen]
+        st.subheader(t("admin_pending_title", n=n(len(bekleyen), 0)))
+        if not bekleyen:
+            st.caption(t("admin_pending_none"))
+        for u in bekleyen:
+            c = st.columns([5, 1.3, 1.6])
+            c[0].markdown(f"**{u['full_name']}**  \n{u['email']}  |  {t('admin_registered')}: {dtm(u['created_at'])}")
+            if c[1].button(t("admin_approve"), key=f"onay_{u['id']}", width="stretch"):
+                AUTH.yonetici_guncelle(URL, u["id"], aktif=True); st.rerun()
+            if c[2].button(t("admin_reject"), key=f"red_{u['id']}", width="stretch"):
+                AUTH.kullanici_sil(URL, u["id"]); st.rerun()
+        st.divider()
+        st.subheader(t("admin_members_title", n=n(len(uyeler), 0)))
+        for u in uyeler:
+            ben = u["id"] == KULLANICI["id"]
+            c = st.columns([4.5, 1.6, 1.4, 1.2])
+            son = dtm(u["last_login"]) if u["last_login"] is not None else t("admin_never")
+            durum = "" if u["is_active"] else f"  |  **{t('admin_status_disabled')}**"
+            c[0].markdown(f"**{u['full_name']}**{' (' + t('admin_you') + ')' if ben else ''}{durum}  \n{u['email']}  |  {t('admin_last_login')}: {son}")
+            if u["is_admin"]:
+                c[1].caption(t("acc_role_admin"))
+            else:
+                yeni = c[1].selectbox("plan", AUTH.PLANLAR, index=AUTH.PLANLAR.index(u["plan"]) if u["plan"] in AUTH.PLANLAR else 0, key=f"plan_{u['id']}",
+                                      format_func=lambda k: t("plan_" + k), label_visibility="collapsed")
+                if yeni != u["plan"]:
+                    AUTH.yonetici_guncelle(URL, u["id"], plan=yeni); st.rerun()
+                if c[2].button(t("admin_disable") if u["is_active"] else t("admin_enable"), key=f"pasif_{u['id']}", width="stretch"):
+                    AUTH.yonetici_guncelle(URL, u["id"], aktif=not u["is_active"]); st.rerun()
+                with c[3].popover(t("admin_delete"), width="stretch"):
+                    st.caption(t("admin_delete_confirm"))
+                    if st.button(t("admin_delete_yes"), key=f"sil_{u['id']}"):
+                        AUTH.kullanici_sil(URL, u["id"]); st.rerun()
+    with sek_s:
+        saglik_icerik()
 
 
 BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10, "trend_risk")
-{"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "fx": sayfa_fx, "health": sayfa_health, "help": sayfa_help}[sayfa]()
+{"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "fx": sayfa_fx, "admin": sayfa_admin}[sayfa]()
+GIR.cikis_dugmesi(L)

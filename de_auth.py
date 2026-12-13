@@ -212,6 +212,11 @@ def kullanicilar(url):
     return _calistir(url, "select id,email,full_name,phone,plan,is_active,is_admin,lang,strategy,ayar,created_at,last_login from app_users order by created_at desc", None, "hepsi")
 
 
+def bekleyen_sayisi(url):
+    """Onay bekleyen (hic giris yapmamis, pasif) kayit sayisi."""
+    return _calistir(url, "select count(*) as n from app_users where not is_active and last_login is null", None, "bir")["n"]
+
+
 def yonetici_guncelle(url, kullanici_id, aktif=None, plan=None, yonetici=None):
     if aktif is not None:
         _calistir(url, "update app_users set is_active=%s where id=%s", (bool(aktif), kullanici_id))

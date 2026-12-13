@@ -553,3 +553,11 @@ Turkiye: BtcTurk (borsapy), TL cifti, 266 varlik, capraz fiyat yasak. Almanya ka
 - Dugme yazisi okunmuyordu (Streamlit dugme ici `p` ogesi koyu renkteydi): `de_tema.py` dugme ve form dugmelerinin ic ogelerini de beyaz yapar.
 - Kucuk fiyatli varliklarda (BEAM) teknik gostergeler: MA20, MA50, 52 hafta yuksek/dusuk ve MACD 0,00 gorunuyordu; artik `fiyat_metni` ile anlamli basamakla gosterilir.
 - Grafik imlec kutusu (AV ve TV v2.0.7.462): MA20, MA50, Bollinger ust/alt, RSI, MACD, sinyal, histogram izlerinde "ad : deger | kisa aciklama" (3 dilde); gercek tarayicida dogrulandi. Ayrica Bollinger acikken Grafigi Yorumla basliginin "Bollinger alt" cikmasina yol acan degisken golgelemesi duzeltildi.
+
+## faz4-yonetim (13 Aralik 2026)
+- Yonetim Paneli (yalniz yonetici): onay bekleyen kayitlar (Onayla / Reddet ve sil), uyeler (plan Ucretsiz/Premium secimi, pasife al/etkinlestir, sil onayli), kendi hesabi pasife alinamaz/silinemez. Onay bekleyen varsa kenar cubugunda uyari (sayi sayfa adina KONMAZ: etiket degisince radyo secimi sifirlaniyordu). Veri Sagligi sayfasi buraya sekme olarak tasindi; Yardim sayfasi kaldirildi (icerik El Kitabi'nda basliklar olarak ele alinacak).
+- Yonetici hesabi planli degil: kenar cubugunda "Yonetici hesabi"; Ucretsiz/Premium yalniz abonelere.
+- "Cikis Yap" kenar cubugunun en altinda (`GIR.cikis_dugmesi`, app.py sonunda); islem bir sonraki calismada `kapi()` icinde (cerez bileseni kesilmesin).
+- Ana Sayfa: Almanya Piyasasi genel bakisi (butce tablosu, pastalar, piyasa ozeti, yukselen/dusenler, skorlar) kalin cizgiyle biter; secilen varligin analizi (skor + grafik) cizginin altindadir. Butce tablosu da "en son secilen" mantigina katildi (`butce_blogu` artik (satirlar, secili) dondurur).
+- Test: test_ekran 119/119 (yonetim: onay, plan, pasif, reddet, uye gorunumu, cikis dugmesi en altta).
+- Sirada (Bahri'nin listesi): e-posta ve uyari ayarlari, Doviz'in TV'deki gibi finansal varlik olmasi, Portfoyum, Halka Arz, Abonelik, El Kitabi.
