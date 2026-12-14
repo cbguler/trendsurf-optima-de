@@ -59,7 +59,10 @@ for dil in ("tr", "de", "en"):
         at = AppTest.from_file("app.py", default_timeout=60)
         at.session_state["dil"] = dil
         at.run()
-        at.sidebar.radio[0].set_value(sayfa).run()
+        if sayfa == "admin":
+            at.sidebar.button(key="admin_ac_btn").click().run()
+        else:
+            at.sidebar.radio[0].set_value(sayfa).run()
         ok(not at.exception and len(at.title) == 1, f"sayfa {dil}/{sayfa} hatasiz acilir")
 
 # butce bolumu: Ana Sayfa'da onerilen dagilim tablosu, her dilde
@@ -129,7 +132,7 @@ for dil in ("tr", "de", "en"):
         _c = list(_t[0].columns) if len(_t) == 1 else []
         _i = _c.index(_ORTAK[0]) if _ORTAK[0] in _c else -1
         ok(not at.exception and _i >= 0 and _c[_i:_i + 8] == _ORTAK and I.t("col_date", dil) not in _c, f"ortak standart {_sy} {dil}: Fiyat..Sinyal sutunlari ayni sirada, tarih sutunu yok")
-        _p = pd.to_numeric(_t[0][I.t("bud_col_trs", dil)].astype(str).str.replace(",", ".").replace("", float("nan")), errors="coerce") if _c else pd.Series(dtype=float)
+        _p = pd.to_numeric(_t[0][I.t("bud_col_trs", dil)], errors="coerce").where(lambda x: x > -1e11) if _c else pd.Series(dtype=float)
         _d = _p.dropna().tolist() if len(_p) else []
         ok(_d == sorted(_d, reverse=True) and (_sy == "stocks" or _p.notna().iloc[:len(_d)].all()), f"ortak standart {_sy} {dil}: Trend-Risk'e gore azalan, puansizlar sonda")
     at.sidebar.radio[0].set_value("fx").run()
@@ -137,20 +140,19 @@ for dil in ("tr", "de", "en"):
     ok(not at.exception and len(tb) == 1 and len(tb[0]) == 11, f"doviz {dil}: 11 EUR paritesi listelenir (eski ECB kur tablosu degil)")
     ok(len(tb) == 1 and sorted(tb[0].iloc[:, 0].astype(str).tolist()) == sorted(f"{p}/EUR" for p in DVZ.PARALAR), f"doviz {dil}: 11 paritenin hepsi listede")
     _k = list(tb[0].columns) if len(tb) == 1 else []
-    ok(I.t("col_date", dil) not in _k and _k[2:3] == [I.t("col_rate", dil)] and I.t("col_rate", dil) in ("Fiyat", "Preis", "Price"), f"doviz {dil}: fiyat tarihi sutunu yok, kur sutunu 'Fiyat' adinda")
+    ok(I.t("col_date", dil) not in _k and _k[2:3] == [I.t("col_rate", dil)] and I.t("col_rate", dil) in ("Fiyat €", "Kurs €", "Price €"), f"doviz {dil}: fiyat tarihi sutunu yok, fiyat sutunu 'Fiyat €' adinda")
     ok(_k[-3:] == [I.t("bud_col_opt", dil), I.t("bud_col_trs", dil), I.t("col_signal", dil)], f"doviz {dil}: Optima'dan sonra Trend-Risk, sonra Sinyal sutunu: {_k[-3:]}")
     if len(tb) == 1:
-        _t = tb[0]; _tr = _t[I.t("bud_col_trs", dil)].astype(str).str.strip(); _sg = _t[I.t("col_signal", dil)].astype(str)
-        _al = _sg == I.t("sig_AL", dil); _tr_var = ~_tr.isin(["", "-", "nan", "None"])
-        _deg = [float(x.replace(".", "").replace(",", ".")) if dil != "en" else float(x) for x in _tr[_tr_var]]
+        _t = tb[0]; _tr = pd.to_numeric(_t[I.t("bud_col_trs", dil)], errors="coerce").where(lambda x: x > -1e11); _sg = _t[I.t("col_signal", dil)].astype(str)
+        _al = _sg == I.t("sig_AL", dil); _tr_var = _tr.notna()
+        _deg = [float(x) for x in _tr[_tr_var]]
         ok(bool((_al == _tr_var).all()), f"doviz {dil}: Trend-Risk puani yalniz AL sinyalli satirlarda")
         ok(_deg == sorted(_deg, reverse=True) and (_tr_var.iloc[:len(_deg)].all() if len(_deg) else True), f"doviz {dil}: tablo Trend-Risk puanina gore azalan; puansizlar altta ({_deg})")
     ok(len(tb) == 1 and I.t("cur_USD", dil) in set(tb[0].iloc[:, 1]) and I.t("cur_JPY", dil) in set(tb[0].iloc[:, 1]), f"doviz {dil}: para birimi adi secili dilde")
 at = AppTest.from_file("app.py", default_timeout=60)
 at.run()
 at.sidebar.radio[0].set_value("crypto").run()
-at.number_input[0].set_value(10 ** 12).run()
-ok(not at.exception and len(at.dataframe[0].value) == 0, "kriptolar: cok yuksek ciro esigi listeyi bosaltir, hata yok")
+ok(not at.exception and len(at.number_input) == 0 and I.t("col_turnover", "tr") in list(at.dataframe[0].value.columns), "kriptolar: ciro filtresi yok, Ciro sutunu duruyor")
 
 # adet_metni: kesirli adet YALNIZ gosterimde kisaltilir (uygulamadaki fonksiyon kaynak koddan alinip denenir)
 import re as _re
@@ -217,15 +219,18 @@ for dil in ("tr", "de", "en"):
         dfv = tb[0]
         ilk = dfv[dfv.iloc[:, 0] == "MB01"]
         npay = ilk[I.t("divp_col_npay", dil)].iloc[0] if len(ilk) else None
-        ok(npay == "4", f"temettu {dil}: ceyreklik odeyen hissede 12 ayda 4 odeme (bulunan: {npay})")
+        ok(int(npay) == 4, f"temettu {dil}: ceyreklik odeyen hissede 12 ayda 4 odeme (bulunan: {npay})")
 at = AppTest.from_file("app.py", default_timeout=60)
 at.run()
 at.sidebar.radio[0].set_value("dividends").run()
-at.multiselect[0].set_value(["ETF"]).run()
-ok(not at.exception and len(at.dataframe[0].value) == 1, "temettu: tur filtresi yalniz ETF")
-at.multiselect[0].set_value(["CS", "ETF"]).run()
-at.number_input[0].set_value(1000.0).run()
-ok(not at.exception and len(at.dataframe[0].value) == 0, "temettu: cok yuksek verim esigi listeyi bosaltir, hata yok")
+ok(not at.exception and len(at.multiselect) == 0 and len(at.number_input) == 0, "temettu: tur ve en az verim filtreleri yok")
+_n0 = len(at.dataframe[0].value)
+at.text_input(key="tem_ara").set_value("MB01").run()
+ok(not at.exception and 1 <= len(at.dataframe[0].value) < _n0, "temettu: arama kutusu listeyi daraltir")
+at.text_input(key="tem_ara").set_value("yokboyleBirSey").run()
+ok(not at.exception and len(at.dataframe[0].value) == 0, "temettu: eslesme yoksa bos liste, hata yok")
+_kol = list(at.dataframe[0].value.columns)
+ok(I.t("col_currency", "tr") not in _kol and I.t("col_type", "tr") not in _kol and I.t("col_rate", "tr") in _kol and I.t("divp_col_last", "tr") == "Son Gün" and "12A" not in " ".join(_kol), "temettu: para birimi/tur sutunu yok, Fiyat €, kisa basliklar")
 
 # Animasyonlu logo: dosya var, 3 dongulu animasyonlu WebP; ilk SURE saniyede animasyon, sonra normal logo
 import de_logo as LG
@@ -312,10 +317,10 @@ at.run()
 at.text_input(key="giris_eposta").set_value("yonetici@ornek.de"); at.text_input(key="giris_sifre").set_value("Yonetici123")
 [b for b in at.button if b.label == I.t("acc_login_btn", "tr")][0].click().run()
 ok(not at.exception and at.session_state["kullanici"]["is_admin"], "yonetici girisi")
-ok(at.sidebar.radio[0].options[-1].startswith(I.t("page_admin", "tr")) and any("1 " in w.value for w in at.sidebar.warning), "nav: yonetim sayfasi yoneticide var, bekleyen uyarisi kenar cubugunda")
-ok([b.label for b in at.sidebar.button][-1] == I.t("acc_logout", "tr"), "cikis dugmesi kenar cubugunun en altinda")
+ok(not any(o.startswith(I.t("page_admin", "tr")) for o in at.sidebar.radio[0].options) and any("1 " in w.value for w in at.sidebar.warning), "nav: Admin Paneli radyoda degil, bekleyen uyarisi kenar cubugunda")
+ok([b.label for b in at.sidebar.button][-2:] == ["Admin Paneli", I.t("acc_logout", "tr")], "Admin Paneli dugmesi Cikis Yap dugmesinin hemen ustunde (TV gibi)")
 ok(any(I.t("acc_role_admin", "tr") in c.value for c in at.sidebar.caption) and not any("free" in c.value.lower() or "Ücretsiz" in c.value for c in at.sidebar.caption), "yonetici hesabi: plan degil 'Yonetici hesabi' etiketi")
-at.sidebar.radio[0].set_value("admin").run()
+at.sidebar.button(key="admin_ac_btn").click().run()
 ok(not at.exception and any("(1)" in x.value for x in at.subheader), "yonetim: onay bekleyen sayisi 1")
 [b for b in at.button if b.label == I.t("admin_approve", "tr")][0].click().run()
 ok([u for u in A.kullanicilar(DSN) if u["email"] == "yeni@ornek.de"][0]["is_active"], "yonetim: onayla dugmesi hesabi aktif eder")
@@ -335,7 +340,7 @@ at.run()
 A.yonetici_guncelle(DSN, yid, aktif=True)
 at.text_input(key="giris_eposta").set_value("yeni@ornek.de"); at.text_input(key="giris_sifre").set_value("Gizli1234")
 [b for b in at.button if b.label == I.t("acc_login_btn", "tr")][0].click().run()
-ok(not any(o.startswith(I.t("page_admin", "tr")) for o in at.sidebar.radio[0].options) and any(I.t("plan_premium", "tr") in c.value for c in at.sidebar.caption), "uye: yonetim sayfasi yok, plan Premium gorunur")
+ok(not any(b.label == I.t("page_admin", "tr") for b in at.sidebar.button) and any(I.t("plan_premium", "tr") in c.value for c in at.sidebar.caption), "uye: Admin Paneli dugmesi yok, plan Premium gorunur")
 # Ayarlar sayfasi: profil, sifre degistirme, tercihler (uye olarak giris yapilmis oturum)
 at.sidebar.radio[0].set_value("settings").run()
 ok(not at.exception and any(x.value == I.t("set_title", "tr") for x in at.title) and len(at.text_input(key="ayar_ad").value) > 0, "ayarlar: sayfa acilir, ad alani dolu")

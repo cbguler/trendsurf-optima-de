@@ -665,3 +665,13 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - ETF/ETC/ETN aciklamalari (TR/DE/EN): "ETF (endeks fonu)", "ETC (emtia urunu)", "ETN (banka senedi)" - menu, sayfa basligi, Tur filtresi ve Tur sutunu, Ana Sayfa kutulari (`m_etf/m_etc/m_etn`), Temettu Tur filtresi.
 - Okunmayan "butonlar" = filtre (multiselect) secili-deger etiketleri; koyu yazi koyu zeminde idi. `de_tema.CSS`: `[data-tag]` etiketleri beyaz yazi. "Choose options" ingilizce yer tutucu `choose_options` anahtariyla cevrildi.
 - Test: test_ekran 210/210 (5 sayfa x 3 dil icin ortak sutun sirasi, tarih sutunu yok, Trend-Risk azalan sirali).
+
+## faz4-sayfa-duzen2
+- Ana sayfa basligi "Almanya Finansal Piyasalar - Genel Bakis"; kategori adlari: ETF (endeks fonu), ETF (tahvil fonu), ETF (nakit fonu), ETC (emtia urunu). Menude kisa "ETF / ETC / ETN".
+- Tum varlik tablolarinda standart "Fiyat €" (FON_SQL price_eur, TEMETTU_LISTE_SQL kur ile EUR'a cevrilir); Para birimi ve ISIN sutunlari kaldirildi (ISIN arama ve detay panelinde duruyor).
+- Sayisal sutunlar Styler.format ile gosterilir: baslik tiklayinca gercek sayisal siralama; eksik deger -1e12 isaretcisiyle siralanir, bos gorunur (NA_DEGER).
+- Tur / Maden / Sinyal filtreleri st.pills (secim yok = hepsi); kripto min-ciro filtresi kaldirildi (Ciro € sutunu duruyor).
+- Trend-Risk yalniz AL adaylari icin hesaplanir; listede AL yoksa `no_al_note` notu gosterilir.
+- Temettu: yalniz arama kutusu; Tur/min-verim filtresi ve Tur/Para birimi sutunlari yok; basliklar kisaltildi (Toplam €, Verim %, Odeme, Son Gun, Son Tutar €), yatay kaydirma yok. Gelecek temettu: sonraki adim (kaynak dogrulanacak).
+- "Ayarlar" -> "Abonelik Ayarlari"; Yonetim radyo secenegi kalktı, sol menu altinda "Admin Paneli" dugmesi (Cikis Yap'in hemen ustunde, yalniz yonetici).
+- Bekleyen: E-Posta Ayarlari ve Uyari Ayarlari (SMTP secret gerekir), anlik veri katmani, Halka Arz, Haberler.

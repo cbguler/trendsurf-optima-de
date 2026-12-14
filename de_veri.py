@@ -50,9 +50,11 @@ order by v.mcap_eur desc nulls last, v.name
 
 FON_SQL = """
 select i.instrument_id, i.isin, i.mnemonic, i.name, i.instrument_type as tur, i.currency, px.d as price_date, px.close as price_raw,
+       case when i.currency = 'EUR' then px.close else px.close / fx.rate end as price_eur,
        case when pr.close > 0 then (px.close / pr.close - 1) * 100 end as d1
 from instruments i
 left join lateral (select d, close from prices where instrument_id = i.instrument_id order by d desc limit 1) px on true
+left join lateral (select r.rate from fx_rates r where r.currency = i.currency and r.d <= px.d order by r.d desc limit 1) fx on true
 left join lateral (select close from prices where instrument_id = i.instrument_id and d < px.d order by d desc limit 1) pr on true
 where i.listed and i.instrument_type = any(%s)
 order by i.instrument_type, i.name
@@ -69,10 +71,12 @@ order by px.volume desc nulls last, i.name
 """
 
 TEMETTU_LISTE_SQL = """
-select s.instrument_id, s.isin, s.mnemonic, s.name, s.currency, s.instrument_type, s.price_date, s.price_raw, t.ttm, t.n_pay, ls.son_d, ls.son_tutar
-from (select i.instrument_id, i.isin, i.mnemonic, i.name, i.currency, i.instrument_type, px.d as price_date, px.close as price_raw
+select s.instrument_id, s.isin, s.mnemonic, s.name, s.currency, s.instrument_type, s.price_date, s.price_raw, s.kur, t.ttm, t.n_pay, ls.son_d, ls.son_tutar
+from (select i.instrument_id, i.isin, i.mnemonic, i.name, i.currency, i.instrument_type, px.d as price_date, px.close as price_raw,
+             case when i.currency = 'EUR' then 1.0 else 1.0 / fx.rate end as kur
       from instruments i
       join lateral (select d, close from prices where instrument_id = i.instrument_id order by d desc limit 1) px on true
+      left join lateral (select r.rate from fx_rates r where r.currency = i.currency and r.d <= px.d order by r.d desc limit 1) fx on true
       where i.listed and i.instrument_type in ('CS', 'ETF')) s
 join lateral (select sum(a.amount)::float8 as ttm, count(*) as n_pay from corporate_actions a
               where a.instrument_id = s.instrument_id and a.kind = 'dividend' and a.d > s.price_date - 365 and a.d <= s.price_date) t on t.n_pay > 0

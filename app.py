@@ -157,7 +157,7 @@ if KULLANICI and (KULLANICI.get("ayar") or {}).get("tercih_kayitli") and st.sess
         st.rerun()
 
 YONETICI = bool(KULLANICI and KULLANICI["is_admin"])
-SAYFALAR = SAYFALAR_TEMEL + (["admin"] if YONETICI else [])
+SAYFALAR = SAYFALAR_TEMEL
 BEKLEYEN = 0
 if YONETICI:
     try:
@@ -170,7 +170,9 @@ with st.sidebar:
     st.divider()
     if BEKLEYEN:      # sayi, sayfa adinin icine konmaz: etiket degisirse radyo secimi sifirlanir
         st.warning(I.t("admin_pending_notice", L, n=BEKLEYEN))
-    sayfa = st.radio(I.t("nav", L), SAYFALAR, format_func=lambda k: I.t("page_" + k, L), label_visibility="collapsed", key="sayfa_sec")
+    _radyo = st.radio(I.t("nav", L), SAYFALAR, format_func=lambda k: I.t("page_" + k, L), label_visibility="collapsed", key="sayfa_sec",
+                      on_change=lambda: st.session_state.update(admin_ac=False))
+sayfa = "admin" if (YONETICI and st.session_state.get("admin_ac")) else _radyo          # Admin Paneli: radyoda degil, kenar cubugunun en altindaki dugmeyle acilir
 
 # Turkiye uygulamasindaki gibi: ilk acilista kenar cubugu tam genislikte; ilk etkilesimden sonra daralir, fare uzerine gelince acilir.
 if st.session_state.get("_kenar_ilk_gecti", False):
@@ -347,10 +349,33 @@ def sinyal_stil(v):
     return ""
 
 
-def tablo_goster(goster):
-    """Sinyal sutununu renklendirir (yalniz yazi rengi, Turkiye uygulamasi gibi)."""
+NA_DEGER = -1e12          # tabloda eksik sayisal deger: Streamlit bos hucrede "None" yazdigi icin Styler gorunumunde bos gosterilen, siralamada en sona/basa dusen isaretci
+
+
+def _bos_ya_da(f):
+    def g(v):
+        try:
+            if v <= NA_DEGER / 10:
+                return ""
+        except TypeError:
+            pass
+        return f(v)
+    return g
+
+
+def tablo_goster(goster, bicim=None):
+    """Sinyal sutununu renklendirir (yalniz yazi rengi, Turkiye uygulamasi gibi). `bicim`: {sutun: fonksiyon} sayisal sutunlarin gosterim bicimi;
+    siralama gercek degerle yapilir (baslika tiklayinca sayisal siralama), eksik degerler bos gorunur."""
+    if bicim:
+        goster = goster.copy()
+        for k in bicim:
+            if k in goster.columns and pd.api.types.is_numeric_dtype(goster[k]):
+                goster[k] = pd.to_numeric(goster[k], errors="coerce").fillna(NA_DEGER)
+        sty = goster.style.format({k: _bos_ya_da(f) for k, f in bicim.items() if k in goster.columns})
+    else:
+        sty = goster.style
     kol = t("col_signal")
-    return goster.style.map(sinyal_stil, subset=[kol]) if kol in goster.columns else goster
+    return sty.map(sinyal_stil, subset=[kol]) if kol in goster.columns else sty
 
 
 def skor_paneli(r, ondalik=None):
@@ -653,18 +678,26 @@ def tr_sirala(d, ek="name"):
     return d.assign(_sira=d["tr_puan"].fillna(-1.0)).sort_values(["_sira", ek], ascending=[False, True], kind="mergesort").drop(columns="_sira").reset_index(drop=True)
 
 
-def ortak_sutunlar(d, fiyat, bicim):
-    """Tum varlik sayfalarinin ortak orta bolumu (sirasi sabit): Fiyat, 1G %, 1A %, 3A %, RSI, Optima, Trend-Risk, Sinyal."""
-    return {t("col_rate"): d[fiyat].map(bicim), t("col_d1"): d["d1"].map(pc), t("bud_col_r1"): d["ret1m"].map(pc), t("bud_col_r3"): d["ret3m"].map(pc),
-            "RSI": d["rsi"].map(lambda v: n(v, 1)), t("bud_col_opt"): d["skor"].map(lambda v: n(v, 1)),
-            t("bud_col_trs"): d["tr_puan"].map(lambda v: n(v, 1) if v == v else ""), t("col_signal"): d["sinyal"].map(sinyal_etiket)}
+def ortak_sutunlar(d, fiyat):
+    """Tum varlik sayfalarinin ortak orta bolumu (sirasi sabit): Fiyat €, 1G %, 1A %, 3A %, RSI, Optima, Trend-Risk, Sinyal.
+    Sutunlar SAYISALDIR (baslika tiklayinca dogru siralanir); gosterim bicimi `ortak_bicim` ile Styler'a verilir."""
+    sayi = lambda k: pd.to_numeric(d[k], errors="coerce")
+    return {t("col_rate"): sayi(fiyat), t("col_d1"): sayi("d1"), t("bud_col_r1"): sayi("ret1m"), t("bud_col_r3"): sayi("ret3m"), "RSI": sayi("rsi"),
+            t("bud_col_opt"): sayi("skor"), t("bud_col_trs"): sayi("tr_puan"), t("col_signal"): d["sinyal"].map(sinyal_etiket)}
 
 
-def ortak_ayar(*sagda):
-    """Ortak sutunlarin hizasi: sayilar saga, sinyal ortaya; `sagda` ek sag-hizali sutun anahtarlari (i18n)."""
-    a = {t(k): st.column_config.TextColumn(t(k), alignment="right") for k in ("col_rate", "col_d1", "bud_col_r1", "bud_col_r3", "bud_col_opt", "bud_col_trs") + tuple(sagda)}
-    a["RSI"] = st.column_config.TextColumn("RSI", alignment="right")
-    a[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), alignment="center")
+def ortak_bicim(fiyat_bicim, **ek):
+    """`ortak_sutunlar` icin gosterim bicimleri (sutun adi -> fonksiyon); `ek`: {i18n anahtari: fonksiyon} sayfaya ozgu sayisal sutunlar."""
+    b = {t("col_rate"): fiyat_bicim, t("col_d1"): pc, t("bud_col_r1"): pc, t("bud_col_r3"): pc, "RSI": lambda v: n(v, 1),
+         t("bud_col_opt"): lambda v: n(v, 1), t("bud_col_trs"): lambda v: n(v, 1)}
+    b.update({t(k): f for k, f in ek.items()})
+    return b
+
+
+def ortak_ayar(**genislik):
+    """Sinyal sutunu ortada; `genislik`: {i18n anahtari: "small"|"medium"|"large"} ek sutun genislikleri (yatay kaydirma olmasin)."""
+    a = {t(k): st.column_config.Column(t(k), width=w) for k, w in genislik.items()}
+    a[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), alignment="center", width="small")
     return a
 
 
@@ -683,7 +716,8 @@ def sayfa_stocks():
     pe_a = g1.slider(t("pe_range"), 0.0, 200.0, (0.0, 200.0), format="%.0f")
     pb_a = g2.slider(t("pb_range"), 0.0, 100.0, (0.0, 100.0), format="%.0f")
     s1, s2 = st.columns([3, 2])
-    sig_sec = s1.multiselect(t("filter_signal"), SINYALLER, format_func=lambda k: t("sig_" + k), placeholder=t("choose_options"))
+    with s1:
+        sig_sec = st.pills(t("filter_signal"), SINYALLER, selection_mode="multi", format_func=lambda k: t("sig_" + k), key="hisse_sinyal") or []
     min_skor = s2.slider(t("min_score"), 0, 100, 0)
     sir_secenek = {"tr_puan": t("bud_col_trs"), "skor": t("col_score"), "mcap_eur": t("col_mcap"), "pe": t("col_pe"), "pb": t("col_pb"), "d1": t("col_d1"), "ret1m": t("col_m1"), "ret3m": t("bud_col_r3"), "y1": t("col_y1"), "name": t("col_name")}
     sir = g3.selectbox(t("sort_by"), list(sir_secenek), format_func=lambda k: sir_secenek[k])
@@ -700,10 +734,11 @@ def sayfa_stocks():
     if min_skor: d = d[d["skor"].fillna(-1) >= min_skor]
     d = d.sort_values(sir, ascending=not azalan, na_position="last", kind="stable").reset_index(drop=True)
     st.caption(t("rows_shown", n=n(len(d), 0), total=n(len(h), 0)) + "  |  " + t("pick_hint"))
-    goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], **ortak_sutunlar(d, "price_eur", lambda v: n(v)),
-                           t("col_mcap"): (d["mcap_eur"] / 1e6).map(lambda v: n(v, 0)), t("col_pe"): d["pe"].map(lambda v: n(v, 1)), t("col_pb"): d["pb"].map(lambda v: n(v, 2)),
-                           t("col_y1"): d["y1"].map(pc), t("col_quality"): d.apply(kalite_metni, axis=1)})
-    sec = tablo_sec_ayarli(tablo_goster(goster), "stocks", ortak_ayar("col_mcap", "col_pe", "col_pb", "col_y1"))
+    goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], **ortak_sutunlar(d, "price_eur"),
+                           t("col_mcap"): pd.to_numeric(d["mcap_eur"], errors="coerce") / 1e6, t("col_pe"): pd.to_numeric(d["pe"], errors="coerce"), t("col_pb"): pd.to_numeric(d["pb"], errors="coerce"),
+                           t("col_y1"): pd.to_numeric(d["y1"], errors="coerce"), t("col_quality"): d.apply(kalite_metni, axis=1)})
+    bicim = ortak_bicim(lambda v: n(v), col_mcap=lambda v: n(v, 0), col_pe=lambda v: n(v, 1), col_pb=lambda v: n(v, 2), col_y1=pc)
+    sec = tablo_sec_ayarli(tablo_goster(goster, bicim), "stocks", ortak_ayar())
     if sec is None:
         return
     r = d.iloc[sec]
@@ -768,19 +803,23 @@ def sayfa_funds():
     f = tr_ekle(f.reset_index(drop=True), grup="tur")                                            # puan havuzu: ayni turdeki (ETF/ETC/ETN) AL adaylari
     c1, c2 = st.columns([2, 3])
     ara = c1.text_input(t("search"), key="fon_ara")
-    turler = c2.multiselect(t("funds_type"), list(V.FON_TURLERI), default=list(V.FON_TURLERI), format_func=lambda k: t("m_" + k.lower()), placeholder=t("choose_options"))
+    with c2:
+        turler = st.pills(t("funds_type"), list(V.FON_TURLERI), selection_mode="multi", format_func=lambda k: t("m_" + k.lower()), key="fon_tur") or list(V.FON_TURLERI)      # hicbiri secili degilse hepsi
     d = f[f["tur"].isin(turler)]
     if ara:
         a = ara.strip().lower()
         d = d[d["name"].str.lower().str.contains(a, regex=False) | d["mnemonic"].fillna("").str.lower().str.contains(a, regex=False) | d["isin"].str.lower().str.contains(a, regex=False)]
     d = tr_sirala(d)
     st.caption(t("funds_note") + "  |  " + t("rows_shown", n=n(len(d), 0), total=n(len(f), 0)))
-    goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], t("col_type"): d["tur"].map(lambda k: t("m_" + k.lower())), t("col_currency"): d["currency"],
-                           **ortak_sutunlar(d, "price_raw", lambda v: n(v)), t("col_isin"): d["isin"]})
-    sec = tablo_sec_ayarli(tablo_goster(goster), "funds", ortak_ayar())
+    goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], t("col_type"): d["tur"].map(lambda k: t("m_" + k.lower())),
+                           **ortak_sutunlar(d, "price_eur")})
+    sec = tablo_sec_ayarli(tablo_goster(goster, ortak_bicim(lambda v: n(v))), "funds", ortak_ayar())
+    if not (d["sinyal"] == "AL").any():
+        st.caption(t("no_al_note"))
     if sec is not None:
         r = d.iloc[sec]
         st.subheader(f"{t('detail')}: {r['name']}")
+        st.caption(f"{t('col_isin')}: {r['isin']}")
         if pd.isna(r["price_date"]):
             st.info(t("no_data"))
         else:
@@ -808,7 +847,8 @@ def sayfa_metals():
     c1, c2 = st.columns([3, 2])
     ara = c1.text_input(t("search"), key="maden_ara")
     mevcut = [m for m in ("gold", "silver", "platinum", "palladium", "basket") if m in set(f["maden"])]
-    secili = c2.multiselect(t("metal_filter"), mevcut, default=mevcut, format_func=lambda m: t("metal_" + m), key="maden_tur", placeholder=t("choose_options"))
+    with c2:
+        secili = st.pills(t("metal_filter"), mevcut, selection_mode="multi", format_func=lambda m: t("metal_" + m), key="maden_tur") or mevcut        # hicbiri secili degilse hepsi
     d = f[f["maden"].isin(secili)]
     if ara:
         a = ara.strip().lower()
@@ -816,8 +856,10 @@ def sayfa_metals():
     d = tr_sirala(d)
     st.caption(t("metals_note") + "  |  " + t("metals_count", n=n(len(d), 0)))
     goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], t("col_metal"): d["maden"].map(lambda m: t("metal_" + m)),
-                           t("col_currency"): d["currency"], **ortak_sutunlar(d, "price_raw", lambda v: n(v))})
-    sec = tablo_sec_ayarli(tablo_goster(goster), "metals", ortak_ayar())
+                           **ortak_sutunlar(d, "price_eur")})
+    sec = tablo_sec_ayarli(tablo_goster(goster, ortak_bicim(lambda v: n(v))), "metals", ortak_ayar())
+    if not (d["sinyal"] == "AL").any():
+        st.caption(t("no_al_note"))
     if sec is not None:
         r = d.iloc[sec]
         st.subheader(f"{t('detail')}: {r['name']}")
@@ -836,17 +878,17 @@ def sayfa_crypto():
     if f.empty:
         st.warning(t("no_data")); return
     f = tr_ekle(skorla(f).reset_index(drop=True))
-    c1, c2 = st.columns([3, 2])
-    ara = c1.text_input(t("search"), key="kripto_ara")
-    esik = c2.number_input(t("crypto_min_turnover"), min_value=0, value=0, step=10000, key="kripto_esik")
-    d = f[f["ciro"].fillna(0) >= esik]
+    ara = st.text_input(t("search"), key="kripto_ara")
+    d = f
     if ara:
         a = ara.strip().lower()
         d = d[d["name"].str.lower().str.contains(a, regex=False) | d["mnemonic"].fillna("").str.lower().str.contains(a, regex=False)]
     d = tr_sirala(d)
     st.caption(t("crypto_note") + "  |  " + t("crypto_count", n=n(len(d), 0), total=n(len(f), 0)))
-    goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], **ortak_sutunlar(d, "price_raw", fiyat_metni), t("col_turnover"): d["ciro"].map(lambda v: n(v, 0))})
-    sec = tablo_sec_ayarli(tablo_goster(goster), "crypto", ortak_ayar("col_turnover"))
+    goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], **ortak_sutunlar(d, "price_raw"), t("col_turnover"): pd.to_numeric(d["ciro"], errors="coerce")})
+    sec = tablo_sec_ayarli(tablo_goster(goster, ortak_bicim(fiyat_metni, col_turnover=lambda v: n(v, 0))), "crypto", ortak_ayar())
+    if not (d["sinyal"] == "AL").any():
+        st.caption(t("no_al_note"))
     if sec is not None:
         r = d.iloc[sec]
         st.subheader(f"{t('detail')}: {r['name']} ({r['mnemonic']})")
@@ -866,25 +908,24 @@ def sayfa_dividends():
         st.warning(t("divp_none")); return
     f = skorla(f)
     f["verim"] = f["ttm"] / f["price_raw"] * 100
-    c1, c2, c3 = st.columns([3, 2, 2])
-    ara = c1.text_input(t("search"), key="tem_ara")
-    turler = c2.multiselect(t("col_type"), ["CS", "ETF"], default=["CS", "ETF"], format_func=lambda k: t("cat_Hisse" if k == "CS" else "m_etf"), key="tem_tur", placeholder=t("choose_options"))
-    esik = c3.number_input(t("divp_min_yield"), min_value=0.0, value=0.0, step=0.5, key="tem_esik")
-    d = f[f["instrument_type"].isin(turler) & (f["verim"].fillna(0) >= esik)]
+    ara = st.text_input(t("search"), key="tem_ara")
+    d = f
     if ara:
         a = ara.strip().lower()
         d = d[d["name"].str.lower().str.contains(a, regex=False) | d["mnemonic"].fillna("").str.lower().str.contains(a, regex=False) | d["isin"].str.lower().str.contains(a, regex=False)]
     d = d.sort_values(["verim", "name"], ascending=[False, True]).reset_index(drop=True)
     medyan = n(d["verim"].median(), 2) if len(d) else "-"
     st.caption(t("divp_note") + "  |  " + t("divp_count", n=n(len(d), 0), medyan=medyan))
-    goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], t("col_type"): d["instrument_type"].map(lambda k: t("cat_Hisse" if k == "CS" else "m_etf")),
-                           t("col_currency"): d["currency"], t("col_price_native"): d["price_raw"].map(fiyat_metni), t("divp_col_ttm"): d["ttm"].map(fiyat_metni),
-                           t("divp_col_yield"): d["verim"].map(lambda v: n(v, 2)), t("divp_col_npay"): d["n_pay"].map(lambda v: n(v, 0)),
-                           t("divp_col_last"): d["son_d"].map(dtm), t("divp_col_last_amt"): d["son_tutar"].map(fiyat_metni),
-                           t("bud_col_opt"): d["skor"].map(lambda v: n(v, 1)), t("col_signal"): d["sinyal"].map(sinyal_etiket)})
-    ayar = {t(k): st.column_config.TextColumn(t(k), alignment="right") for k in ("col_price_native", "divp_col_ttm", "divp_col_yield", "divp_col_npay", "divp_col_last_amt", "bud_col_opt")}
-    ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), alignment="center")
-    sec = tablo_sec_ayarli(tablo_goster(goster), "dividends", ayar)
+    kur = pd.to_numeric(d["kur"], errors="coerce")
+    goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], t("col_rate"): d["price_raw"] * kur, t("divp_col_ttm"): d["ttm"] * kur,
+                           t("divp_col_yield"): d["verim"], t("divp_col_npay"): d["n_pay"], t("divp_col_last"): pd.to_datetime(d["son_d"]), t("divp_col_last_amt"): d["son_tutar"] * kur,
+                           t("bud_col_opt"): pd.to_numeric(d["skor"], errors="coerce"), t("col_signal"): d["sinyal"].map(sinyal_etiket)})
+    bicim = {t("col_rate"): fiyat_metni, t("divp_col_ttm"): fiyat_metni, t("divp_col_yield"): lambda v: n(v, 2), t("divp_col_npay"): lambda v: n(v, 0),
+             t("divp_col_last"): dtm, t("divp_col_last_amt"): fiyat_metni, t("bud_col_opt"): lambda v: n(v, 1)}
+    ayar = {t(k): st.column_config.Column(t(k), width="small") for k in ("col_ticker", "col_rate", "divp_col_ttm", "divp_col_yield", "divp_col_npay", "divp_col_last", "divp_col_last_amt", "bud_col_opt")}
+    ayar[t("col_name")] = st.column_config.Column(t("col_name"), width="medium")
+    ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), alignment="center", width="small")
+    sec = tablo_sec_ayarli(tablo_goster(goster, bicim), "dividends", ayar)
     if sec is not None:
         r = d.iloc[sec]
         st.subheader(f"{t('detail')}: {r['name']} ({r['mnemonic']})")
@@ -923,8 +964,8 @@ def sayfa_fx():
     d = d.reset_index(drop=True)
     d = tr_sirala(tr_ekle(d), "instrument_id")                                                 # puan yalniz AL adaylarinda (sinyaliyle celismez)
     st.caption(t("fx_note") + "  |  " + t("fx_count", n=n(len(d), 0)))
-    goster = pd.DataFrame({t("col_pair"): d["name"], t("col_currency"): d["para_adi"], **ortak_sutunlar(d, "price_raw", kur_metni)})
-    sec = tablo_sec_ayarli(tablo_goster(goster), "fx", ortak_ayar())
+    goster = pd.DataFrame({t("col_pair"): d["name"], t("col_currency"): d["para_adi"], **ortak_sutunlar(d, "price_raw")})
+    sec = tablo_sec_ayarli(tablo_goster(goster, ortak_bicim(kur_metni)), "fx", ortak_ayar())
     if sec is not None:
         r = d.iloc[sec]
         st.subheader(f"{t('detail')}: {r['name']} ({r['para_adi']})")
@@ -1221,4 +1262,11 @@ def sayfa_portfolio():
 
 BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10, "trend_risk")
 {"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "fx": sayfa_fx, "settings": sayfa_settings, "portfolio": sayfa_portfolio, "admin": sayfa_admin}[sayfa]()
+
+if YONETICI:                                   # Turkiye uygulamasindaki gibi: kenar cubugunun en altinda Admin Paneli dugmesi
+    with st.sidebar:
+        st.divider()
+        if st.button(I.t("page_admin", L), width="stretch", key="admin_ac_btn", type="primary" if sayfa == "admin" else "secondary"):
+            st.session_state["admin_ac"] = True
+            st.rerun()
 GIR.cikis_dugmesi(L)
