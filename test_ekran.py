@@ -1,5 +1,6 @@
 """Faz 1 ekran - butunlesik test (yerel Postgres + sentetik veri gerekir). Ortam degiskeni EKRAN_TEST_DSN yoksa ATLANIR.
 Kurulum: ekran_test_verisi.py ile sentetik veriyi yukleyin, sonra EKRAN_TEST_DSN=<dsn> python test_ekran.py"""
+import pandas as pd
 import datetime as dt
 import os
 import sys
@@ -120,6 +121,17 @@ for dil in ("tr", "de", "en"):
     at.sidebar.radio[0].set_value("crypto").run()
     tb = [d.value for d in at.dataframe]
     ok(not at.exception and len(tb) == 1 and len(tb[0]) == 4, f"kriptolar {dil}: 4 kripto listelenir")
+    # ortak tablo standardi: tum varlik sayfalarinda Fiyat, 1G, 1A, 3A, RSI, Optima, Trend-Risk, Sinyal ayni sirada; Fiyat Tarihi sutunu yok; Trend-Risk'e gore azalan
+    _ORTAK = [I.t(k, dil) for k in ("col_rate", "col_d1", "bud_col_r1", "bud_col_r3")] + ["RSI"] + [I.t(k, dil) for k in ("bud_col_opt", "bud_col_trs", "col_signal")]
+    for _sy in ("stocks", "funds", "metals", "crypto", "fx"):
+        at.sidebar.radio[0].set_value(_sy).run()
+        _t = [d.value for d in at.dataframe]
+        _c = list(_t[0].columns) if len(_t) == 1 else []
+        _i = _c.index(_ORTAK[0]) if _ORTAK[0] in _c else -1
+        ok(not at.exception and _i >= 0 and _c[_i:_i + 8] == _ORTAK and I.t("col_date", dil) not in _c, f"ortak standart {_sy} {dil}: Fiyat..Sinyal sutunlari ayni sirada, tarih sutunu yok")
+        _p = pd.to_numeric(_t[0][I.t("bud_col_trs", dil)].astype(str).str.replace(",", ".").replace("", float("nan")), errors="coerce") if _c else pd.Series(dtype=float)
+        _d = _p.dropna().tolist() if len(_p) else []
+        ok(_d == sorted(_d, reverse=True) and (_sy == "stocks" or _p.notna().iloc[:len(_d)].all()), f"ortak standart {_sy} {dil}: Trend-Risk'e gore azalan, puansizlar sonda")
     at.sidebar.radio[0].set_value("fx").run()
     tb = [d.value for d in at.dataframe]
     ok(not at.exception and len(tb) == 1 and len(tb[0]) == 11, f"doviz {dil}: 11 EUR paritesi listelenir (eski ECB kur tablosu degil)")

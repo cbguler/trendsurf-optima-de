@@ -654,3 +654,14 @@ optimizasyon dusen para birimini aliyordu. Bahri onayi: "uygundur" (XXX'in avro 
 - Portfoyum: mevcut doviz pozisyonlarinin birim maliyeti girildigi gibi kalir (avro cinsinden birim fiyat); degerleme tutarli (price_eur = avro fiyat).
 - Test: test_doviz_yukle 18/18 (gecis testi dahil), test_de_portfoy 46/46, test_de_optimizasyon 46/46, test_ekran 180/180, diger takimlar gecti.
 - DEPLOY SIRASI: birlestir -> "ECB Kurlari Yukle" (FX gecmisini 1/kur yazar) -> "Skor Hesapla" (yaz=true) -> uygulamayi reboot.
+
+## faz4-sayfa-duzen (14.12.2026) - Varlik sayfalari ortak standart (Doviz duzeni), menu sirasi, ETF/ETC/ETN aciklamalari
+Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; okunmayan "butonlar"; menu sirasi; ETF/ETC/ETN yanina iki kelimelik aciklama.
+- Ortak sutun sirasi (Hisseler, ETF/ETC/ETN, Madenler, Kripto, Doviz): [sayfaya ozgu on sutunlar] Fiyat, 1G %, 1A %, 3A %, RSI, Optima, Trend-Risk, Sinyal [sayfaya ozgu son sutunlar]. Yardimcilar: `tr_ekle`, `tr_sirala`, `ortak_sutunlar`, `ortak_ayar` (app.py). "Fiyat Tarihi" sutunu tum sayfalardan kaldirildi (Hisseler detay basliginda tarih duruyor).
+- Trend-Risk sayfa havuzunda hesaplanir: yalniz sinyali AL olanlar arasinda yuzdelik (Hisseler: guvenilir AL hisseler; ETF/ETC/ETN: ayni tur icinde; Madenler, Kripto, Doviz: kendi havuzu). Tablolar varsayilan olarak Trend-Risk'e gore azalan, puansizlar sonda; Hisseler'de siralama kutusunun ilk/varsayilan secenegi Trend-Risk. NOT: sayfa puani butce havuzundaki puanla ayni formul ama havuz farkli (butcede likidite suzgeci ve kategori ayrimi var), birebir ayni olmayabilir.
+- Hisseler'de 1A % / 3A % / RSI artik scores tablosundan (diger sayfalarla ayni kaynak); F/K, PD/DD, Piyasa Degeri, 1Y %, Veri Kalitesi sayfaya ozgu son sutunlar. Fon ve maden sayfalarinda Para Birimi sutunu korunur (fiyat islem para biriminde).
+- Tablo yuksekligi icerige gore kisalir (bos satir yok): `tablo_sec_ayarli` / `tablo_sec` min(sinir, 35*(satir+1)+3); Styler icin `_satir_sayisi`.
+- Menu sirasi: Ana Sayfa, Portfoyum, Hisseler, ETF/ETC/ETN, Degerli Madenler, Kriptolar, Doviz, Temettu, Ayarlar (Haberler, Abonelik vb. sonra eklenecek).
+- ETF/ETC/ETN aciklamalari (TR/DE/EN): "ETF (endeks fonu)", "ETC (emtia urunu)", "ETN (banka senedi)" - menu, sayfa basligi, Tur filtresi ve Tur sutunu, Ana Sayfa kutulari (`m_etf/m_etc/m_etn`), Temettu Tur filtresi.
+- Okunmayan "butonlar" = filtre (multiselect) secili-deger etiketleri; koyu yazi koyu zeminde idi. `de_tema.CSS`: `[data-tag]` etiketleri beyaz yazi. "Choose options" ingilizce yer tutucu `choose_options` anahtariyla cevrildi.
+- Test: test_ekran 210/210 (5 sayfa x 3 dil icin ortak sutun sirasi, tarih sutunu yok, Trend-Risk azalan sirali).
