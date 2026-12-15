@@ -136,7 +136,7 @@ for dil in ("tr", "de", "en"):
             ok(len(at.expander) == 1 and at.expander[0].label == I.t("filters", dil) and I.t("col_quality", dil) not in _c, f"suzgecler {_sy} {dil}: tek kapanir kutu, Veri Kalitesi sutunu yok")
         _kap = " ".join(c.value for c in at.caption)
         _bek = I.t("live_none", dil) if _sy == "crypto" else I.t("live_note", dil).split("{")[0].strip()      # demo kipinde kripto ucu yok -> 'alinamadi' notu; digerleri canli notu
-        ok(_bek in _kap and any((b.key or "").startswith("canli_yenile_") for b in at.button), f"anlik fiyat {_sy} {dil}: not ve 'Fiyatlari yenile' dugmesi var")
+        ok(_bek in _kap and not any((b.key or "").startswith("canli_yenile_") for b in at.button), f"anlik fiyat {_sy} {dil}: not var, 'Fiyatlari yenile' dugmesi yok")
         _p = pd.to_numeric(_t[0][I.t("bud_col_trs", dil)], errors="coerce").where(lambda x: x > -1e11) if _c else pd.Series(dtype=float)
         _d = _p.dropna().tolist() if len(_p) else []
         ok(_d == sorted(_d, reverse=True) and (_sy == "stocks" or _p.notna().iloc[:len(_d)].all()), f"ortak standart {_sy} {dil}: Trend-Risk'e gore azalan, puansizlar sonda")

@@ -105,7 +105,6 @@ _M = {
     "live_none": ("Anlık fiyatlar alınamadı. Günlük kapanış fiyatları gösteriliyor.", "Aktuelle Kurse konnten nicht abgerufen werden. Es werden die Tagesschlusskurse angezeigt.", "Live prices could not be retrieved. Daily closing prices are shown."),
     "live_loading": ("Anlık fiyatlar alınıyor...", "Aktuelle Kurse werden geladen...", "Loading live prices..."),
     "filters": ("Süzgeçler", "Filter", "Filters"),
-    "live_refresh": ("Fiyatları yenile", "Kurse aktualisieren", "Refresh prices"),
     "live_src_yahoo": ("Yahoo Finance (Xetra, en fazla 15 dk gecikmeli)", "Yahoo Finance (Xetra, bis zu 15 Min. verzögert)", "Yahoo Finance (Xetra, up to 15 min delayed)"),
     "live_src_fx": ("Yahoo Finance (döviz çiftleri)", "Yahoo Finance (Devisenpaare)", "Yahoo Finance (currency pairs)"),
     "live_src_bitvavo": ("Bitvavo (gecikmesiz)", "Bitvavo (ohne Verzögerung)", "Bitvavo (real time)"),

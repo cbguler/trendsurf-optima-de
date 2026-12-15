@@ -2,6 +2,7 @@
 Calistirma: streamlit run app.py  (Streamlit Cloud: Secrets'a NEON_DB_URL ekleyin)."""
 import datetime as dt
 import os
+import time
 
 import numpy as np
 import pandas as pd
@@ -642,15 +643,20 @@ def canli_ekle(d, tur):
     return y, oz
 
 
+@st.fragment(run_every=60)
+def _canli_otomatik():
+    """Anlik fiyat onbellegi (DC.SURE) dolunca sayfayi kendiliginden yeniler; kullanicinin dugmeye basmasi gerekmez."""
+    if time.time() - st.session_state.get("_canli_t", time.time()) >= DC.SURE:
+        st.rerun()
+
+
 def canli_notu(oz, anahtar):
-    """Anlik fiyat ozeti + 'Fiyatlari yenile' dugmesi (onbellegi temizler)."""
+    """Anlik fiyat ozeti; sayfa kendiliginden guncellenir (dugme yok)."""
+    st.session_state["_canli_t"] = time.time()
     if not oz:
         return
-    c1, c2 = st.columns([6, 1])
-    c1.caption(oz["metin"])
-    if c2.button(t("live_refresh"), key="canli_yenile_" + anahtar, width="stretch"):
-        DC.temizle()
-        st.rerun()
+    st.caption(oz["metin"])
+    _canli_otomatik()
 
 
 def sayfa_home():
