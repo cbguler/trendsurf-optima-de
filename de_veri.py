@@ -168,6 +168,12 @@ def skorlar(url):
         return pd.DataFrame()
 
 
+def semboller(url):
+    """{instrument_id: Yahoo sembolu} (price_status.symbol); anlik fiyat katmani icin."""
+    d = _sorgu(url, "select instrument_id, symbol from price_status where symbol is not null")
+    return {int(i): s for i, s in zip(d["instrument_id"], d["symbol"])}
+
+
 def sembol(url, instrument_id):
     d = _sorgu(url, SEMBOL_SQL, (int(instrument_id),))
     return None if d.empty else d.iloc[0, 0]

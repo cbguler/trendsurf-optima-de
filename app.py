@@ -23,6 +23,7 @@ import de_bayrak as BAYRAK
 import de_auth as AUTH
 import de_tema as T
 import de_veri as V
+import de_canli as DC
 import teknik_gosterge as TG
 import yahoo_ohlc as YO
 import doviz_yukle as DV
@@ -68,6 +69,8 @@ def c_temettu_liste(u): return V.temettu_listesi(u)
 def c_skorlar(u): return V.skorlar(u)
 @st.cache_data(ttl=86400, show_spinner=False)
 def c_sembol(u, i): return V.sembol(u, i)
+@st.cache_data(ttl=3600, show_spinner=False)
+def c_semboller(u): return V.semboller(u)
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
@@ -598,6 +601,51 @@ def tablo_sec(df_gosterim, anahtar):
 
 
 # ---------------------------------------------------------------- sayfalar
+def canli_ekle(d, tur):
+    """Tabloya anlik fiyat katmanini uygular (yalniz gosterim: fiyat, 1G, tarih; skor/sinyal gunluk kapanista kalir). tur: 'yahoo' (hisse/ETF/ETC/ETN), 'doviz', 'kripto'.
+    Dondurur (df, ozet); ozet None ise anlik veri yok. Kaynak yanit vermezse tablo gunluk kapanisla gosterilir."""
+    if d is None or d.empty:
+        return d, None
+    d = d.copy()
+    try:
+        if tur == "kripto":
+            d["_k"] = d["isin"].map(BV.pazar_adi)
+            hr = DC.kripto_toplu()
+            y, oz = DC.uygula(d, hr, "_k", eur="price_eur_yok", ciro_kolonu="ciro")
+            kaynak = t("live_src_bitvavo")
+        elif tur == "doviz":
+            d["_k"] = d["mnemonic"].map(DV.yahoo_sembol)
+            ref = {s: 1.0 / v for s, v in zip(d["_k"], d["price_raw"]) if s and v and v > 0}
+            hr = DC.yahoo_toplu(list(d["_k"].dropna()), referans=ref)
+            y, oz = DC.uygula(d, hr, "_k", ters=True, kontrol_para=False)
+            kaynak = t("live_src_fx")
+        else:
+            sm = c_semboller(URL)
+            d["_k"] = d["instrument_id"].map(lambda i: sm.get(int(i)))
+            ref = {s: v for s, v in zip(d["_k"], d["price_raw"]) if s and v and v > 0}
+            hr = DC.yahoo_toplu(list(d["_k"].dropna()), referans=ref)
+            y, oz = DC.uygula(d, hr, "_k", para_kolonu="price_currency" if "price_currency" in d.columns else "currency")
+            kaynak = t("live_src_yahoo")
+    except Exception:
+        return d, None
+    y = y.drop(columns=["_k"])
+    if oz["n"] == 0:
+        return d.drop(columns=["_k"], errors="ignore"), {"n": 0, "toplam": oz["toplam"], "metin": t("live_none")}
+    oz["metin"] = t("live_note", kaynak=kaynak, n=n(oz["n"], 0), toplam=n(oz["toplam"], 0), saat=DC.saat_metni(oz["en_yeni"]))
+    return y, oz
+
+
+def canli_notu(oz, anahtar):
+    """Anlik fiyat ozeti + 'Fiyatlari yenile' dugmesi (onbellegi temizler)."""
+    if not oz:
+        return
+    c1, c2 = st.columns([6, 1])
+    c1.caption(oz["metin"])
+    if c2.button(t("live_refresh"), key="canli_yenile_" + anahtar, width="stretch"):
+        DC.temizle()
+        st.rerun()
+
+
 def sayfa_home():
     st.title(t("home_title"))
     bsonuc = butce_blogu(*BUTCE)
@@ -708,6 +756,7 @@ def sayfa_stocks():
         st.warning(t("no_data")); return
     h = h.reset_index(drop=True)
     h = tr_ekle(h, uygun=h["reliable"])                                                          # puan havuzu: tum guvenilir hisseler (filtrelerden bagimsiz)
+    h, canli_oz = canli_ekle(h, "yahoo")
     f1, f2, f3 = st.columns([3, 2, 2])
     ara = f1.text_input(t("search"))
     sadece = f2.checkbox(t("only_reliable"), value=True)
@@ -734,6 +783,7 @@ def sayfa_stocks():
     if min_skor: d = d[d["skor"].fillna(-1) >= min_skor]
     d = d.sort_values(sir, ascending=not azalan, na_position="last", kind="stable").reset_index(drop=True)
     st.caption(t("rows_shown", n=n(len(d), 0), total=n(len(h), 0)) + "  |  " + t("pick_hint"))
+    canli_notu(canli_oz, "hisse")
     goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], **ortak_sutunlar(d, "price_eur"),
                            t("col_mcap"): pd.to_numeric(d["mcap_eur"], errors="coerce") / 1e6, t("col_pe"): pd.to_numeric(d["pe"], errors="coerce"), t("col_pb"): pd.to_numeric(d["pb"], errors="coerce"),
                            t("col_y1"): pd.to_numeric(d["y1"], errors="coerce"), t("col_quality"): d.apply(kalite_metni, axis=1)})
@@ -801,6 +851,7 @@ def sayfa_funds():
     if f.empty:
         st.warning(t("no_data")); return
     f = tr_ekle(f.reset_index(drop=True), grup="tur")                                            # puan havuzu: ayni turdeki (ETF/ETC/ETN) AL adaylari
+    f, canli_oz = canli_ekle(f, "yahoo")
     c1, c2 = st.columns([2, 3])
     ara = c1.text_input(t("search"), key="fon_ara")
     with c2:
@@ -811,6 +862,7 @@ def sayfa_funds():
         d = d[d["name"].str.lower().str.contains(a, regex=False) | d["mnemonic"].fillna("").str.lower().str.contains(a, regex=False) | d["isin"].str.lower().str.contains(a, regex=False)]
     d = tr_sirala(d)
     st.caption(t("funds_note") + "  |  " + t("rows_shown", n=n(len(d), 0), total=n(len(f), 0)))
+    canli_notu(canli_oz, "fon")
     goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], t("col_type"): d["tur"].map(lambda k: t("m_" + k.lower())),
                            **ortak_sutunlar(d, "price_eur")})
     sec = tablo_sec_ayarli(tablo_goster(goster, ortak_bicim(lambda v: n(v))), "funds", ortak_ayar())
@@ -844,6 +896,7 @@ def sayfa_metals():
     if f.empty:
         st.warning(t("no_data")); return
     f = tr_ekle(f.reset_index(drop=True))
+    f, canli_oz = canli_ekle(f, "yahoo")
     c1, c2 = st.columns([3, 2])
     ara = c1.text_input(t("search"), key="maden_ara")
     mevcut = [m for m in ("gold", "silver", "platinum", "palladium", "basket") if m in set(f["maden"])]
@@ -855,6 +908,7 @@ def sayfa_metals():
         d = d[d["name"].str.lower().str.contains(a, regex=False) | d["mnemonic"].fillna("").str.lower().str.contains(a, regex=False) | d["isin"].str.lower().str.contains(a, regex=False)]
     d = tr_sirala(d)
     st.caption(t("metals_note") + "  |  " + t("metals_count", n=n(len(d), 0)))
+    canli_notu(canli_oz, "maden")
     goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], t("col_metal"): d["maden"].map(lambda m: t("metal_" + m)),
                            **ortak_sutunlar(d, "price_eur")})
     sec = tablo_sec_ayarli(tablo_goster(goster, ortak_bicim(lambda v: n(v))), "metals", ortak_ayar())
@@ -878,6 +932,7 @@ def sayfa_crypto():
     if f.empty:
         st.warning(t("no_data")); return
     f = tr_ekle(skorla(f).reset_index(drop=True))
+    f, canli_oz = canli_ekle(f, "kripto")
     ara = st.text_input(t("search"), key="kripto_ara")
     d = f
     if ara:
@@ -885,6 +940,7 @@ def sayfa_crypto():
         d = d[d["name"].str.lower().str.contains(a, regex=False) | d["mnemonic"].fillna("").str.lower().str.contains(a, regex=False)]
     d = tr_sirala(d)
     st.caption(t("crypto_note") + "  |  " + t("crypto_count", n=n(len(d), 0), total=n(len(f), 0)))
+    canli_notu(canli_oz, "kripto")
     goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], **ortak_sutunlar(d, "price_raw"), t("col_turnover"): pd.to_numeric(d["ciro"], errors="coerce")})
     sec = tablo_sec_ayarli(tablo_goster(goster, ortak_bicim(fiyat_metni, col_turnover=lambda v: n(v, 0))), "crypto", ortak_ayar())
     if not (d["sinyal"] == "AL").any():
@@ -963,7 +1019,9 @@ def sayfa_fx():
         d = d[d["name"].str.lower().str.contains(a, regex=False) | d["para"].str.lower().str.contains(a, regex=False) | d["para_adi"].str.lower().str.contains(a, regex=False)]
     d = d.reset_index(drop=True)
     d = tr_sirala(tr_ekle(d), "instrument_id")                                                 # puan yalniz AL adaylarinda (sinyaliyle celismez)
+    d, canli_oz = canli_ekle(d, "doviz")
     st.caption(t("fx_note") + "  |  " + t("fx_count", n=n(len(d), 0)))
+    canli_notu(canli_oz, "doviz")
     goster = pd.DataFrame({t("col_pair"): d["name"], t("col_currency"): d["para_adi"], **ortak_sutunlar(d, "price_raw")})
     sec = tablo_sec_ayarli(tablo_goster(goster, ortak_bicim(kur_metni)), "fx", ortak_ayar())
     if sec is not None:

@@ -1,9 +1,9 @@
 name: Kripto Yukle
 # Bitvavo EUR gunluk mumlari -> Neon (instruments tur CRYPTO + prices). Dal push'u ve elle calistirma varsayilan olarak YALNIZ RAPOR basar;
-# yazmak icin elle calistirirken yaz=true. Zamanlanmis calisma (yalniz main'den) yazar: 04:17 UTC Sal-Cmt, skor_hesapla (04:47 UTC) isinden 30 dk once; kapanmis UTC gunleri yuklenir.
+# yazmak icin elle calistirirken yaz=true. Zamanlanmis calisma (yalniz main'den) yazar: 04:17 UTC her gun (hafta sonu dahil), skor_hesapla (04:47 UTC) isinden 30 dk once; kapanmis UTC gunleri yuklenir.
 on:
   schedule:
-    - cron: "17 4 * * 2-6"
+    - cron: "17 4 * * *"
   workflow_dispatch:
     inputs:
       yaz:

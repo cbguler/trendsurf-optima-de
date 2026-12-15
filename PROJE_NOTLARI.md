@@ -675,3 +675,11 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - Temettu: yalniz arama kutusu; Tur/min-verim filtresi ve Tur/Para birimi sutunlari yok; basliklar kisaltildi (Toplam €, Verim %, Odeme, Son Gun, Son Tutar €), yatay kaydirma yok. Gelecek temettu: sonraki adim (kaynak dogrulanacak).
 - "Ayarlar" -> "Abonelik Ayarlari"; Yonetim radyo secenegi kalktı, sol menu altinda "Admin Paneli" dugmesi (Cikis Yap'in hemen ustunde, yalniz yonetici).
 - Bekleyen: E-Posta Ayarlari ve Uyari Ayarlari (SMTP secret gerekir), anlik veri katmani, Halka Arz, Haberler.
+
+## faz4-anlik-veri
+- `de_canli.py`: gosterim icin anlik fiyat katmani. Hisse/ETF/ETC/ETN/doviz: Yahoo chart meta.regularMarketPrice (Xetra .DE ~15 dk gecikmeli; doviz EURXXX=X ters cevrilir); kripto: Bitvavo /ticker/24h (tek istek, 24s degisim ve ciro). Veritabanina yazilmaz.
+- Surec ici onbellek: basarili fiyat 300 sn, hata 120 sn; toplu getirmede en fazla 8 sn beklenir, gelmeyenler arka planda dolar (ilk acilista kismi, sonraki yenilemede tam). "Fiyatlari yenile" dugmesi onbellegi temizler.
+- Yalniz Fiyat, 1G ve tarih anliktir; skor/RSI/sinyal/Trend-Risk gunluk kapanista kalir. Guvenlik: Yahoo para birimi satirla ayni degilse ya da canli/kapanis orani 0,2-5 disindaysa canli deger kullanilmaz.
+- Sayfalar: Hisseler, ETF/ETC/ETN, Degerli Madenler, Kriptolar, Doviz. Henuz yok: Ana Sayfa (yukselen/dusen), Portfoyum, Temettu.
+- NOT: Yahoo sandbox'tan erisilemedigi icin gercek ag cagrisi test EDILEMEDI (ayristirma ve mantik sahte yanitlarla testli). Ilk gercek dogrulama Streamlit'te.
+- kripto_yukle ve skor_hesapla zamanlamasi her gun (hafta sonu dahil). Dis tetikleyici icin: workflow_dispatch; kripto_yukle girdisi yaz=true gerekir (aksi halde yalniz rapor).

@@ -3,7 +3,7 @@ name: Skor Hesapla
 # Zamanlanmis calisma (yalniz main'den) tabloyu yazar. Fiyatlar fiyat_yukle ile gelir; Yahoo'nun son gun kapanisi ertesi gun kesinlesir.
 on:
   schedule:
-    - cron: "47 4 * * 2-6"
+    - cron: "47 4 * * *"
   workflow_dispatch:
     inputs:
       yaz:
