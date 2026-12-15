@@ -1,0 +1,36 @@
+name: Temettu Takvimi
+# Gelecek temettu (siradaki hak edis ve odeme gunu): Yahoo quoteSummary -> Neon dividend_calendar. Dal push'u ve elle calistirma varsayilan olarak
+# YALNIZ RAPOR basar; yazmak icin elle calistirirken yaz=true. Zamanlanmis calisma (yalniz main'den) yazar: her gun 05:11 UTC.
+on:
+  schedule:
+    - cron: "11 5 * * *"
+  workflow_dispatch:
+    inputs:
+      yaz:
+        description: "true ise dividend_calendar tablosuna yazar (varsayilan: yalniz rapor)"
+        default: "false"
+      limit:
+        description: "Ilk N sembol (0 = hepsi)"
+        default: "0"
+  push:
+    branches: [faz4-temettu]
+    paths: ["temettu_takvim.py", "test_temettu_takvim.py", ".github/workflows/temettu_takvim.yml"]
+concurrency:
+  group: temettu-takvim
+  cancel-in-progress: false
+jobs:
+  takvim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install psycopg2-binary requests
+      - run: python test_temettu_takvim.py
+      - run: python temettu_takvim.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
+          YAZ: ${{ (github.event_name == 'schedule' || github.event.inputs.yaz == 'true') && '1' || '0' }}
+          LIMIT: ${{ github.event.inputs.limit || '0' }}
