@@ -193,6 +193,10 @@ if os.environ.get("EKRAN_DEMO") == "1":
     st.markdown(f"<div class='demo-banner'>{t('demo_banner')}</div>", unsafe_allow_html=True)
 if not URL:
     st.error(t("db_error")); st.stop()
+try:                                    # giris yapildiktan sonra anlik fiyatlari arka planda onceden yukle (sayfalar acildiginda hazir olsun)
+    DC.isit(list(c_semboller(URL).values()) + [x for x in c_doviz(URL)["mnemonic"].map(DV.yahoo_sembol) if x])
+except Exception:
+    pass
 
 
 # ---------------------------------------------------------------- butce girisleri (kenar cubugu, yalniz Ana Sayfa)
@@ -610,20 +614,23 @@ def canli_ekle(d, tur):
     try:
         if tur == "kripto":
             d["_k"] = d["isin"].map(BV.pazar_adi)
-            hr = DC.kripto_toplu()
+            with st.spinner(t("live_loading")):
+                hr = DC.kripto_toplu()
             y, oz = DC.uygula(d, hr, "_k", eur="price_eur_yok", ciro_kolonu="ciro")
             kaynak = t("live_src_bitvavo")
         elif tur == "doviz":
             d["_k"] = d["mnemonic"].map(DV.yahoo_sembol)
             ref = {s: 1.0 / v for s, v in zip(d["_k"], d["price_raw"]) if s and v and v > 0}
-            hr = DC.yahoo_toplu(list(d["_k"].dropna()), referans=ref)
+            with st.spinner(t("live_loading")):
+                hr = DC.yahoo_toplu(list(d["_k"].dropna()), referans=ref)
             y, oz = DC.uygula(d, hr, "_k", ters=True, kontrol_para=False)
             kaynak = t("live_src_fx")
         else:
             sm = c_semboller(URL)
             d["_k"] = d["instrument_id"].map(lambda i: sm.get(int(i)))
             ref = {s: v for s, v in zip(d["_k"], d["price_raw"]) if s and v and v > 0}
-            hr = DC.yahoo_toplu(list(d["_k"].dropna()), referans=ref)
+            with st.spinner(t("live_loading")):
+                hr = DC.yahoo_toplu(list(d["_k"].dropna()), referans=ref)
             y, oz = DC.uygula(d, hr, "_k", para_kolonu="price_currency" if "price_currency" in d.columns else "currency")
             kaynak = t("live_src_yahoo")
     except Exception:
@@ -757,20 +764,22 @@ def sayfa_stocks():
     h = h.reset_index(drop=True)
     h = tr_ekle(h, uygun=h["reliable"])                                                          # puan havuzu: tum guvenilir hisseler (filtrelerden bagimsiz)
     h, canli_oz = canli_ekle(h, "yahoo")
-    f1, f2, f3 = st.columns([3, 2, 2])
-    ara = f1.text_input(t("search"))
-    sadece = f2.checkbox(t("only_reliable"), value=True)
-    min_mc = f3.number_input(t("min_mcap"), min_value=0, value=0, step=100)
-    g1, g2, g3, g4 = st.columns(4)
-    pe_a = g1.slider(t("pe_range"), 0.0, 200.0, (0.0, 200.0), format="%.0f")
-    pb_a = g2.slider(t("pb_range"), 0.0, 100.0, (0.0, 100.0), format="%.0f")
-    s1, s2 = st.columns([3, 2])
-    with s1:
-        sig_sec = st.pills(t("filter_signal"), SINYALLER, selection_mode="multi", format_func=lambda k: t("sig_" + k), key="hisse_sinyal") or []
-    min_skor = s2.slider(t("min_score"), 0, 100, 0)
+    ara = st.text_input(t("search"))
     sir_secenek = {"tr_puan": t("bud_col_trs"), "skor": t("col_score"), "mcap_eur": t("col_mcap"), "pe": t("col_pe"), "pb": t("col_pb"), "d1": t("col_d1"), "ret1m": t("col_m1"), "ret3m": t("bud_col_r3"), "y1": t("col_y1"), "name": t("col_name")}
-    sir = g3.selectbox(t("sort_by"), list(sir_secenek), format_func=lambda k: sir_secenek[k])
-    azalan = g4.checkbox(t("descending"), value=True)
+    with st.expander(t("filters")):                                                               # tum suzgecler tek, kapanabilir kutuda
+        f2, f3 = st.columns(2)
+        sadece = f2.checkbox(t("only_reliable"), value=True)
+        min_mc = f3.number_input(t("min_mcap"), min_value=0, value=0, step=100)
+        g1, g2 = st.columns(2)
+        pe_a = g1.slider(t("pe_range"), 0.0, 200.0, (0.0, 200.0), format="%.0f")
+        pb_a = g2.slider(t("pb_range"), 0.0, 100.0, (0.0, 100.0), format="%.0f")
+        s1, s2 = st.columns(2)
+        with s1:
+            sig_sec = st.pills(t("filter_signal"), SINYALLER, selection_mode="multi", format_func=lambda k: t("sig_" + k), key="hisse_sinyal") or []
+        min_skor = s2.slider(t("min_score"), 0, 100, 0)
+        g3, g4 = st.columns([3, 1])
+        sir = g3.selectbox(t("sort_by"), list(sir_secenek), format_func=lambda k: sir_secenek[k])
+        azalan = g4.checkbox(t("descending"), value=True)
     d = h.copy()
     if sadece: d = d[d["reliable"]]
     if ara:
@@ -786,7 +795,7 @@ def sayfa_stocks():
     canli_notu(canli_oz, "hisse")
     goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], **ortak_sutunlar(d, "price_eur"),
                            t("col_mcap"): pd.to_numeric(d["mcap_eur"], errors="coerce") / 1e6, t("col_pe"): pd.to_numeric(d["pe"], errors="coerce"), t("col_pb"): pd.to_numeric(d["pb"], errors="coerce"),
-                           t("col_y1"): pd.to_numeric(d["y1"], errors="coerce"), t("col_quality"): d.apply(kalite_metni, axis=1)})
+                           t("col_y1"): pd.to_numeric(d["y1"], errors="coerce")})
     bicim = ortak_bicim(lambda v: n(v), col_mcap=lambda v: n(v, 0), col_pe=lambda v: n(v, 1), col_pb=lambda v: n(v, 2), col_y1=pc)
     sec = tablo_sec_ayarli(tablo_goster(goster, bicim), "stocks", ortak_ayar())
     if sec is None:
@@ -852,9 +861,8 @@ def sayfa_funds():
         st.warning(t("no_data")); return
     f = tr_ekle(f.reset_index(drop=True), grup="tur")                                            # puan havuzu: ayni turdeki (ETF/ETC/ETN) AL adaylari
     f, canli_oz = canli_ekle(f, "yahoo")
-    c1, c2 = st.columns([2, 3])
-    ara = c1.text_input(t("search"), key="fon_ara")
-    with c2:
+    ara = st.text_input(t("search"), key="fon_ara")
+    with st.expander(t("filters")):
         turler = st.pills(t("funds_type"), list(V.FON_TURLERI), selection_mode="multi", format_func=lambda k: t("m_" + k.lower()), key="fon_tur") or list(V.FON_TURLERI)      # hicbiri secili degilse hepsi
     d = f[f["tur"].isin(turler)]
     if ara:
@@ -897,10 +905,9 @@ def sayfa_metals():
         st.warning(t("no_data")); return
     f = tr_ekle(f.reset_index(drop=True))
     f, canli_oz = canli_ekle(f, "yahoo")
-    c1, c2 = st.columns([3, 2])
-    ara = c1.text_input(t("search"), key="maden_ara")
+    ara = st.text_input(t("search"), key="maden_ara")
     mevcut = [m for m in ("gold", "silver", "platinum", "palladium", "basket") if m in set(f["maden"])]
-    with c2:
+    with st.expander(t("filters")):
         secili = st.pills(t("metal_filter"), mevcut, selection_mode="multi", format_func=lambda m: t("metal_" + m), key="maden_tur") or mevcut        # hicbiri secili degilse hepsi
     d = f[f["maden"].isin(secili)]
     if ara:

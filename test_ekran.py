@@ -132,6 +132,8 @@ for dil in ("tr", "de", "en"):
         _c = list(_t[0].columns) if len(_t) == 1 else []
         _i = _c.index(_ORTAK[0]) if _ORTAK[0] in _c else -1
         ok(not at.exception and _i >= 0 and _c[_i:_i + 8] == _ORTAK and I.t("col_date", dil) not in _c, f"ortak standart {_sy} {dil}: Fiyat..Sinyal sutunlari ayni sirada, tarih sutunu yok")
+        if _sy in ("stocks", "funds", "metals"):
+            ok(len(at.expander) == 1 and at.expander[0].label == I.t("filters", dil) and I.t("col_quality", dil) not in _c, f"suzgecler {_sy} {dil}: tek kapanir kutu, Veri Kalitesi sutunu yok")
         _kap = " ".join(c.value for c in at.caption)
         _bek = I.t("live_none", dil) if _sy == "crypto" else I.t("live_note", dil).split("{")[0].strip()      # demo kipinde kripto ucu yok -> 'alinamadi' notu; digerleri canli notu
         ok(_bek in _kap and any((b.key or "").startswith("canli_yenile_") for b in at.button), f"anlik fiyat {_sy} {dil}: not ve 'Fiyatlari yenile' dugmesi var")

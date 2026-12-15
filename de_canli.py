@@ -18,7 +18,7 @@ BITVAVO = "https://api.bitvavo.com/v2/ticker/24h"
 UA = {"User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")}
 SURE = 300            # basarili fiyat onbellek suresi (sn)
 HATA_SURESI = 120     # basarisiz istek yeniden denenmeden once (sn)
-ISCI = 12
+ISCI = 24
 KABUL = (0.2, 5.0)    # canli/kapanis orani bu araligin disindaysa (birim/kotasyon uyumsuzlugu) canli deger KULLANILMAZ
 
 _ONB = {}             # anahtar -> (zaman, veri | None)
@@ -102,7 +102,7 @@ def _yukle(anahtar):
         _ISTEKTE.discard(anahtar)
 
 
-def yahoo_toplu(semboller, sure_siniri=8.0, referans=None):
+def yahoo_toplu(semboller, sure_siniri=30.0, referans=None):
     """{sembol: veri} dondurur; yalniz eldeki taze veriler (eksikler arka planda yuklenir). EKRAN_DEMO=1 iken referans {sembol: fiyat} kullanilir."""
     semboller = [s for s in dict.fromkeys(semboller) if s]
     if os.environ.get("EKRAN_DEMO") == "1":
@@ -121,6 +121,29 @@ def yahoo_toplu(semboller, sure_siniri=8.0, referans=None):
         wait(gelecek, timeout=sure_siniri)
     with _KILIT:
         return {s: _ONB[s][1] for s in semboller if s in _ONB and _ONB[s][1] and time.time() - _ONB[s][0] < SURE * 3}
+
+
+_SON_ISITMA = [0.0]
+
+
+def isit(semboller, aralik=240):
+    """Beklemeden, arka planda onbellegi doldurur (uygulama acilisinda cagrilir; sayfalar acildiginda fiyatlar hazir olur). `aralik` sn icinde tekrar baslatmaz."""
+    if os.environ.get("EKRAN_DEMO") == "1":
+        return 0
+    simdi = time.time()
+    with _KILIT:
+        if simdi - _SON_ISITMA[0] < aralik:
+            return 0
+        _SON_ISITMA[0] = simdi
+        sayac = 0
+        for sm in dict.fromkeys(semboller):
+            kayit = _ONB.get(sm)
+            if not sm or sm in _ISTEKTE or (kayit and simdi - kayit[0] < (SURE if kayit[1] else HATA_SURESI)):
+                continue
+            _ISTEKTE.add(sm)
+            _YURUTUCU.submit(_yukle, sm)
+            sayac += 1
+    return sayac
 
 
 def kripto_toplu():
