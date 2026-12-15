@@ -131,7 +131,11 @@ for dil in ("tr", "de", "en"):
         _t = [d.value for d in at.dataframe]
         _c = list(_t[0].columns) if len(_t) == 1 else []
         _i = _c.index(_ORTAK[0]) if _ORTAK[0] in _c else -1
-        ok(not at.exception and _i >= 0 and _c[_i:_i + 8] == _ORTAK and I.t("col_date", dil) not in _c, f"ortak standart {_sy} {dil}: Fiyat..Sinyal sutunlari ayni sirada, tarih sutunu yok")
+        if _sy == "stocks":      # Hisseler: Fiyat, 1G, 1A, 3A, 1Y, F/K, PD/DD, RSI, Optima, Trend-Risk, Sinyal; Piyasa Degeri sutunu yok
+            _hb = _ORTAK[:4] + [I.t(k, dil) for k in ("col_y1", "col_pe", "col_pb")] + _ORTAK[4:]
+            ok(_c[_i:_i + 11] == _hb and I.t("col_mcap", dil) not in _c, f"hisseler {dil}: sutun sirasi Fiyat,1G,1A,3A,1Y,F/K,PD/DD,RSI,Optima,Trend-Risk,Sinyal; Piyasa Degeri yok")
+        else:
+            ok(not at.exception and _i >= 0 and _c[_i:_i + 8] == _ORTAK and I.t("col_date", dil) not in _c, f"ortak standart {_sy} {dil}: Fiyat..Sinyal sutunlari ayni sirada, tarih sutunu yok")
         if _sy in ("stocks", "funds", "metals"):
             ok(len(at.expander) == 1 and at.expander[0].label == I.t("filters", dil) and I.t("col_quality", dil) not in _c, f"suzgecler {_sy} {dil}: tek kapanir kutu, Veri Kalitesi sutunu yok")
         _kap = " ".join(c.value for c in at.caption)
@@ -157,7 +161,7 @@ for dil in ("tr", "de", "en"):
 at = AppTest.from_file("app.py", default_timeout=60)
 at.run()
 at.sidebar.radio[0].set_value("crypto").run()
-ok(not at.exception and len(at.number_input) == 0 and I.t("col_turnover", "tr") in list(at.dataframe[0].value.columns), "kriptolar: ciro filtresi yok, Ciro sutunu duruyor")
+ok(not at.exception and len(at.number_input) == 0 and I.t("col_turnover", "tr") not in list(at.dataframe[0].value.columns), "kriptolar: ciro filtresi ve Ciro sutunu yok")
 
 # adet_metni: kesirli adet YALNIZ gosterimde kisaltilir (uygulamadaki fonksiyon kaynak koddan alinip denenir)
 import re as _re
@@ -236,6 +240,19 @@ at.text_input(key="tem_ara").set_value("yokboyleBirSey").run()
 ok(not at.exception and len(at.dataframe[0].value) == 0, "temettu: eslesme yoksa bos liste, hata yok")
 _kol = list(at.dataframe[0].value.columns)
 ok(I.t("col_currency", "tr") not in _kol and I.t("col_type", "tr") not in _kol and I.t("col_rate", "tr") in _kol and I.t("divp_col_last", "tr") == "Son Gün" and "12A" not in " ".join(_kol), "temettu: para birimi/tur sutunu yok, Fiyat €, kisa basliklar")
+# gelecek temettu (dividend_calendar): Gelecek Gun sutunu, en yakin hak edis gunu en ustte, gecmis tarih gelecek sayilmaz
+at = AppTest.from_file("app.py", default_timeout=60)
+at.run()
+at.sidebar.radio[0].set_value("dividends").run()
+_v = at.dataframe[0].value
+_g = I.t("divp_col_next", "tr")
+ok(not at.exception and _g in _v.columns, "temettu gelecek: Gelecek Gun sutunu var")
+_dolu = _v[_v[_g].notna()]
+ok(len(_dolu) == 2 and list(_v[_g].notna().iloc[:2]) == [True, True] and not _v[_g].notna().iloc[2:].any(), "temettu gelecek: 2 kayit (6 ve 40 gun sonra; gecmis tarihli sayilmaz), en ustte")
+ok(list(_dolu[_v.columns[0]])[0] == "MB01" and list(_dolu[_g])[0] < list(_dolu[_g])[1], "temettu gelecek: en yakin hak edis gunu once")
+ok(len(at.metric) >= 3 and at.metric[2].value == "1", "temettu: ozet kutulari; 30 gun icinde 1 hak edis gunu")
+at.checkbox(key="tem_yakin").check().run()
+ok(not at.exception and len(at.dataframe[0].value) == 2, "temettu: 'yalniz yaklasan' yalniz gelecek hak edis gunu olanlari gosterir")
 
 # Animasyonlu logo: dosya var, 3 dongulu animasyonlu WebP; ilk SURE saniyede animasyon, sonra normal logo
 import de_logo as LG

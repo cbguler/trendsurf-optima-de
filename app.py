@@ -67,6 +67,8 @@ def c_kripto(u): return V.kripto(u)
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_temettu_liste(u): return V.temettu_listesi(u)
 @st.cache_data(ttl=1800, show_spinner=False)
+def c_takvim(u): return V.temettu_takvimi(u)
+@st.cache_data(ttl=1800, show_spinner=False)
 def c_skorlar(u): return V.skorlar(u)
 @st.cache_data(ttl=86400, show_spinner=False)
 def c_sembol(u, i): return V.sembol(u, i)
@@ -379,7 +381,7 @@ def tablo_goster(goster, bicim=None):
         for k in bicim:
             if k in goster.columns and pd.api.types.is_numeric_dtype(goster[k]):
                 goster[k] = pd.to_numeric(goster[k], errors="coerce").fillna(NA_DEGER)
-        sty = goster.style.format({k: _bos_ya_da(f) for k, f in bicim.items() if k in goster.columns})
+        sty = goster.style.format({k: _bos_ya_da(f) for k, f in bicim.items() if k in goster.columns}, na_rep="")
     else:
         sty = goster.style
     kol = t("col_signal")
@@ -617,7 +619,7 @@ def canli_ekle(d, tur):
             d["_k"] = d["isin"].map(BV.pazar_adi)
             with st.spinner(t("live_loading")):
                 hr = DC.kripto_toplu()
-            y, oz = DC.uygula(d, hr, "_k", eur="price_eur_yok", ciro_kolonu="ciro")
+            y, oz = DC.uygula(d, hr, "_k", eur="price_eur_yok")
             kaynak = t("live_src_bitvavo")
         elif tur == "doviz":
             d["_k"] = d["mnemonic"].map(DV.yahoo_sembol)
@@ -799,10 +801,12 @@ def sayfa_stocks():
     d = d.sort_values(sir, ascending=not azalan, na_position="last", kind="stable").reset_index(drop=True)
     st.caption(t("rows_shown", n=n(len(d), 0), total=n(len(h), 0)) + "  |  " + t("pick_hint"))
     canli_notu(canli_oz, "hisse")
-    goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], **ortak_sutunlar(d, "price_eur"),
-                           t("col_mcap"): pd.to_numeric(d["mcap_eur"], errors="coerce") / 1e6, t("col_pe"): pd.to_numeric(d["pe"], errors="coerce"), t("col_pb"): pd.to_numeric(d["pb"], errors="coerce"),
-                           t("col_y1"): pd.to_numeric(d["y1"], errors="coerce")})
-    bicim = ortak_bicim(lambda v: n(v), col_mcap=lambda v: n(v, 0), col_pe=lambda v: n(v, 1), col_pb=lambda v: n(v, 2), col_y1=pc)
+    o = ortak_sutunlar(d, "price_eur")                                                            # sira: Fiyat, 1G, 1A, 3A, 1Y, F/K, PD/DD, RSI, Optima, Trend-Risk, Sinyal
+    ilk = [t("col_rate"), t("col_d1"), t("bud_col_r1"), t("bud_col_r3")]
+    goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], **{k: o[k] for k in ilk},
+                           t("col_y1"): pd.to_numeric(d["y1"], errors="coerce"), t("col_pe"): pd.to_numeric(d["pe"], errors="coerce"), t("col_pb"): pd.to_numeric(d["pb"], errors="coerce"),
+                           **{k: v for k, v in o.items() if k not in ilk}})
+    bicim = ortak_bicim(lambda v: n(v), col_pe=lambda v: n(v, 1), col_pb=lambda v: n(v, 2), col_y1=pc)
     sec = tablo_sec_ayarli(tablo_goster(goster, bicim), "stocks", ortak_ayar())
     if sec is None:
         return
@@ -954,8 +958,8 @@ def sayfa_crypto():
     d = tr_sirala(d)
     st.caption(t("crypto_note") + "  |  " + t("crypto_count", n=n(len(d), 0), total=n(len(f), 0)))
     canli_notu(canli_oz, "kripto")
-    goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], **ortak_sutunlar(d, "price_raw"), t("col_turnover"): pd.to_numeric(d["ciro"], errors="coerce")})
-    sec = tablo_sec_ayarli(tablo_goster(goster, ortak_bicim(fiyat_metni, col_turnover=lambda v: n(v, 0))), "crypto", ortak_ayar())
+    goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], **ortak_sutunlar(d, "price_raw")})
+    sec = tablo_sec_ayarli(tablo_goster(goster, ortak_bicim(fiyat_metni)), "crypto", ortak_ayar())
     if not (d["sinyal"] == "AL").any():
         st.caption(t("no_al_note"))
     if sec is not None:
@@ -976,25 +980,45 @@ def sayfa_dividends():
     if f.empty:
         st.warning(t("divp_none")); return
     f = skorla(f)
+    f, canli_oz = canli_ekle(f, "yahoo")                                                          # fiyat anlik; verim anlik fiyata gore hesaplanir
     f["verim"] = f["ttm"] / f["price_raw"] * 100
-    ara = st.text_input(t("search"), key="tem_ara")
+    tk = c_takvim(URL)
+    f = f.merge(tk[["instrument_id", "ex_date", "pay_date"]], on="instrument_id", how="left")      # gelecek hak edis gunu (yoksa bos)
+    f["ex_date"] = pd.to_datetime(f["ex_date"])
+    c1, c2 = st.columns([4, 2])
+    ara = c1.text_input(t("search"), key="tem_ara")
+    yakin = c2.checkbox(t("divp_only_next"), key="tem_yakin")
     d = f
     if ara:
         a = ara.strip().lower()
         d = d[d["name"].str.lower().str.contains(a, regex=False) | d["mnemonic"].fillna("").str.lower().str.contains(a, regex=False) | d["isin"].str.lower().str.contains(a, regex=False)]
-    d = d.sort_values(["verim", "name"], ascending=[False, True]).reset_index(drop=True)
-    medyan = n(d["verim"].median(), 2) if len(d) else "-"
-    st.caption(t("divp_note") + "  |  " + t("divp_count", n=n(len(d), 0), medyan=medyan))
+    if yakin:
+        d = d[d["ex_date"].notna()]
+    d = d.assign(_o=d["ex_date"].isna()).sort_values(["_o", "ex_date", "verim", "name"], ascending=[True, True, False, True]).reset_index(drop=True)    # once en yakin hak edis gunu, sonra verim
+    bugun = pd.Timestamp(dt.date.today())
+    m = st.columns(3)
+    m[0].metric(t("divp_m_listed"), n(len(d), 0))
+    m[1].metric(t("divp_m_median"), (n(d["verim"].median(), 2) + " %") if len(d) else "-")
+    m[2].metric(t("divp_m_soon"), n(int(((d["ex_date"] >= bugun) & (d["ex_date"] <= bugun + pd.Timedelta(days=30))).sum()), 0))
+    st.caption(t("divp_note"))
+    if tk.empty:
+        st.caption(t("divp_no_next"))
+    canli_notu(canli_oz, "temettu")
     kur = pd.to_numeric(d["kur"], errors="coerce")
-    goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], t("col_rate"): d["price_raw"] * kur, t("divp_col_ttm"): d["ttm"] * kur,
-                           t("divp_col_yield"): d["verim"], t("divp_col_npay"): d["n_pay"], t("divp_col_last"): pd.to_datetime(d["son_d"]), t("divp_col_last_amt"): d["son_tutar"] * kur,
+    goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], t("col_rate"): d["price_raw"] * kur, t("divp_col_yield"): d["verim"],
+                           t("divp_col_ttm"): d["ttm"] * kur, t("divp_col_npay"): d["n_pay"], t("divp_col_last"): pd.to_datetime(d["son_d"]), t("divp_col_last_amt"): d["son_tutar"] * kur,
+                           t("divp_col_next"): d["ex_date"],
                            t("bud_col_opt"): pd.to_numeric(d["skor"], errors="coerce"), t("col_signal"): d["sinyal"].map(sinyal_etiket)})
     bicim = {t("col_rate"): fiyat_metni, t("divp_col_ttm"): fiyat_metni, t("divp_col_yield"): lambda v: n(v, 2), t("divp_col_npay"): lambda v: n(v, 0),
-             t("divp_col_last"): dtm, t("divp_col_last_amt"): fiyat_metni, t("bud_col_opt"): lambda v: n(v, 1)}
-    ayar = {t(k): st.column_config.Column(t(k), width="small") for k in ("col_ticker", "col_rate", "divp_col_ttm", "divp_col_yield", "divp_col_npay", "divp_col_last", "divp_col_last_amt", "bud_col_opt")}
+             t("divp_col_last"): dtm, t("divp_col_next"): dtm, t("divp_col_last_amt"): fiyat_metni, t("bud_col_opt"): lambda v: n(v, 1)}
+    ayar = {t(k): st.column_config.Column(t(k), width="small") for k in ("col_ticker", "col_rate", "divp_col_ttm", "divp_col_yield", "divp_col_npay", "divp_col_last", "divp_col_last_amt", "divp_col_next", "bud_col_opt")}
     ayar[t("col_name")] = st.column_config.Column(t("col_name"), width="medium")
+    ayar[t("divp_col_npay")] = st.column_config.Column(t("divp_col_npay"), width="medium")
     ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), alignment="center", width="small")
-    sec = tablo_sec_ayarli(tablo_goster(goster, bicim), "dividends", ayar)
+
+    def _yakin_stil(v):                                                                            # 14 gun icindeki hak edis gunu turuncu (Turkiye uygulamasi gibi)
+        return "color:#d97706;font-weight:700" if pd.notna(v) and bugun <= v <= bugun + pd.Timedelta(days=14) else ""
+    sec = tablo_sec_ayarli(tablo_goster(goster, bicim).map(_yakin_stil, subset=[t("divp_col_next")]), "dividends", ayar)
     if sec is not None:
         r = d.iloc[sec]
         st.subheader(f"{t('detail')}: {r['name']} ({r['mnemonic']})")

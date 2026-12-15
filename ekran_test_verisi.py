@@ -130,6 +130,12 @@ def yukle(dsn, seed=7):
     ca.append((etf[0], dt.date(2026, 6, 20), "dividend", 0.75, None, None))
     ca.append((hisseler[3][0], dt.date(2025, 7, 1), "split", None, 2.0, 1.0))
     execute_values(cur, "insert into corporate_actions (instrument_id, d, kind, amount, numerator, denominator) values %s", ca)
+    # gelecek temettu takvimi (temettu_takvim.py'nin yazdigi tablo): ilk hisse 6 gun sonra, ikinci hisse 40 gun sonra, ucuncu gecmis tarihli (gelecek sayilmaz)
+    cur.execute("drop table if exists dividend_calendar")
+    cur.execute("create table dividend_calendar (instrument_id integer primary key, ex_date date, pay_date date, fetched_on date not null)")
+    execute_values(cur, "insert into dividend_calendar values %s", [(hisseler[0][0], bugun + dt.timedelta(days=6), bugun + dt.timedelta(days=20), bugun),
+                                                                     (hisseler[1][0], bugun + dt.timedelta(days=40), None, bugun),
+                                                                     (hisseler[2][0], bugun - dt.timedelta(days=5), None, bugun)])
     cur.execute("insert into depo_olcum (olculdu, db_bayt, fiyat_satir, son_fiyat_gunu) values (now() - interval '1 day', 700000000, 9000000, %s), (now(), 705000000, 9004000, %s)",
                 (son_gun, son_gun))
     cur.execute(oran_hesapla.GORUNUM_SQL)

@@ -16,16 +16,20 @@ _M = {
     "page_dividends": ("Temettü", "Dividenden", "Dividends"),
     "col_price_native": ("Fiyat (işlem para birimi)", "Kurs (Handelswährung)", "Price (trading currency)"),
     "divp_title": ("Temettü Takibi (son 12 ay)", "Dividenden-Übersicht (letzte 12 Monate)", "Dividend Tracker (last 12 months)"),
-    "divp_note": ("Son fiyat gününden geriye 365 gün içinde Yahoo Finance'te temettü kaydı olan hisse ve ETF'ler. Temettü/hisse bu sürede kaydedilen ödemelerin toplamıdır; verim, bu toplamın son fiyata oranıdır (geçmiş ödemeler, gelecek vaadi değildir). Temettü tutarının para biriminin fiyatınkiyle aynı olduğu varsayılır. Tarih, temettü hakkının düştüğü (ex) gündür.",
-                  "Aktien und ETFs mit einem Dividendeneintrag bei Yahoo Finance in den letzten 365 Tagen bis zum letzten Kurstag. Dividende je Aktie ist die Summe der in dieser Zeit erfassten Zahlungen; die Rendite ist diese Summe im Verhältnis zum letzten Kurs (vergangene Zahlungen, kein Versprechen für die Zukunft). Die Dividendenwährung wird als identisch mit der Kurswährung angenommen. Das Datum ist der Ex-Tag.",
-                  "Stocks and ETFs with a dividend record at Yahoo Finance within 365 days of the last price day. Dividend per share is the sum of payments recorded in that period; the yield is that sum relative to the last price (past payments, not a promise for the future). The dividend currency is assumed to equal the price currency. The date is the ex-dividend day."),
+    "divp_note": ("Son 12 ayda temettü ödemiş hisse ve ETF'ler. Toplam €: son 12 ayda hisse başına ödenen temettülerin toplamı. Verim %: bu toplamın güncel fiyata oranı (geçmiş ödemeler, gelecek vaadi değildir). Ödeme Adedi: son 12 ayda kaç kez ödeme yapıldığı (1 yıllık, 2 yarıyıllık, 4 üç aylık). Son Gün ve Son Tutar €: en son ödemenin hak ediş (ex) günü ve hisse başına tutarı. Gelecek Gün: Yahoo Finance'in bildirdiği sıradaki hak ediş günü (şirket henüz kesinleştirmemiş, tahmini olabilir); tutar önceden bilinmediği için gösterilmez. Hak ediş günü, temettüyü alabilmek için hisseye sahip olunması gereken son günden bir sonraki gündür.", 'Aktien und ETFs mit Ausschüttung in den letzten 12 Monaten. Summe €: Summe der Ausschüttungen je Anteil in den letzten 12 Monaten. Rendite %: diese Summe im Verhältnis zum aktuellen Kurs (vergangene Zahlungen, kein Versprechen). Zahlungen: Anzahl der Zahlungen in den letzten 12 Monaten (1 jährlich, 2 halbjährlich, 4 vierteljährlich). Letzter Tag und Letzter Betrag €: Ex-Tag und Betrag je Anteil der letzten Zahlung. Nächster Tag: von Yahoo Finance gemeldeter nächster Ex-Tag (ggf. noch nicht vom Unternehmen bestätigt, also geschätzt); der Betrag wird nicht angezeigt, da er vorab nicht bekannt ist. Der Ex-Tag ist der erste Tag, an dem der Anteil ohne Dividende gehandelt wird.', 'Stocks and ETFs that paid a dividend in the last 12 months. Total €: sum of dividends per share paid in the last 12 months. Yield %: that sum relative to the current price (past payments, not a promise). Payments: number of payments in the last 12 months (1 annual, 2 semi-annual, 4 quarterly). Last Day and Last Amount €: ex-date and per-share amount of the latest payment. Next Day: next ex-date reported by Yahoo Finance (may be an estimate not yet confirmed by the company); the amount is not shown because it is not known in advance. The ex-date is the first day the share trades without the dividend.'),
     "divp_count": ("{n} varlık listeleniyor | Medyan verim: %{medyan}", "{n} Anlagen angezeigt | Median-Rendite: {medyan} %", "Showing {n} assets | Median yield: {medyan}%"),
     "divp_none": ("Son 12 ayda temettü kaydı olan varlık bulunamadı.", "Keine Anlage mit Dividendeneintrag in den letzten 12 Monaten gefunden.", "No asset with a dividend record in the last 12 months."),
     "divp_min_yield": ("En az verim (%)", "Mindestrendite (%)", "Minimum yield (%)"),
     "divp_col_ttm": ("Toplam €", "Summe €", "Total €"),
     "divp_col_yield": ("Verim %", "Rendite %", "Yield %"),
-    "divp_col_npay": ("Ödeme", "Zahlungen", "Payments"),
+    "divp_col_npay": ("Ödeme Adedi", "Anzahl Zahlungen", "No. of Payments"),
     "divp_col_last": ("Son Gün", "Letzter Tag", "Last day"),
+    "divp_col_next": ("Gelecek Gün", "Nächster Tag", "Next Day"),
+    "divp_only_next": ("Yalnız yaklaşan temettüler", "Nur anstehende Dividenden", "Upcoming dividends only"),
+    "divp_m_listed": ("Listelenen varlık", "Angezeigte Anlagen", "Assets listed"),
+    "divp_m_median": ("Medyan verim", "Median-Rendite", "Median yield"),
+    "divp_m_soon": ("30 gün içinde hak ediş günü", "Ex-Tag in 30 Tagen", "Ex-date within 30 days"),
+    "divp_no_next": ("Gelecek temettü takvimi henüz yüklenmedi; yüklendiğinde 'Gelecek Gün' sütunu dolar.", "Der Dividendenkalender ist noch nicht geladen; die Spalte 'Nächster Tag' füllt sich nach dem Laden.", "The upcoming-dividend calendar is not loaded yet; the 'Next Day' column fills in once it is."),
     "divp_col_last_amt": ("Son Tutar €", "Letzter Betrag €", "Last amount €"),
     "acc_title": ("TrendSurf Optima - Almanya", "TrendSurf Optima - Deutschland", "TrendSurf Optima - Germany"),
     "acc_intro": ("Devam etmek için giriş yapın veya kayıt olun.", "Bitte melden Sie sich an oder registrieren Sie sich.", "Please sign in or register to continue."),
@@ -463,7 +467,7 @@ def t(anahtar, dil="tr", **kw):
 
 
 def _bos(x):
-    return x is None or (isinstance(x, float) and math.isnan(x)) or (hasattr(x, "__class__") and x.__class__.__name__ == "NAType")
+    return x is None or (isinstance(x, float) and math.isnan(x)) or (hasattr(x, "__class__") and x.__class__.__name__ in ("NAType", "NaTType"))
 
 
 def _bicim(v, ondalik, dil):
