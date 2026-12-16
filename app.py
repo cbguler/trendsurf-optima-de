@@ -1024,6 +1024,7 @@ def sayfa_dividends():
     m[0].metric(t("divp_m_listed"), n(len(d), 0))
     m[1].metric(t("divp_m_median"), (n(d["verim"].median(), 2) + " %") if len(d) else "-")
     m[2].metric(t("divp_m_soon"), n(int(((d["ex_date"] >= bugun) & (d["ex_date"] <= bugun + pd.Timedelta(days=30))).sum()), 0))
+    st.info(t("divp_hint"), icon=":material/info:")
     st.caption(t("divp_note"))
     if tk.empty:
         st.caption(t("divp_no_next"))

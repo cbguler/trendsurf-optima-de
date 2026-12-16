@@ -247,6 +247,7 @@ at.sidebar.radio[0].set_value("dividends").run()
 _v = at.dataframe[0].value
 _g = I.t("divp_col_next", "tr")
 ok(not at.exception and _g in _v.columns, "temettu gelecek: Gelecek Gun sutunu var")
+ok(any(I.t("divp_hint", "tr") in i.value for i in at.info), "temettu: baslik uzerine gelince aciklama gorunur ipucu kutusu var")
 _var = pd.to_datetime(_v[_g]) > pd.Timestamp("1900-01-02")                                      # bos tarih = 1900-01-01 isaretcisi (ekranda bos gorunur)
 _dolu = _v[_var]
 ok(len(_dolu) == 2 and list(_var.iloc[:2]) == [True, True] and not _var.iloc[2:].any(), "temettu gelecek: 2 kayit (6 ve 40 gun sonra; gecmis tarihli sayilmaz), en ustte")

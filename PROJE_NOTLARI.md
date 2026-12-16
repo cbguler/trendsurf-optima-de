@@ -697,3 +697,4 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - Toplam € penceresi artik bugune gore (son 365 gun, price_date ile bugunun buyugu): en son odenen temettu Toplam'a dahil.
 - Temettu 3. tur: sayfa basligi "Temettu Takibi" (son 12 ay ibaresi kalkti; tabloda artik onceki ve gelecek temettu de var); "Toplam €" sutunu "Yillik Tutar €" oldu (son 12 ay anlamı ipucunda).
 - Cerez bileseni uyarisi ("trouble loading CookieManager component") icin onlem (NEDEN DOGRULANMADI, sandbox'ta uretilemiyor): Yahoo eszamanli istek sayisi 24 -> 10, sayfada bloklu bekleme 30 -> 12 sn, hatali sembol bir kez yeniden denenir; bekleyen semboller varsa fragment 10 sn'de bir sayfayi yenileyip tabloyu doldurur (`DC.bekleyen()`).
+- Temettu 4. tur: sutun basliklarina imleç getirince aciklama gorundugunu soyleyen gorunur bilgi kutusu (divp_hint) tablonun ustune eklendi; sayfa notundaki parantez ici ibare kaldirildi.
