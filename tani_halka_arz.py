@@ -22,8 +22,9 @@ for b in bloklar[:10]:
     ln = re.search(r'href="([^"]+)" class="teasable-search-result-link"', b)
     print("   ", tr.group(1) if tr else None, "|", ad.group(1) if ad else None, "|", ln.group(1) if ln else None)
 
-print("== B) detay sayfasi ham HTML (ilgili bolum)")
-for ad in ("SMAG", "Turbon"):
+print("== B) detay sayfasi duz metin (ilgili bolum)")
+import html as _h
+for ad in ("SMAG", "Turbon", "AMG"):
     m = re.search(r'href="([^"]*New-Companies/[^"]*%s[^"]*)"' % ad, h)
     if not m:
         print("  bulunamadi:", ad)
@@ -32,8 +33,7 @@ for ad in ("SMAG", "Turbon"):
     u = u if u.startswith("http") else KOK + u
     p = requests.get(u, headers=UA, timeout=60)
     p.encoding = "utf-8"
-    t = p.text
-    i = t.find("Transaction Type")
-    j = t.find("Existing Share", i)
-    print("  --", ad, u, "HTTP", p.status_code)
-    print(re.sub(r"\s+", " ", t[max(i - 1200, 0):j + 800])[:7000])
+    tx = _h.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", p.text, flags=re.S))))
+    i = tx.find("New Company")
+    print("  --", ad, "HTTP", p.status_code, "i=", i)
+    print("  ", tx[max(i - 250, 0):i + 2300])
