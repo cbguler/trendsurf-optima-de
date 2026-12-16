@@ -239,7 +239,7 @@ ok(not at.exception and 1 <= len(at.dataframe[0].value) < _n0, "temettu: arama k
 at.text_input(key="tem_ara").set_value("yokboyleBirSey").run()
 ok(not at.exception and len(at.dataframe[0].value) == 0, "temettu: eslesme yoksa bos liste, hata yok")
 _kol = list(at.dataframe[0].value.columns)
-ok(I.t("col_currency", "tr") not in _kol and I.t("col_type", "tr") not in _kol and I.t("col_rate", "tr") in _kol and I.t("divp_col_last", "tr") == "Son Gün" and "12A" not in " ".join(_kol), "temettu: para birimi/tur sutunu yok, Fiyat €, kisa basliklar")
+ok(I.t("col_currency", "tr") not in _kol and I.t("col_type", "tr") not in _kol and I.t("col_rate", "tr") in _kol and I.t("divp_col_last", "tr") == "Önceki Gün" and "12A" not in " ".join(_kol), "temettu: para birimi/tur sutunu yok, Fiyat €, kisa basliklar")
 # gelecek temettu (dividend_calendar): Gelecek Gun sutunu, en yakin hak edis gunu en ustte, gecmis tarih gelecek sayilmaz
 at = AppTest.from_file("app.py", default_timeout=60)
 at.run()
@@ -247,9 +247,11 @@ at.sidebar.radio[0].set_value("dividends").run()
 _v = at.dataframe[0].value
 _g = I.t("divp_col_next", "tr")
 ok(not at.exception and _g in _v.columns, "temettu gelecek: Gelecek Gun sutunu var")
-_dolu = _v[_v[_g].notna()]
-ok(len(_dolu) == 2 and list(_v[_g].notna().iloc[:2]) == [True, True] and not _v[_g].notna().iloc[2:].any(), "temettu gelecek: 2 kayit (6 ve 40 gun sonra; gecmis tarihli sayilmaz), en ustte")
-ok(list(_dolu[_v.columns[0]])[0] == "MB01" and list(_dolu[_g])[0] < list(_dolu[_g])[1], "temettu gelecek: en yakin hak edis gunu once")
+_var = pd.to_datetime(_v[_g]) > pd.Timestamp("1900-01-02")                                      # bos tarih = 1900-01-01 isaretcisi (ekranda bos gorunur)
+_dolu = _v[_var]
+ok(len(_dolu) == 2 and list(_var.iloc[:2]) == [True, True] and not _var.iloc[2:].any(), "temettu gelecek: 2 kayit (6 ve 40 gun sonra; gecmis tarihli sayilmaz), en ustte")
+ok(list(_dolu[_v.columns[0]])[0] == "MB02" and list(_dolu[_g])[0] > list(_dolu[_g])[1], "temettu gelecek: en uzak hak edis gunu en ustte, en yakina dogru siralanir")
+ok(I.t("bud_col_trs", "tr") in _v.columns and I.t("divp_col_npay", "tr") == "Ödeme" and I.t("divp_col_last_amt", "tr") == "Önceki Tutar €", "temettu: Trend-Risk sutunu var, kisa Odeme basligi, Onceki Tutar")
 ok(len(at.metric) >= 3 and at.metric[2].value == "1", "temettu: ozet kutulari; 30 gun icinde 1 hak edis gunu")
 at.checkbox(key="tem_yakin").check().run()
 ok(not at.exception and len(at.dataframe[0].value) == 2, "temettu: 'yalniz yaklasan' yalniz gelecek hak edis gunu olanlari gosterir")

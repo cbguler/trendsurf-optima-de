@@ -359,13 +359,17 @@ def sinyal_stil(v):
     return ""
 
 
+NA_TARIH = pd.Timestamp("1900-01-01")   # tabloda eksik tarih icin ayni isaretci (Streamlit bos tarihi "None" yazar)
 NA_DEGER = -1e12          # tabloda eksik sayisal deger: Streamlit bos hucrede "None" yazdigi icin Styler gorunumunde bos gosterilen, siralamada en sona/basa dusen isaretci
 
 
 def _bos_ya_da(f):
     def g(v):
         try:
-            if v <= NA_DEGER / 10:
+            if isinstance(v, (pd.Timestamp, dt.datetime)):
+                if pd.Timestamp(v) <= NA_TARIH + pd.Timedelta(days=1):
+                    return ""
+            elif v <= NA_DEGER / 10:
                 return ""
         except TypeError:
             pass
@@ -381,6 +385,8 @@ def tablo_goster(goster, bicim=None):
         for k in bicim:
             if k in goster.columns and pd.api.types.is_numeric_dtype(goster[k]):
                 goster[k] = pd.to_numeric(goster[k], errors="coerce").fillna(NA_DEGER)
+            elif k in goster.columns and pd.api.types.is_datetime64_any_dtype(goster[k]):
+                goster[k] = pd.to_datetime(goster[k], errors="coerce").fillna(NA_TARIH)
         sty = goster.style.format({k: _bos_ya_da(f) for k, f in bicim.items() if k in goster.columns}, na_rep="")
     else:
         sty = goster.style
@@ -974,6 +980,20 @@ def sayfa_crypto():
         st.caption(t("bud_pick_hint"))
 
 
+def tr_haritasi():
+    """{instrument_id: Trend-Risk puani}: Hisseler ve ETF/ETC/ETN sayfalariyla AYNI havuzdan (ayni sayilar); Temettu sayfasi icin."""
+    harita = {}
+    h = skorla(c_hisseler(URL))
+    if not h.empty:
+        h = tr_ekle(h.reset_index(drop=True), uygun=h.reset_index(drop=True)["reliable"])
+        harita.update({int(i): v for i, v in zip(h["instrument_id"], h["tr_puan"]) if v == v})
+    f = skorla(c_fonlar(URL))
+    if not f.empty:
+        f = tr_ekle(f.reset_index(drop=True), grup="tur")
+        harita.update({int(i): v for i, v in zip(f["instrument_id"], f["tr_puan"]) if v == v})
+    return harita
+
+
 def sayfa_dividends():
     st.title(t("divp_title"))
     f = c_temettu_liste(URL)
@@ -985,7 +1005,9 @@ def sayfa_dividends():
     tk = c_takvim(URL)
     f = f.merge(tk[["instrument_id", "ex_date", "pay_date"]], on="instrument_id", how="left")      # gelecek hak edis gunu (yoksa bos)
     f["ex_date"] = pd.to_datetime(f["ex_date"])
-    c1, c2 = st.columns([4, 2])
+    f.loc[f["ex_date"] <= pd.to_datetime(f["son_d"]), "ex_date"] = pd.NaT                            # zaten gerceklesmis (gecmise yazilmis) hak edis gunu 'gelecek' sayilmaz
+    f["tr_puan"] = f["instrument_id"].map(tr_haritasi())
+    c1, c2 = st.columns([4, 2], vertical_alignment="bottom")
     ara = c1.text_input(t("search"), key="tem_ara")
     yakin = c2.checkbox(t("divp_only_next"), key="tem_yakin")
     d = f
@@ -994,7 +1016,7 @@ def sayfa_dividends():
         d = d[d["name"].str.lower().str.contains(a, regex=False) | d["mnemonic"].fillna("").str.lower().str.contains(a, regex=False) | d["isin"].str.lower().str.contains(a, regex=False)]
     if yakin:
         d = d[d["ex_date"].notna()]
-    d = d.assign(_o=d["ex_date"].isna()).sort_values(["_o", "ex_date", "verim", "name"], ascending=[True, True, False, True]).reset_index(drop=True)    # once en yakin hak edis gunu, sonra verim
+    d = d.assign(_o=d["ex_date"].isna()).sort_values(["_o", "ex_date", "verim", "name"], ascending=[True, False, False, True]).reset_index(drop=True)    # gelecek hak edis gunu olanlar once, en uzak tarihten en yakina; sonra verim
     bugun = pd.Timestamp(dt.date.today())
     m = st.columns(3)
     m[0].metric(t("divp_m_listed"), n(len(d), 0))
@@ -1008,13 +1030,18 @@ def sayfa_dividends():
     goster = pd.DataFrame({t("col_ticker"): d["mnemonic"], t("col_name"): d["name"], t("col_rate"): d["price_raw"] * kur, t("divp_col_yield"): d["verim"],
                            t("divp_col_ttm"): d["ttm"] * kur, t("divp_col_npay"): d["n_pay"], t("divp_col_last"): pd.to_datetime(d["son_d"]), t("divp_col_last_amt"): d["son_tutar"] * kur,
                            t("divp_col_next"): d["ex_date"],
-                           t("bud_col_opt"): pd.to_numeric(d["skor"], errors="coerce"), t("col_signal"): d["sinyal"].map(sinyal_etiket)})
-    bicim = {t("col_rate"): fiyat_metni, t("divp_col_ttm"): fiyat_metni, t("divp_col_yield"): lambda v: n(v, 2), t("divp_col_npay"): lambda v: n(v, 0),
+                           t("bud_col_opt"): pd.to_numeric(d["skor"], errors="coerce"), t("bud_col_trs"): pd.to_numeric(d["tr_puan"], errors="coerce"),
+                           t("col_signal"): d["sinyal"].map(sinyal_etiket)})
+    bicim = {t("bud_col_trs"): lambda v: n(v, 1), t("col_rate"): fiyat_metni, t("divp_col_ttm"): fiyat_metni, t("divp_col_yield"): lambda v: n(v, 2), t("divp_col_npay"): lambda v: n(v, 0),
              t("divp_col_last"): dtm, t("divp_col_next"): dtm, t("divp_col_last_amt"): fiyat_metni, t("bud_col_opt"): lambda v: n(v, 1)}
-    ayar = {t(k): st.column_config.Column(t(k), width="small") for k in ("col_ticker", "col_rate", "divp_col_ttm", "divp_col_yield", "divp_col_npay", "divp_col_last", "divp_col_last_amt", "divp_col_next", "bud_col_opt")}
-    ayar[t("col_name")] = st.column_config.Column(t("col_name"), width="medium")
-    ayar[t("divp_col_npay")] = st.column_config.Column(t("divp_col_npay"), width="medium")
-    ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), alignment="center", width="small")
+    yardim = {"divp_col_ttm": "divp_h_ttm", "divp_col_yield": "divp_h_yield", "divp_col_npay": "divp_h_npay", "divp_col_last": "divp_h_last", "divp_col_last_amt": "divp_h_last_amt",
+              "divp_col_next": "divp_h_next", "bud_col_opt": "divp_h_opt", "bud_col_trs": "divp_h_trs"}
+    gen = {"col_ticker": 65, "col_rate": 75, "divp_col_yield": 70, "divp_col_ttm": 80, "divp_col_npay": 65, "divp_col_last_amt": 125, "bud_col_opt": 75, "bud_col_trs": 90}
+    ayar = {t(k): st.column_config.Column(t(k), width=g, help=t(yardim[k]) if k in yardim else None) for k, g in gen.items()}
+    for k, g in (("divp_col_last", 105), ("divp_col_next", 110)):
+        ayar[t(k)] = st.column_config.Column(t(k), width=g, help=t(yardim[k]))
+    ayar[t("col_name")] = st.column_config.Column(t("col_name"), width=170)
+    ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), alignment="center", width=65, help=t("divp_h_sig"))
 
     def _yakin_stil(v):                                                                            # 14 gun icindeki hak edis gunu turuncu (Turkiye uygulamasi gibi)
         return "color:#d97706;font-weight:700" if pd.notna(v) and bugun <= v <= bugun + pd.Timedelta(days=14) else ""
