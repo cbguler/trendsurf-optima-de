@@ -714,3 +714,9 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - KARAR (Bahri): yalniz borsaya gelmis sirketler; 'Yaklasan halka arzlar' bolumu YOK (ucretsiz, resmi, yapilandirilmis takvim yok; BaFin izahname veritabani tarihe gore liste vermiyor, ihraccilar tek tek taranmali, sermaye artirimi/tahvil karisir). Sayfada bu not gorunur. Tur filtresi: hepsi, varsayilan Halka Arz.
 - Bilinen: iki Deutsche Borse sayfasi bazi ilk fiyatlari farkli veriyor (ornek HELIOS SOLAR: live.deutsche-boerse.com 4,50 / cashmarket 4,15); kullanilan kaynak cashmarket istatistigi. Ulke ve satis yontemi alanlari kaynaktaki Ingilizce haliyle gosterilir.
 - Test: 259/259 (EKRAN_DEMO=1), demo `ipo_listings` (2 halka arz + 1 kote + 1 cift kote + 1 pencere disi).
+
+### Halka Arz sayfasi: TV tasarimina uyarlama (16 Aralik 2026)
+- Bahri'nin istegi: tablo yatay kaydirma gerektirmesin, Turkiye uygulamasindaki Halka Arz sayfasi gibi olsun.
+- st.dataframe yerine ozel HTML tablo (`_ipo_tablo_html`, `_IPO_SUTUNLAR`): sabit yuzde sutun genislikleri (toplam 100), iki satirli basliklar, sirket adi sutunu yok (ad hisse kodunun ustune gelince gorunur), koyu mavi baslik (#0d2b4e), cizgili satirlar, dikey kaydirmada sabit baslik; yatay kaydirma yalniz dar ekranda (telefon).
+- Sayfa: arama, 4 ozet kutusu (listelenen, halka arz sayisi, ort. Optima skor, ort. 1 aylik getiri), ipucu kutusu, tablo, "Nasil okunur" kutusu (TV ile ayni gorunum), CSV indir, sirket secimi (selectbox) ile ayrinti + skor paneli + mum grafigi.
+- TV'deki Graham/Carpan'a gore arz fiyati renklendirmesi DE'de yok (bu veri yok).

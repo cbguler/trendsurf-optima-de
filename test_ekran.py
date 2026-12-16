@@ -257,31 +257,56 @@ ok(len(at.metric) >= 3 and at.metric[2].value == "1", "temettu: ozet kutulari; 3
 at.checkbox(key="tem_yakin").check().run()
 ok(not at.exception and len(at.dataframe[0].value) == 2, "temettu: 'yalniz yaklasan' yalniz gelecek hak edis gunu olanlari gosterir")
 
-# Halka Arz sayfasi (ipo_listings): varsayilan yalniz Halka Arz (NI) turu, pencere disi eski kayit yok, evrende eslesen satirda fiyat/sinyal dolu, eslesmeyende bos
+# Halka Arz sayfasi (ipo_listings): TV'deki gibi ozel HTML tablo; varsayilan yalniz Halka Arz (NI) turu, pencere disi eski kayit yok,
+# evrende eslesen satirda fiyat/sinyal dolu, eslesmeyende bos
+import re as _re2, html as _html2
+def _ipo_tablo(at):
+    """at.markdown icindeki ipo-tablo -> (basliklar, satirlar[hucre listesi], ad listesi (kod hucresinin title'i))"""
+    m = [x.value for x in at.markdown if "ipo-tablo" in x.value and "<tbody>" in x.value]
+    if not m:
+        return [], [], []
+    h = m[0]
+    bas = [_re2.sub(r"<[^>]+>", " ", _html2.unescape(x)).replace("  ", " ").strip() for x in _re2.findall(r"<th[^>]*>(.*?)</th>", h, flags=_re2.S)]
+    sat, adlar = [], []
+    for tr in _re2.findall(r"<tr>(<td.*?)</tr>", h, flags=_re2.S):
+        td = _re2.findall(r"<td[^>]*>(.*?)</td>", tr, flags=_re2.S)
+        sat.append([_html2.unescape(_re2.sub(r"<[^>]+>", "", x)).strip() for x in td])
+        adlar.append(_html2.unescape(_re2.findall(r'title="([^"]*)"', td[0])[0]))
+    return bas, sat, adlar
+def _bas_duz(x): return x.replace("<br>", " ")
 for _dil in ("tr", "de", "en"):
     at = AppTest.from_file("app.py", default_timeout=60)
     at.session_state["dil"] = _dil
     at.run()
     at.sidebar.radio[0].set_value("ipo").run()
-    _v = at.dataframe[0].value
-    _ad = I.t("col_name", _dil)
+    _b, _s, _ad = _ipo_tablo(at)
     ok(not at.exception and I.t("ipo_title", _dil) == at.title[0].value, f"halka arz {_dil}: sayfa acilir, baslik dogru")
-    ok(list(_v[_ad]) == ["Demo Halka Arz AG", "Demo Evren Disi SE"], f"halka arz {_dil}: varsayilan yalniz Halka Arz turu, en yeni ustte, 730 gunden eski kayit yok")
+    ok(_ad == ["Demo Halka Arz AG", "Demo Evren Disi SE"], f"halka arz {_dil}: varsayilan yalniz Halka Arz turu, en yeni ustte, 730 gunden eski kayit yok")
+    ok(len(_b) == 15 and len(_s[0]) == 15 and not any("Demo Halka" in c for c in _s[0]), f"halka arz {_dil}: 15 sutun, sirket adi sutunu yok (ad hisse kodunun ustune gelince)")
+    ok(any("ipo-wrap" in x.value and "table-layout:fixed" in x.value and "overflow-x:hidden" in x.value for x in at.markdown), f"halka arz {_dil}: sabit yuzde genislik, masaustunde yatay kaydirma yok")
+    ok(any(I.t("ipo_box_title", _dil) in x.value for x in at.markdown), f"halka arz {_dil}: 'Nasil okunur' kutusu var")
 at = AppTest.from_file("app.py", default_timeout=60)
 at.run()
 at.sidebar.radio[0].set_value("ipo").run()
-_v = at.dataframe[0].value
-_f = I.t("col_rate", "tr")
-_bos = lambda x: pd.isna(x) or x <= -1e11                                                            # eksik sayi = NA_DEGER isaretcisi (ekranda bos gorunur)
-ok(not _bos(_v[_f].iloc[0]) and _bos(_v[_f].iloc[1]), "halka arz: evrende eslesen satirda fiyat dolu, eslesmeyende bos")
-ok(not _bos(_v[I.t("ipo_col_vs_first", "tr")].iloc[0]) and _bos(_v[I.t("ipo_col_vs_first", "tr")].iloc[1]), "halka arz: ilk fiyata gore % yalniz eslesen satirda")
-ok(float(_v[I.t("ipo_col_offer", "tr")].iloc[0]) == 10.0 and float(_v[I.t("ipo_col_vol", "tr")].iloc[0]) == 120.0, "halka arz: arz fiyati ve arz hacmi (mn EUR)")
-ok(not _bos(_v[I.t("bud_col_opt", "tr")].iloc[0]) and _bos(_v[I.t("bud_col_opt", "tr")].iloc[1]), "halka arz: Optima skoru yalniz eslesen satirda")
-ok(any(I.t("divp_hint", "tr") in i.value for i in at.info) and len(at.metric) == 3 and at.metric[0].value == "4" and at.metric[1].value == "2", "halka arz: ipucu kutusu; 3 ozet kutusu (toplam 4, halka arz 2)")
+_b, _s, _ad = _ipo_tablo(at)
+_ix = {_bas_duz(x).replace(" ", ""): i for i, x in enumerate(_b)}
+def _hu(satir, anahtar):
+    return _s[satir][_ix[I.t(anahtar, "tr").replace(" ", "")]]
+_dolu = lambda x: x not in ("", "-")
+ok(_dolu(_hu(0, "col_rate")) and not _dolu(_hu(1, "col_rate")), "halka arz: evrende eslesen satirda fiyat dolu, eslesmeyende bos")
+ok(_dolu(_hu(0, "ipo_col_vs_first")) and not _dolu(_hu(1, "ipo_col_vs_first")), "halka arz: ilk fiyata gore % yalniz eslesen satirda")
+ok(_hu(0, "ipo_col_offer") == "10,00" and _hu(0, "ipo_col_vol") == "120,0", f"halka arz: arz fiyati ve arz hacmi (mn EUR) ({_hu(0, 'ipo_col_offer')}, {_hu(0, 'ipo_col_vol')})")
+ok(_dolu(_hu(0, "bud_col_opt")) and not _dolu(_hu(1, "bud_col_opt")), "halka arz: Optima skoru yalniz eslesen satirda")
+ok(any(I.t("divp_hint", "tr") in i.value for i in at.info) and len(at.metric) == 4 and at.metric[0].value == "4" and at.metric[1].value == "2", "halka arz: ipucu kutusu; 4 ozet kutusu (toplam 4, halka arz 2, ort. skor, ort. 1A)")
+ok(len(at.get("download_button")) >= 1, "halka arz: CSV indir dugmesi")
+at.selectbox(key="ipo_sec").select("Demo Halka Arz AG").run()
+ok(not at.exception and any(I.t("ipo_d_country", "tr") in x.value or "Demo Halka Arz AG" in x.value for x in at.subheader), "halka arz: sirket secilince ayrinti paneli acilir")
+at.selectbox(key="ipo_sec").select("Demo Evren Disi SE").run()
+ok(not at.exception and any(I.t("ipo_d_nouniverse", "tr") in c.value for c in at.caption), "halka arz: evren disi sirkette 'analiz yok' notu")
 at.text_input(key="ipo_ara").set_value("Evren Disi").run()
-ok(not at.exception and list(at.dataframe[0].value[I.t("col_name", "tr")]) == ["Demo Evren Disi SE"], "halka arz: arama kutusu sirket adina gore daraltir")
+ok(not at.exception and _ipo_tablo(at)[2] == ["Demo Evren Disi SE"], "halka arz: arama kutusu sirket adina gore daraltir")
 at.text_input(key="ipo_ara").set_value("yokboyleBirSey").run()
-ok(not at.exception and len(at.dataframe[0].value) == 0, "halka arz: eslesme yoksa bos liste, hata yok")
+ok(not at.exception and _ipo_tablo(at)[2] == [], "halka arz: eslesme yoksa bos liste, hata yok")
 
 # Animasyonlu logo: dosya var, 3 dongulu animasyonlu WebP; ilk SURE saniyede animasyon, sonra normal logo
 import de_logo as LG

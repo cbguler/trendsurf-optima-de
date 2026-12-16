@@ -1065,6 +1065,96 @@ def sayfa_dividends():
         st.caption(t("bud_pick_hint"))
 
 
+_IPO_CSS = """
+<style>
+.ipo-wrap { width:100%; max-height:640px; overflow-y:auto; overflow-x:hidden; border:1px solid #e3e7ec; border-radius:6px; }
+table.ipo-tablo { width:100%; border-collapse:collapse; table-layout:fixed; font-size:13.5px; }
+table.ipo-tablo th { position:sticky; top:0; z-index:1; background:#0d2b4e; color:#fff; text-align:center; padding:8px 4px; font-weight:600; font-size:12.5px; line-height:1.3; white-space:normal; }
+table.ipo-tablo td { padding:7px 6px; border-bottom:1px solid #e3e7ec; color:#1a1a1a; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+table.ipo-tablo tr:nth-child(even) td { background:#f7f9fb; }
+/* Telefon/dar ekran: sutunlar fiziksel olarak sigmaz; yalniz burada yatay kaydirma acilir (masaustunde yok). */
+@media (max-width: 820px) {
+    .ipo-wrap { overflow-x:auto; }
+    table.ipo-tablo { min-width:760px; font-size:12px; }
+    table.ipo-tablo th { font-size:11px; padding:6px 3px; }
+    table.ipo-tablo td { padding:5px 4px; }
+}
+</style>"""
+# (alan, baslik anahtari, genislik %, hizalama, tur, ipucu anahtari)
+_IPO_SUTUNLAR = [
+    ("mnemonic", "col_ticker", 6, "left", "kod", None), ("first_day", "ipo_col_day", 9, "left", "tarih", None), ("tur", "ipo_col_type", 8, "left", "tur", "ipo_h_type"),
+    ("sub_price", "ipo_col_offer", 7, "right", "fiyat", "ipo_h_offer"), ("first_price", "ipo_col_first", 7, "right", "fiyat", "ipo_h_first"),
+    ("hacim", "ipo_col_vol", 7, "right", "num1", "ipo_h_vol"), ("price_eur", "col_rate", 7, "right", "fiyat", "ipo_h_rate"),
+    ("vs_first", "ipo_col_vs_first", 7, "right", "yuzde", "ipo_h_vs_first"), ("vs_offer", "ipo_col_vs_offer", 7, "right", "yuzde", "ipo_h_vs_offer"),
+    ("rsi", "RSI", 5, "right", "num1", None), ("ret1m", "bud_col_r1", 5, "right", "yuzde", None), ("skor", "bud_col_opt", 6, "right", "num1", "divp_h_opt"),
+    ("tr_puan", "bud_col_trs", 6, "right", "num1", "divp_h_trs"), ("sinyal", "col_signal", 6, "center", "sinyal", "divp_h_sig"), ("link", "ipo_col_src", 7, "center", "link", None),
+]
+
+
+def _iki_satir(metin):
+    """Basligi dengeli iki satira boler (en yakin bosluktan); tek kelimeyse bolmez."""
+    kel = metin.split(" ")
+    if len(kel) < 2:
+        return metin
+    toplam, birikim, kes = len(metin), 0, 1
+    for i, k in enumerate(kel[:-1]):
+        birikim += len(k) + (1 if i else 0)
+        if birikim >= toplam / 2 - 1:
+            kes = i + 1
+            break
+    return " ".join(kel[:kes]) + "<br>" + " ".join(kel[kes:])
+
+
+def _ipo_tablo_html(d):
+    """Halka Arz tablosu -> HTML (Turkiye uygulamasindaki XHARZ tablosu gibi: iki satirli basliklar, sirket adi sutunu yok - adi hisse kodunun ustune
+    gelince gorunur -, sabit yuzde genislikler, masaustunde yatay kaydirma yok)."""
+    import html as _h
+
+    def bos(v):
+        return v is None or (isinstance(v, float) and pd.isna(v)) or v is pd.NaT or str(v) == ""
+    thead = "".join(f'<th style="width:{w}%;" title="{_h.escape(t(ip) if ip else "")}">{_iki_satir(t(bk) if bk not in ("RSI",) else bk)}</th>' for _a, bk, w, _h2, _tu, ip in _IPO_SUTUNLAR)
+    satirlar = []
+    for _, r in d.iterrows():
+        hucre = []
+        for alan, _bk, _w, hiza, tur, _ip in _IPO_SUTUNLAR:
+            v = r["placement_excl"] / 1e6 if alan == "hacim" and not bos(r.get("placement_excl")) else (None if alan == "hacim" else r.get(alan))
+            stil = ""
+            if tur == "kod":
+                ic = f'<span title="{_h.escape(str(r["company"]))}"><b>{_h.escape(str(v or ""))}</b></span>'
+            elif tur == "tarih":
+                ic = "" if bos(v) else _h.escape(dtm(v))
+            elif tur == "tur":
+                ic = "" if bos(v) else _h.escape(t("ipo_t_" + v))
+            elif tur == "fiyat":
+                ic = "" if bos(v) else fiyat_metni(float(v))
+            elif tur == "num1":
+                ic = "" if bos(v) else n(float(v), 1)
+            elif tur == "yuzde":
+                ic = "" if bos(v) else ("+" if float(v) > 0 else "") + n(float(v), 1)
+                if not bos(v):
+                    stil = "color:#0b6b2e;" if float(v) > 0 else ("color:#b71c1c;" if float(v) < 0 else "")
+            elif tur == "sinyal":
+                ic = "" if bos(v) or not isinstance(v, str) else _h.escape(sinyal_etiket(v))
+                if ic:
+                    stil = f"color:{SINYAL_RENK.get(v, '#444')};font-weight:700;"
+            else:
+                ic = f'<a href="{_h.escape(str(v))}" target="_blank" rel="noopener">{_h.escape(t("ipo_d_link_kisa"))}</a>' if isinstance(v, str) and v.startswith("http") else ""
+            hucre.append(f'<td style="text-align:{hiza};{stil}">{ic}</td>')
+        satirlar.append("<tr>" + "".join(hucre) + "</tr>")
+    return _IPO_CSS + '<div class="ipo-wrap"><table class="ipo-tablo"><thead><tr>' + thead + "</tr></thead><tbody>" + "".join(satirlar) + "</tbody></table></div>"
+
+
+def _ipo_kutu_html():
+    """Tablonun altindaki 'Nasil okunur' kutusu (Turkiye uygulamasindaki Halka Arz kutusu gibi)."""
+    import html as _h
+    return ('<div style="border:2px solid #0d2b4e;border-left:10px solid #0d2b4e;background:#f1f6fb;border-radius:8px;padding:14px 18px;margin:12px 0 8px 0;color:#1a1a1a;'
+            'font-size:15px;line-height:1.55;">'
+            f'<div style="font-weight:800;font-size:17px;color:#0d2b4e;margin-bottom:6px;">{_h.escape(t("ipo_box_title"))}</div>'
+            f'<div style="margin-bottom:8px;">{_h.escape(t("ipo_note"))}</div>'
+            f'<div style="margin-bottom:8px;">{_h.escape(t("ipo_box_cols"))}</div>'
+            f'<div style="background:#ffffff;border:1px solid #c9d3de;border-radius:6px;padding:8px 12px;">{_h.escape(t("ipo_no_upcoming"))}</div></div>')
+
+
 def sayfa_ipo():
     st.title(t("ipo_title"))
     f = c_ipo(URL)
@@ -1098,34 +1188,29 @@ def sayfa_ipo():
         a = ara.strip().lower()
         d = d[d["company"].str.lower().str.contains(a, regex=False) | d["mnemonic"].fillna("").str.lower().str.contains(a, regex=False) | d["isin"].fillna("").str.lower().str.contains(a, regex=False)]
     d = d.reset_index(drop=True)
-    m = st.columns(3)
+    m = st.columns(4)
     m[0].metric(t("ipo_m_total"), n(len(f), 0))
     m[1].metric(t("ipo_m_ipo"), n(int((f["tur"] == "NI").sum()), 0))
-    m[2].metric(t("ipo_m_latest"), dtm(f["first_day"].max()))
+    _sk = pd.to_numeric(d["skor"], errors="coerce").dropna()
+    _r1 = pd.to_numeric(d["ret1m"], errors="coerce").dropna()
+    m[2].metric(t("ipo_m_avg_opt"), n(_sk.mean(), 1) if len(_sk) else "-")
+    m[3].metric(t("ipo_m_avg_r1"), (n(_r1.mean(), 2) + " %") if len(_r1) else "-")
     st.info(t("divp_hint"), icon=":material/info:")
-    st.caption(t("ipo_note"))
-    st.caption(t("ipo_no_upcoming") + "  |  " + t("ipo_rows", n=n(len(d), 0), total=n(len(f), 0)))
+    st.caption(t("ipo_rows", n=n(len(d), 0), total=n(len(f), 0)))
     canli_notu(canli_oz, "ipo")
-    kod = d["mnemonic"]
-    goster = pd.DataFrame({t("ipo_col_day"): d["first_day"], t("col_ticker"): kod, t("col_name"): d["company"], t("ipo_col_type"): d["tur"].map(lambda k: t("ipo_t_" + k) if k else ""),
-                           t("ipo_col_seg"): d["segment"], t("ipo_col_sector"): d["sector"],
-                           t("ipo_col_offer"): pd.to_numeric(d["sub_price"], errors="coerce"), t("ipo_col_first"): pd.to_numeric(d["first_price"], errors="coerce"),
-                           t("ipo_col_vol"): pd.to_numeric(d["placement_excl"], errors="coerce") / 1e6, t("col_rate"): pd.to_numeric(d["price_eur"], errors="coerce"),
-                           t("ipo_col_vs_first"): d["vs_first"], t("ipo_col_vs_offer"): d["vs_offer"],
-                           t("bud_col_opt"): pd.to_numeric(d["skor"], errors="coerce"), t("bud_col_trs"): pd.to_numeric(d["tr_puan"], errors="coerce"),
-                           t("col_signal"): d["sinyal"].map(lambda k: sinyal_etiket(k) if isinstance(k, str) else "")})
-    bicim = {t("ipo_col_day"): dtm, t("ipo_col_offer"): fiyat_metni, t("ipo_col_first"): fiyat_metni, t("ipo_col_vol"): lambda v: n(v, 1), t("col_rate"): fiyat_metni,
-             t("ipo_col_vs_first"): lambda v: n(v, 1), t("ipo_col_vs_offer"): lambda v: n(v, 1), t("bud_col_opt"): lambda v: n(v, 1), t("bud_col_trs"): lambda v: n(v, 1)}
-    yardim = {"ipo_col_type": "ipo_h_type", "ipo_col_offer": "ipo_h_offer", "ipo_col_first": "ipo_h_first", "ipo_col_vol": "ipo_h_vol", "col_rate": "ipo_h_rate",
-              "ipo_col_vs_first": "ipo_h_vs_first", "ipo_col_vs_offer": "ipo_h_vs_offer", "bud_col_opt": "divp_h_opt", "bud_col_trs": "divp_h_trs"}
-    gen = {"ipo_col_day": 110, "col_ticker": 65, "col_name": 190, "ipo_col_type": 105, "ipo_col_seg": 115, "ipo_col_sector": 95, "ipo_col_offer": 105, "ipo_col_first": 90, "ipo_col_vol": 115,
-           "col_rate": 75, "ipo_col_vs_first": 130, "ipo_col_vs_offer": 145, "bud_col_opt": 75, "bud_col_trs": 90}
-    ayar = {t(k): st.column_config.Column(t(k), width=g, help=t(yardim[k]) if k in yardim else None) for k, g in gen.items()}
-    ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), alignment="center", width=65, help=t("divp_h_sig"))
-    sec = tablo_sec_ayarli(tablo_goster(goster, bicim), "ipo", ayar)
-    if sec is None:
-        st.caption(t("bud_pick_hint")); return
-    r = d.iloc[sec]
+    st.markdown(_ipo_tablo_html(d), unsafe_allow_html=True)
+    st.markdown(_ipo_kutu_html(), unsafe_allow_html=True)
+    csv = pd.DataFrame({t("ipo_col_day"): d["first_day"].dt.strftime("%Y-%m-%d"), t("col_ticker"): d["mnemonic"], t("col_name"): d["company"], "ISIN": d["isin"],
+                        t("ipo_col_type"): d["tur"].map(lambda k: t("ipo_t_" + k) if k else ""), t("ipo_col_seg"): d["segment"], t("ipo_col_sector"): d["sector"],
+                        t("ipo_col_offer"): d["sub_price"], t("ipo_col_first"): d["first_price"], t("ipo_col_vol"): pd.to_numeric(d["placement_excl"], errors="coerce") / 1e6,
+                        t("col_rate"): d["price_eur"], t("ipo_col_vs_first"): d["vs_first"], t("ipo_col_vs_offer"): d["vs_offer"], "RSI": d["rsi"], t("bud_col_r1"): d["ret1m"],
+                        t("bud_col_opt"): d["skor"], t("bud_col_trs"): d["tr_puan"], t("col_signal"): d["sinyal"]}).to_csv(index=False).encode("utf-8-sig")
+    st.download_button(t("ipo_csv"), data=csv, file_name=f"halka_arz_{dt.date.today():%Y%m%d}.csv", mime="text/csv", key="ipo_csv")
+    adlar = list(d["company"])
+    secim = st.selectbox(t("ipo_pick"), adlar, index=None, placeholder=t("ipo_pick_ph"), key="ipo_sec") if adlar else None
+    if secim is None:
+        return
+    r = d[d["company"] == secim].iloc[0]
     st.subheader(f"{t('detail')}: {r['company']}" + (f" ({r['mnemonic']})" if isinstance(r["mnemonic"], str) and r["mnemonic"] else ""))
     st.caption(f"{t('col_isin')}: {r['isin'] if isinstance(r['isin'], str) else '-'}")
     mn = lambda v: (n(v / 1e6, 1) if pd.notna(v) else "")
