@@ -1,35 +1,35 @@
-"""GECICI tani (salt-okunur): Deutsche Boerse 'Neue Unternehmen' listesinin makine okunur kaynagini arar. Kalici degil; main'e alinmaz."""
+"""GECICI tani (salt-okunur): Deutsche Boerse Primaermarkt CSV'sinin yapisini olcer. Kalici degil; main'e alinmaz."""
 import re
 
 import requests
 
 UA = {"User-Agent": "Mozilla/5.0 (compatible; TrendSurfOptimaBot/1.0; +https://github.com/cbguler/trendsurf-optima-de)"}
-SAYFALAR = [
-    "https://www.cashmarket.deutsche-boerse.com/cash-en/Data-Tech/statistics/New-Companies",
-    "https://www.cashmarket.deutsche-boerse.com/cash-en/Data-Tech/statistics/New-Companies/downloads-primary-market-statistics",
-    "https://live.deutsche-boerse.com/aktien/neuemissionen",
-]
-
-
-def metin(h):
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h))
-
-
-for u in SAYFALAR:
+SAYFA = "https://www.cashmarket.deutsche-boerse.com/cash-en/Data-Tech/statistics/New-Companies/downloads-primary-market-statistics"
+r = requests.get(SAYFA, headers=UA, timeout=60)
+r.encoding = "utf-8"
+csvler = sorted(set(re.findall(r'href="([^"]+\.csv[^"]*)"', r.text, re.I)))
+print("csv baglantilari:", csvler)
+for u in csvler:
+    u = u.replace("&amp;", "&")
+    if u.startswith("/"):
+        u = "https://www.cashmarket.deutsche-boerse.com" + u
     print("==", u)
-    try:
-        r = requests.get(u, headers=UA, timeout=60)
-        r.encoding = "utf-8"
-        print("  HTTP", r.status_code, len(r.text), r.headers.get("content-type"))
-        lnk = re.findall(r'(?:href|src|data-[a-z-]*url)="([^"]+)"', r.text)
-        dos = [l for l in lnk if re.search(r"\.(xlsx?|csv|pdf|json|xml)(\?|$)", l, re.I) or "download" in l.lower() or "blob" in l.lower()]
-        print("  dosya/indirme baglantilari (ilk 25):")
-        for l in dos[:25]:
-            print("    ", l[:230])
-        t = metin(r.text)
-        i = t.find("Results")
-        print("  metin ornegi:", t[max(i - 200, 0):i + 900])
-        print("  api/json ipuclari:", sorted(set(re.findall(r'["\'](/[^"\']*(?:api|json|search|filter)[^"\']*)["\']', r.text)))[:15])
-        print("  ilk liste girisi html:", re.sub(r"\s+", " ", (re.findall(r'<(?:li|article|div)[^>]*class="[^"]*(?:result|item|row)[^"]*"[^>]*>.*?</(?:li|article|div)>', r.text, flags=re.S) or [""])[0])[:700])
-    except Exception as e:
-        print("  HATA", type(e).__name__, str(e)[:200])
+    d = requests.get(u, headers=UA, timeout=60)
+    print("  HTTP", d.status_code, len(d.content), d.headers.get("content-type"), d.headers.get("last-modified"))
+    for enc in ("utf-8-sig", "cp1252", "latin-1"):
+        try:
+            t = d.content.decode(enc)
+            print("  kodlama:", enc)
+            break
+        except Exception:
+            continue
+    satir = t.splitlines()
+    print("  satir sayisi:", len(satir))
+    for s in satir[:6]:
+        print("   ", s[:400])
+    print("  ... son 6 satir:")
+    for s in satir[-6:]:
+        print("   ", s[:400])
+    print("  2026'li satirlar:")
+    for s in [s for s in satir if "2026" in s][:20]:
+        print("   ", s[:400])
