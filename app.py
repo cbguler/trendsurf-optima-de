@@ -1082,18 +1082,18 @@ table.ipo-tablo tr:nth-child(even) td { background:#f7f9fb; }
 </style>"""
 # (alan, baslik anahtari, genislik %, hizalama, tur, ipucu anahtari)
 _IPO_SUTUNLAR = [
-    ("mnemonic", "col_ticker", 6, "left", "kod", None), ("first_day", "ipo_col_day", 9, "left", "tarih", None), ("tur", "ipo_col_type", 8, "left", "tur", "ipo_h_type"),
-    ("sub_price", "ipo_col_offer", 7, "right", "fiyat", "ipo_h_offer"), ("first_price", "ipo_col_first", 7, "right", "fiyat", "ipo_h_first"),
-    ("hacim", "ipo_col_vol", 7, "right", "num1", "ipo_h_vol"), ("price_eur", "col_rate", 7, "right", "fiyat", "ipo_h_rate"),
-    ("vs_first", "ipo_col_vs_first", 7, "right", "yuzde", "ipo_h_vs_first"), ("vs_offer", "ipo_col_vs_offer", 7, "right", "yuzde", "ipo_h_vs_offer"),
-    ("rsi", "RSI", 5, "right", "num1", None), ("ret1m", "bud_col_r1", 5, "right", "yuzde", None), ("skor", "bud_col_opt", 6, "right", "num1", "divp_h_opt"),
-    ("tr_puan", "bud_col_trs", 6, "right", "num1", "divp_h_trs"), ("sinyal", "col_signal", 6, "center", "sinyal", "divp_h_sig"), ("link", "ipo_col_src", 7, "center", "link", None),
+    ("mnemonic", "col_ticker", 7, "left", "kod", None), ("first_day", "ipo_col_day", 9, "left", "tarih", None), ("tur", "ipo_col_type", 8, "left", "tur", "ipo_h_type"),
+    ("sub_price", "ipo_col_offer", 8, "right", "arz", "ipo_h_offer"), ("graham", "ipo_col_graham", 9, "right", "fiyat", "ipo_h_graham"),
+    ("carpan", "ipo_col_mult", 8, "right", "fiyat", "ipo_h_mult"), ("first_price", "ipo_col_first", 7, "right", "fiyat", "ipo_h_first"),
+    ("price_eur", "col_rate", 7, "right", "fiyat", "ipo_h_rate"), ("vs_first", "ipo_col_vs_first", 7, "right", "yuzde", "ipo_h_vs_first"),
+    ("vs_offer", "ipo_col_vs_offer", 7, "right", "yuzde", "ipo_h_vs_offer"), ("rsi", "RSI", 5, "right", "num1", None), ("ret1m", "bud_col_r1", 6, "right", "yuzde", None),
+    ("skor", "bud_col_opt", 6, "right", "num1", "divp_h_opt"), ("sinyal", "col_signal", 6, "center", "sinyal", "divp_h_sig"),
 ]
 
 
 def _iki_satir(metin):
     """Basligi dengeli iki satira boler (en yakin bosluktan); tek kelimeyse bolmez."""
-    kel = metin.split(" ")
+    kel = metin.replace(" €", "\u00a0€").replace(" %", "\u00a0%").split(" ")                # birim isareti kendi kelimesiyle kalsin (ayri satira dusmesin)
     if len(kel) < 2:
         return metin
     toplam, birikim, kes = len(metin), 0, 1
@@ -1117,16 +1117,23 @@ def _ipo_tablo_html(d):
     for _, r in d.iterrows():
         hucre = []
         for alan, _bk, _w, hiza, tur, _ip in _IPO_SUTUNLAR:
-            v = r["placement_excl"] / 1e6 if alan == "hacim" and not bos(r.get("placement_excl")) else (None if alan == "hacim" else r.get(alan))
-            stil = ""
+            v = r.get(alan)
+            stil, ipucu = "", ""
             if tur == "kod":
                 ic = f'<span title="{_h.escape(str(r["company"]))}"><b>{_h.escape(str(v or ""))}</b></span>'
             elif tur == "tarih":
                 ic = "" if bos(v) else _h.escape(dtm(v))
             elif tur == "tur":
                 ic = "" if bos(v) else _h.escape(t("ipo_t_" + v))
-            elif tur == "fiyat":
+            elif tur in ("fiyat", "arz"):
                 ic = "" if bos(v) else fiyat_metni(float(v))
+                if tur == "arz":
+                    konum = arz_konumu(v, r.get("graham"), r.get("carpan"))
+                    if konum:
+                        stil = f"background-color:{ARZ_RENKLER[konum]};font-weight:700;"
+                        g_, c_ = r.get("graham"), r.get("carpan")
+                        ipucu = t("ipo_arz_tip", g=t("ipo_none_word") if bos(g_) else n(float(g_), 2) + " €", c=t("ipo_none_word") if bos(c_) else n(float(c_), 2) + " €",
+                                  pos=t({"alt": "ipo_pos_lo", "icinde": "ipo_pos_mid", "ust": "ipo_pos_hi"}[konum]))
             elif tur == "num1":
                 ic = "" if bos(v) else n(float(v), 1)
             elif tur == "yuzde":
@@ -1139,20 +1146,58 @@ def _ipo_tablo_html(d):
                     stil = f"color:{SINYAL_RENK.get(v, '#444')};font-weight:700;"
             else:
                 ic = f'<a href="{_h.escape(str(v))}" target="_blank" rel="noopener">{_h.escape(t("ipo_d_link_kisa"))}</a>' if isinstance(v, str) and v.startswith("http") else ""
-            hucre.append(f'<td style="text-align:{hiza};{stil}">{ic}</td>')
+            tt = f' title="{_h.escape(ipucu)}"' if ipucu else ""
+            hucre.append(f'<td{tt} style="text-align:{hiza};{stil}">{ic}</td>')
         satirlar.append("<tr>" + "".join(hucre) + "</tr>")
     return _IPO_CSS + '<div class="ipo-wrap"><table class="ipo-tablo"><thead><tr>' + thead + "</tr></thead><tbody>" + "".join(satirlar) + "</tbody></table></div>"
 
 
+ARZ_RENKLER = {"alt": "#e6f4ea", "icinde": "#fff8e1", "ust": "#fdeaea"}
+
+
+def arz_konumu(arz, graham, carpan):
+    """Arz fiyatinin Graham / Carpan degerlerine gore konumu (Turkiye uygulamasindaki kuralin aynisi): 'alt' (ikisinden de dusuk), 'icinde' (ikisinin arasinda,
+    esitlik dahil), 'ust' (ikisinden de yuksek) ya da None (arz fiyati yok ya da iki degerden hicbiri yok). Yalniz BIR deger varsa alt = ust = o deger."""
+    def gecerli(v):
+        try:
+            return v is not None and not pd.isna(v)
+        except Exception:
+            return False
+    degerler = [float(v) for v in (graham, carpan) if gecerli(v)]
+    if not degerler or not gecerli(arz):
+        return None
+    alt, ust, arz = min(degerler), max(degerler), float(arz)
+    return "alt" if arz < alt else ("ust" if arz > ust else "icinde")
+
+
 def _ipo_kutu_html():
-    """Tablonun altindaki 'Nasil okunur' kutusu (Turkiye uygulamasindaki Halka Arz kutusu gibi)."""
+    """Tablonun altindaki 'Nasil okunur' kutusu (Turkiye uygulamasindaki Halka Arz kutusunun ayni gorunumu): renk anlami, iki degerin hesabi, kaynak, uyari."""
     import html as _h
-    return ('<div style="border:2px solid #0d2b4e;border-left:10px solid #0d2b4e;background:#f1f6fb;border-radius:8px;padding:14px 18px;margin:12px 0 8px 0;color:#1a1a1a;'
-            'font-size:15px;line-height:1.55;">'
-            f'<div style="font-weight:800;font-size:17px;color:#0d2b4e;margin-bottom:6px;">{_h.escape(t("ipo_box_title"))}</div>'
-            f'<div style="margin-bottom:8px;">{_h.escape(t("ipo_note"))}</div>'
-            f'<div style="margin-bottom:8px;">{_h.escape(t("ipo_box_cols"))}</div>'
-            f'<div style="background:#ffffff;border:1px solid #c9d3de;border-radius:6px;padding:8px 12px;">{_h.escape(t("ipo_no_upcoming"))}</div></div>')
+    e = lambda k: _h.escape(t(k))
+    chip = lambda anahtar, etiket: (f'<span style="display:inline-block;background:{ARZ_RENKLER[anahtar]};border:1px solid #9aa5b1;border-radius:4px;padding:1px 10px;'
+                                    f'font-weight:700;color:#1a1a1a;">{_h.escape(t(etiket))}</span>')
+    ornek = {"tr": ("Örnek: Graham Değeri 20 €, Çarpan Bazlı Değer 30 € olsun. Arz Fiyatı 15 € ise", "20 ile 30 arasında 25 € ise", "35 € ise"),
+             "de": ("Beispiel: Graham-Wert 20 €, Multiplikator-Wert 30 €. Bei einem Emissionspreis von 15 € erscheint", "bei 25 € (zwischen 20 und 30)", "bei 35 €"),
+             "en": ("Example: Graham Value 20 €, Multiple-Based Value 30 €. An issue price of 15 € shows as", "25 € (between 20 and 30) shows as", "35 € shows as")}[L]
+    box = ('<div style="border:2px solid #0d2b4e;border-left:10px solid #0d2b4e;background:#f1f6fb;border-radius:8px;padding:14px 18px;margin:12px 0 8px 0;color:#1a1a1a;'
+           'font-size:15px;line-height:1.55;">'
+           f'<div style="font-weight:800;font-size:17px;color:#0d2b4e;margin-bottom:6px;">{e("ipo_box_title")}</div>'
+           f'<div style="margin-bottom:8px;">{e("ipo_note")}</div>'
+           f'<div style="margin-bottom:8px;">{e("ipo_box_cols")}</div>'
+           f'<div style="margin-bottom:8px;">{e("ipo_box_intro")}</div>'
+           '<ul style="margin:0 0 8px 20px;padding:0;">'
+           f'<li>{chip("alt", "ipo_chip_lo")}{e("ipo_box_lo")}</li>'
+           f'<li style="margin-top:4px;">{chip("icinde", "ipo_chip_mid")}{e("ipo_box_mid")}</li>'
+           f'<li style="margin-top:4px;">{chip("ust", "ipo_chip_hi")}{e("ipo_box_hi")}</li>'
+           f'<li style="margin-top:4px;">{e("ipo_box_none")}</li></ul>'
+           '<div style="background:#ffffff;border:1px solid #c9d3de;border-radius:6px;padding:8px 12px;margin:0 0 8px 0;">'
+           f'{_h.escape(ornek[0])} {chip("alt", "ipo_chip_lo")}, {_h.escape(ornek[1])} {chip("icinde", "ipo_chip_mid")}, {_h.escape(ornek[2])} {chip("ust", "ipo_chip_hi")}.</div>'
+           f'<div style="font-weight:700;margin-top:6px;">{e("ipo_box_how")}</div>'
+           f'<ul style="margin:2px 0 8px 20px;padding:0;"><li>{e("ipo_box_g")}</li><li style="margin-top:4px;">{e("ipo_box_m")}</li></ul>'
+           f'<div style="margin-bottom:8px;">{e("ipo_box_src")}</div>'
+           f'<div style="background:#fff3cd;border:1px solid #e0b84a;border-radius:6px;padding:8px 12px;margin:8px 0;">{e("ipo_box_warn")}</div>'
+           f'<div style="background:#ffffff;border:1px solid #c9d3de;border-radius:6px;padding:8px 12px;">{e("ipo_no_upcoming")}</div></div>')
+    return box
 
 
 def sayfa_ipo():
@@ -1202,7 +1247,7 @@ def sayfa_ipo():
     st.markdown(_ipo_kutu_html(), unsafe_allow_html=True)
     csv = pd.DataFrame({t("ipo_col_day"): d["first_day"].dt.strftime("%Y-%m-%d"), t("col_ticker"): d["mnemonic"], t("col_name"): d["company"], "ISIN": d["isin"],
                         t("ipo_col_type"): d["tur"].map(lambda k: t("ipo_t_" + k) if k else ""), t("ipo_col_seg"): d["segment"], t("ipo_col_sector"): d["sector"],
-                        t("ipo_col_offer"): d["sub_price"], t("ipo_col_first"): d["first_price"], t("ipo_col_vol"): pd.to_numeric(d["placement_excl"], errors="coerce") / 1e6,
+                        t("ipo_col_offer"): d["sub_price"], t("ipo_col_graham"): d["graham"], t("ipo_col_mult"): d["carpan"], t("ipo_col_first"): d["first_price"], t("ipo_col_vol"): pd.to_numeric(d["placement_excl"], errors="coerce") / 1e6,
                         t("col_rate"): d["price_eur"], t("ipo_col_vs_first"): d["vs_first"], t("ipo_col_vs_offer"): d["vs_offer"], "RSI": d["rsi"], t("bud_col_r1"): d["ret1m"],
                         t("bud_col_opt"): d["skor"], t("bud_col_trs"): d["tr_puan"], t("col_signal"): d["sinyal"]}).to_csv(index=False).encode("utf-8-sig")
     st.download_button(t("ipo_csv"), data=csv, file_name=f"halka_arz_{dt.date.today():%Y%m%d}.csv", mime="text/csv", key="ipo_csv")
@@ -1223,6 +1268,8 @@ def sayfa_ipo():
         (t("ipo_d_shares"), (n(r["placement_shares"], 0) if pd.notna(r["placement_shares"]) else "")),
         (t("ipo_d_new"), (f"{n(r['new_shares'], 0) if pd.notna(r['new_shares']) else '-'} / {n(r['existing_shares'], 0) if pd.notna(r['existing_shares']) else '-'}"
                           if pd.notna(r["new_shares"]) or pd.notna(r["existing_shares"]) else "")),
+        (t("ipo_col_vol"), mn(r["placement_excl"])),
+        (t("ipo_d_valperiod"), (dtm(r["deger_donemi"]) if pd.notna(r["deger_donemi"]) and (pd.notna(r["graham"]) or pd.notna(r["carpan"])) else "")),
         (t("ipo_d_mcap"), mn(r["mcap_first"])),
         (t("ipo_d_ff"), (n(r["free_float_pct"], 1) if pd.notna(r["free_float_pct"]) else "")),
         (t("ipo_d_chg"), (n(r["chg_vs_issue"], 1) if pd.notna(r["chg_vs_issue"]) else "")),

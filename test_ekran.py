@@ -273,7 +273,7 @@ def _ipo_tablo(at):
         sat.append([_html2.unescape(_re2.sub(r"<[^>]+>", "", x)).strip() for x in td])
         adlar.append(_html2.unescape(_re2.findall(r'title="([^"]*)"', td[0])[0]))
     return bas, sat, adlar
-def _bas_duz(x): return x.replace("<br>", " ")
+def _bas_duz(x): return _re2.sub(r"\s+", "", x)
 for _dil in ("tr", "de", "en"):
     at = AppTest.from_file("app.py", default_timeout=60)
     at.session_state["dil"] = _dil
@@ -282,25 +282,31 @@ for _dil in ("tr", "de", "en"):
     _b, _s, _ad = _ipo_tablo(at)
     ok(not at.exception and I.t("ipo_title", _dil) == at.title[0].value, f"halka arz {_dil}: sayfa acilir, baslik dogru")
     ok(_ad == ["Demo Halka Arz AG", "Demo Evren Disi SE"], f"halka arz {_dil}: varsayilan yalniz Halka Arz turu, en yeni ustte, 730 gunden eski kayit yok")
-    ok(len(_b) == 15 and len(_s[0]) == 15 and not any("Demo Halka" in c for c in _s[0]), f"halka arz {_dil}: 15 sutun, sirket adi sutunu yok (ad hisse kodunun ustune gelince)")
+    ok(len(_b) == 14 and len(_s[0]) == 14 and not any("Demo Halka" in c for c in _s[0]), f"halka arz {_dil}: 14 sutun, sirket adi sutunu yok (ad hisse kodunun ustune gelince)")
     ok(any("ipo-wrap" in x.value and "table-layout:fixed" in x.value and "overflow-x:hidden" in x.value for x in at.markdown), f"halka arz {_dil}: sabit yuzde genislik, masaustunde yatay kaydirma yok")
     ok(any(I.t("ipo_box_title", _dil) in x.value for x in at.markdown), f"halka arz {_dil}: 'Nasil okunur' kutusu var")
 at = AppTest.from_file("app.py", default_timeout=60)
 at.run()
 at.sidebar.radio[0].set_value("ipo").run()
 _b, _s, _ad = _ipo_tablo(at)
-_ix = {_bas_duz(x).replace(" ", ""): i for i, x in enumerate(_b)}
+_ix = {_bas_duz(x): i for i, x in enumerate(_b)}
 def _hu(satir, anahtar):
     return _s[satir][_ix[I.t(anahtar, "tr").replace(" ", "")]]
 _dolu = lambda x: x not in ("", "-")
 ok(_dolu(_hu(0, "col_rate")) and not _dolu(_hu(1, "col_rate")), "halka arz: evrende eslesen satirda fiyat dolu, eslesmeyende bos")
 ok(_dolu(_hu(0, "ipo_col_vs_first")) and not _dolu(_hu(1, "ipo_col_vs_first")), "halka arz: ilk fiyata gore % yalniz eslesen satirda")
-ok(_hu(0, "ipo_col_offer") == "10,00" and _hu(0, "ipo_col_vol") == "120,0", f"halka arz: arz fiyati ve arz hacmi (mn EUR) ({_hu(0, 'ipo_col_offer')}, {_hu(0, 'ipo_col_vol')})")
+ok(_hu(0, "ipo_col_offer") == "10,00" and _hu(0, "ipo_col_graham") == "20,00" and _hu(0, "ipo_col_mult") == "30,00" and _hu(1, "ipo_col_graham") == "15,00" and not _dolu(_hu(1, "ipo_col_mult")), f"halka arz: arz fiyati, Graham ve Carpan degerleri ({_hu(0, 'ipo_col_offer')}, {_hu(0, 'ipo_col_graham')}, {_hu(0, 'ipo_col_mult')})")
+_hh = [x.value for x in at.markdown if "ipo-tablo" in x.value and "<tbody>" in x.value][0]
+_tdler = _re2.findall(r'<td[^>]*background-color:(#[0-9a-f]{6})[^>]*>', _hh)
+ok(_tdler == ["#e6f4ea", "#fdeaea"], f"halka arz: arz fiyati hucresi renklenir - 10 < 20 ve 30 yesil, 20 > 15 (tek deger) kirmizi ({_tdler})")
+ok('title="Graham 20,00 €, Çarpan Bazlı 30,00 €: arz fiyatı ikisinden de düşük (yeşil)"' in _hh and 'title="Graham 15,00 €, Çarpan Bazlı yok: arz fiyatı ikisinden de yüksek (kırmızı)"' in _hh, "halka arz: arz fiyati hucresinde ipucu (Graham/Carpan ve konum)")
+ok(any("Graham" in x.value and "Çarpan Bazlı Değer" in x.value and "EV/EBITDA" in x.value for x in at.markdown), "halka arz: 'Nasil okunur' kutusunda renk anlami ve iki degerin hesabi")
 ok(_dolu(_hu(0, "bud_col_opt")) and not _dolu(_hu(1, "bud_col_opt")), "halka arz: Optima skoru yalniz eslesen satirda")
 ok(any(I.t("divp_hint", "tr") in i.value for i in at.info) and len(at.metric) == 4 and at.metric[0].value == "4" and at.metric[1].value == "2", "halka arz: ipucu kutusu; 4 ozet kutusu (toplam 4, halka arz 2, ort. skor, ort. 1A)")
 ok(len(at.get("download_button")) >= 1, "halka arz: CSV indir dugmesi")
 at.selectbox(key="ipo_sec").select("Demo Halka Arz AG").run()
-ok(not at.exception and any(I.t("ipo_d_country", "tr") in x.value or "Demo Halka Arz AG" in x.value for x in at.subheader), "halka arz: sirket secilince ayrinti paneli acilir")
+ok(not at.exception and any("Demo Halka Arz AG" in x.value for x in at.subheader), "halka arz: sirket secilince ayrinti paneli acilir")
+ok(any(I.t("ipo_col_vol", "tr") in str(x.value.to_dict()) for x in at.dataframe), "halka arz: ayrinti tablosunda arz hacmi (mn EUR)")
 at.selectbox(key="ipo_sec").select("Demo Evren Disi SE").run()
 ok(not at.exception and any(I.t("ipo_d_nouniverse", "tr") in c.value for c in at.caption), "halka arz: evren disi sirkette 'analiz yok' notu")
 at.text_input(key="ipo_ara").set_value("Evren Disi").run()

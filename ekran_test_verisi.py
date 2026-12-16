@@ -153,6 +153,12 @@ def yukle(dsn, seed=7):
                      None, 29.3, None, None, None, None, 1.0e9, None, None, None, "https://example.invalid/demo-4", bugun),
                     ("9005", _gun(900), "Scale", "NI", "Demo Eski AG", "DE000DEMO0005", "DEK", "Germany", "Retail", None, None, None, None, None,
                      8.0, 8.0, 10e6, None, None, None, 30e6, None, 0.0, None, "https://example.invalid/demo-5", bugun)])
+    # Graham / Carpan (arz_deger_hesapla.py'nin yazdigi tablo): 9001 (arz 10) icin 20 ve 30 -> arz fiyati ikisinden de dusuk (yesil); 9002 icin yalniz Graham 15 (arz 20 -> kirmizi)
+    import arz_deger_hesapla as _AD
+    cur.execute("drop table if exists ipo_degerleme")
+    cur.execute(_AD.SEMA_SQL)
+    execute_values(cur, "insert into ipo_degerleme (kayit_id, graham, carpan, donem, para, sektor, medyan_carpan, esdeger_sayisi, neden, hesaplandi) values %s",
+                   [("9001", 20.0, 30.0, _gun(600), "EUR", "Industrials", 7.5, 109, "ok", bugun), ("9002", 15.0, None, _gun(700), "EUR", "Technology", None, None, "carpan bos", bugun)])
     cur.execute("insert into depo_olcum (olculdu, db_bayt, fiyat_satir, son_fiyat_gunu) values (now() - interval '1 day', 700000000, 9000000, %s), (now(), 705000000, 9004000, %s)",
                 (son_gun, son_gun))
     cur.execute(oran_hesapla.GORUNUM_SQL)

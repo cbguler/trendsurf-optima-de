@@ -190,9 +190,15 @@ def ipo_listesi(url):
     """Son 24 ayda Frankfurt Borsasi'na gelen sirketler (Deutsche Borse 'Neue Unternehmen') + evrenimizde eslesen hissenin son fiyati (ISIN ile).
     Tablo yoksa (yukleme hic calismadiysa) bos cerceve."""
     try:
-        return _sorgu(url, IPO_SQL)
+        d = _sorgu(url, IPO_SQL)
     except Exception:
         return pd.DataFrame()
+    try:                                                                                          # Graham / Carpan (arz_deger_hesapla.py); tablo henuz yoksa sutunlar bos
+        v = _sorgu(url, "select kayit_id, graham, carpan, donem as deger_donemi, neden as deger_neden from ipo_degerleme")
+        d = d.merge(v, on="kayit_id", how="left")
+    except Exception:
+        d["graham"] = float("nan"); d["carpan"] = float("nan"); d["deger_donemi"] = None; d["deger_neden"] = None
+    return d
 
 
 def temettu_listesi(url):
