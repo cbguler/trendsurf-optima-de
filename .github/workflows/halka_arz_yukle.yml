@@ -1,0 +1,36 @@
+name: Halka Arz Yukle
+# Deutsche Boerse 'Neue Unternehmen' (resmi, ucretsiz) -> Neon ipo_listings. Dal push'u ve elle calistirma varsayilan olarak YALNIZ RAPOR basar;
+# yazmak icin elle calistirirken yaz=true. Zamanlanmis calisma (yalniz main'den) yazar: her gun 06:35 UTC (yeni kayitlar nadirdir, gunde bir kez yeter).
+on:
+  schedule:
+    - cron: "35 6 * * *"
+  workflow_dispatch:
+    inputs:
+      yaz:
+        description: "true ise ipo_listings tablosuna yazar (varsayilan: yalniz rapor)"
+        default: "false"
+      limit:
+        description: "Ilk N giris (0 = hepsi)"
+        default: "0"
+  push:
+    branches: [faz4-halka-arz]
+    paths: ["halka_arz_yukle.py", "test_halka_arz_yukle.py", ".github/workflows/halka_arz_yukle.yml"]
+concurrency:
+  group: halka-arz-yukle
+  cancel-in-progress: false
+jobs:
+  yukle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install psycopg2-binary requests
+      - run: python test_halka_arz_yukle.py
+      - run: python halka_arz_yukle.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
+          YAZ: ${{ github.event.inputs.yaz == 'true' && '1' || '0' }}
+          LIMIT: ${{ github.event.inputs.limit || '0' }}
