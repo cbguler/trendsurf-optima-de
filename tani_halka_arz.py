@@ -20,7 +20,7 @@ def db_bak():
     print("  yillara gore (en yeni 12 yil):", c.fetchall())
     c.execute("""select i.name, i.isin, i.first_trading_date, i.country, i.currency, i.product_group, s.first_d, s.n
                  from instruments i
-                 left join (select instrument_id, min(price_date) first_d, count(*) n from prices group by 1) s using (instrument_id)
+                 left join (select instrument_id, min(d) first_d, count(*) n from prices group by 1) s using (instrument_id)
                  where i.instrument_type='CS' and i.listed and i.first_trading_date >= current_date - 730
                  order by i.first_trading_date desc limit 40""")
     for r in c.fetchall():
@@ -46,8 +46,27 @@ def bafin_bak():
             print(f"  {ad}: HATA {type(e).__name__}: {str(e)[:150]}")
 
 
+def bafin_liste():
+    print("== 3) BaFin emittentsuche (harf O, bereich=3 = Wertpapier-Prospekte) tablo yapisi")
+    base = "https://portal.mvp.bafin.de"
+    r = requests.get(base + "/database/VPInfo/emittentsuche.do?nameEmittent=O&bereich=3&emittentSuche=true", headers=UA, timeout=45)
+    r.encoding = r.apparent_encoding or "utf-8"
+    print("  HTTP", r.status_code, len(r.text))
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", r.text))
+    i = t.find("Emittent")
+    print("  metin (icerik bolumu):", t[t.find("Stand der Daten"):][:1500])
+    satir = re.findall(r'<tr[^>]*>.*?</tr>', r.text, flags=re.S)
+    print("  tr sayisi:", len(satir))
+    for x in satir[:6]:
+        print("   TR:", re.sub(r"\s+", " ", x)[:350])
+    lnk = re.findall(r'href="([^"]+)"', r.text)
+    ilg = [l for l in lnk if "prospekt" in l.lower() or "anbieter" in l.lower() or "sort" in l.lower() or "-p=" in l or "d-" in l]
+    print("  ilgili baglantilar (ilk 20):", ilg[:20])
+    print("  CSV/XML:", [l for l in lnk if "csv" in l.lower() or "xml" in l.lower() or "export" in l.lower()][:6])
+
+
 if __name__ == "__main__":
-    for f in (db_bak, bafin_bak):
+    for f in (db_bak, bafin_liste):
         try:
             f()
         except Exception as e:
