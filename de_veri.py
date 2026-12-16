@@ -79,7 +79,7 @@ from (select i.instrument_id, i.isin, i.mnemonic, i.name, i.currency, i.instrume
       left join lateral (select r.rate from fx_rates r where r.currency = i.currency and r.d <= px.d order by r.d desc limit 1) fx on true
       where i.listed and i.instrument_type in ('CS', 'ETF')) s
 join lateral (select sum(a.amount)::float8 as ttm, count(*) as n_pay from corporate_actions a
-              where a.instrument_id = s.instrument_id and a.kind = 'dividend' and a.d > s.price_date - 365 and a.d <= s.price_date) t on t.n_pay > 0
+              where a.instrument_id = s.instrument_id and a.kind = 'dividend' and a.d > greatest(s.price_date, current_date) - 365 and a.d <= greatest(s.price_date, current_date)) t on t.n_pay > 0
 join lateral (select a.d as son_d, a.amount::float8 as son_tutar from corporate_actions a
               where a.instrument_id = s.instrument_id and a.kind = 'dividend' order by a.d desc limit 1) ls on true
 order by t.ttm / nullif(s.price_raw, 0) desc nulls last, s.name
