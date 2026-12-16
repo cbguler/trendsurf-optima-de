@@ -1068,6 +1068,9 @@ def sayfa_dividends():
 def sayfa_ipo():
     st.title(t("ipo_title"))
     f = c_ipo(URL)
+    if f.empty:                                                                                   # bos sonuc onbellekte 30 dk takili kalmasin: yukleme yeni calistiysa hemen gorunsun
+        c_ipo.clear()
+        f = V.ipo_listesi(URL)
     if f.empty:
         st.warning(t("ipo_none")); return
     f = f.copy()
