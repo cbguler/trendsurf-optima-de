@@ -698,3 +698,10 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - Temettu 3. tur: sayfa basligi "Temettu Takibi" (son 12 ay ibaresi kalkti; tabloda artik onceki ve gelecek temettu de var); "Toplam €" sutunu "Yillik Tutar €" oldu (son 12 ay anlamı ipucunda).
 - Cerez bileseni uyarisi ("trouble loading CookieManager component") icin onlem (NEDEN DOGRULANMADI, sandbox'ta uretilemiyor): Yahoo eszamanli istek sayisi 24 -> 10, sayfada bloklu bekleme 30 -> 12 sn, hatali sembol bir kez yeniden denenir; bekleyen semboller varsa fragment 10 sn'de bir sayfayi yenileyip tabloyu doldurur (`DC.bekleyen()`).
 - Temettu 4. tur: sutun basliklarina imleç getirince aciklama gorundugunu soyleyen gorunur bilgi kutusu (divp_hint) tablonun ustune eklendi; sayfa notundaki parantez ici ibare kaldirildi.
+
+## Dis tetikleyici (cron-job.org) - 16 Aralik 2026
+- Neden: GitHub zamanlayicisi gecikebilir/atlayabilir; cron-job.org GitHub'in `workflow_dispatch` API'sini cagirir (POST https://api.github.com/repos/cbguler/trendsurf-optima-de/actions/workflows/<dosya>.yml/dispatches, body {"ref":"main"}; yazan islerde {"ref":"main","inputs":{"yaz":"true"}}; basari kodu 204).
+- Kimlik: GitHub fine-grained token `tso-de-cron` (yalniz trendsurf-optima-de reposu, yalniz Actions: Read and write, Metadata: Read-only, suresiz). Token yalniz cron-job.org'daki Authorization basliginda durur; kodda, dosyada ya da sohbette ASLA yer almaz. Turkiye uygulamasinin (trendsurf-optima) cron islerine ve token'ina dokunulmaz.
+- Isler (hepsi Europe/Berlin): DE fiyat_yukle (Pzt-Cum 18:10), DE fx_yukle (Pzt-Cum 16:45), DE kripto_yukle (her gun 06:20, yaz=true), DE skor_hesapla (her gun 06:50, yaz=true), DE temettu_takvim (her gun 07:20, yaz=true). Test: fiyat, fx, skor, kripto 204 + yesil; temettu islemi kopya olarak kuruldu, ayri test edilmedi.
+- GitHub'daki kendi `schedule:` satirlari yerinde duruyor (yedek); workflow'larin `concurrency` gruplari ayni isin cift calismasini onler.
+- Karar (Bahri): gostergeler (1A/3A/1Y, RSI, F/K, PD/DD, Optima, Trend-Risk, Sinyal) gunluk kapanisa gore kalir; yalniz Fiyat ve 1G (Temettu'de verim de) anliktir.
