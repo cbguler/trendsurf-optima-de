@@ -80,10 +80,11 @@ def sahte_getir(s):
 C.yahoo_getir = sahte_getir
 C.temizle()
 r = C.yahoo_toplu(["X.DE", "Y.DE", "HATA.DE", "X.DE", ""], sure_siniri=5)
-ok(set(r) == {"X.DE", "Y.DE"} and sorted(cagri) == ["HATA.DE", "X.DE", "Y.DE"], "toplu: tekrarlar/bos atilir, hatali sembol sonuca girmez")
+ok(set(r) == {"X.DE", "Y.DE"} and sorted(cagri) == ["HATA.DE", "HATA.DE", "X.DE", "Y.DE"], "toplu: tekrarlar/bos atilir, hatali sembol bir kez yeniden denenir ve sonuca girmez")
 n0 = len(cagri)
 r = C.yahoo_toplu(["X.DE", "Y.DE", "HATA.DE"], sure_siniri=5)
 ok(len(cagri) == n0 and set(r) == {"X.DE", "Y.DE"}, "onbellek: taze veri ve yakin zamanda hata veren sembol yeniden istenmez")
+ok(C.bekleyen() == 0, "bekleyen: is bitince 0")
 C._ONB["X.DE"] = (time.time() - C.SURE - 1, C._ONB["X.DE"][1])
 C.yahoo_toplu(["X.DE"], sure_siniri=5)
 ok(len(cagri) == n0 + 1, "onbellek: SURE dolunca yeniden istenir")

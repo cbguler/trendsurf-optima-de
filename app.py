@@ -651,10 +651,12 @@ def canli_ekle(d, tur):
     return y, oz
 
 
-@st.fragment(run_every=60)
+@st.fragment(run_every=10)
 def _canli_otomatik():
-    """Anlik fiyat onbellegi (DC.SURE) dolunca sayfayi kendiliginden yeniler; kullanicinin dugmeye basmasi gerekmez."""
-    if time.time() - st.session_state.get("_canli_t", time.time()) >= DC.SURE:
+    """Sayfayi kendiliginden yeniler (kullanicinin dugmeye basmasi gerekmez): fiyatlar arka planda hala yukleniyorsa 10 sn sonra (tablo dolar),
+    aksi halde anlik fiyat onbellegi (DC.SURE) dolunca."""
+    gecen = time.time() - st.session_state.get("_canli_t", time.time())
+    if gecen >= DC.SURE or (gecen >= 10 and DC.bekleyen() > 0):
         st.rerun()
 
 

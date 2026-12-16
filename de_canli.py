@@ -18,7 +18,7 @@ BITVAVO = "https://api.bitvavo.com/v2/ticker/24h"
 UA = {"User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")}
 SURE = 300            # basarili fiyat onbellek suresi (sn)
 HATA_SURESI = 120     # basarisiz istek yeniden denenmeden once (sn)
-ISCI = 24
+ISCI = 10            # Streamlit Cloud kucuk bir sunucu: cok eszamanli istek arayuzu (cerez bileseni dahil) yavaslatir ve Yahoo sinirlayabilir
 KABUL = (0.2, 5.0)    # canli/kapanis orani bu araligin disindaysa (birim/kotasyon uyumsuzlugu) canli deger KULLANILMAZ
 
 _ONB = {}             # anahtar -> (zaman, veri | None)
@@ -90,6 +90,12 @@ def _sahte(sembol, ref):
 
 
 # ---------------------------------------------------------------- onbellek + toplu getirme
+def bekleyen():
+    """Arka planda yuklenmekte olan sembol sayisi."""
+    with _KILIT:
+        return len(_ISTEKTE)
+
+
 def temizle():
     with _KILIT:
         _ONB.clear()
@@ -97,12 +103,15 @@ def temizle():
 
 def _yukle(anahtar):
     veri = yahoo_getir(anahtar)
+    if veri is None:                  # gecici hata/sinirlama: bir kez daha dene
+        time.sleep(0.6)
+        veri = yahoo_getir(anahtar)
     with _KILIT:
         _ONB[anahtar] = (time.time(), veri)
         _ISTEKTE.discard(anahtar)
 
 
-def yahoo_toplu(semboller, sure_siniri=30.0, referans=None):
+def yahoo_toplu(semboller, sure_siniri=12.0, referans=None):
     """{sembol: veri} dondurur; yalniz eldeki taze veriler (eksikler arka planda yuklenir). EKRAN_DEMO=1 iken referans {sembol: fiyat} kullanilir."""
     semboller = [s for s in dict.fromkeys(semboller) if s]
     if os.environ.get("EKRAN_DEMO") == "1":
