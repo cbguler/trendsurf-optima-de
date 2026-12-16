@@ -136,6 +136,23 @@ def yukle(dsn, seed=7):
     execute_values(cur, "insert into dividend_calendar values %s", [(hisseler[0][0], bugun + dt.timedelta(days=6), bugun + dt.timedelta(days=20), bugun),
                                                                      (hisseler[1][0], bugun + dt.timedelta(days=40), None, bugun),
                                                                      (hisseler[2][0], bugun - dt.timedelta(days=5), None, bugun)])
+    # Halka Arz (halka_arz_yukle.py'nin yazdigi tablo): 2 halka arz (biri evrenimizde, biri degil), 1 borsaya kote (evrende), 1 cift kote (evrende degil), 1 pencere disi eski kayit
+    import halka_arz_yukle as _H
+    cur.execute("drop table if exists ipo_listings")
+    cur.execute(_H.SEMA_SQL)
+    _gun = lambda k: bugun - dt.timedelta(days=k)
+    execute_values(cur, "insert into ipo_listings (kayit_id, first_day, segment, tur, company, isin, symbol, country, sector, offering_start, offering_end, issuing_method, bb_low, bb_high, "
+                        "sub_price, first_price, placement_excl, placement_shares, new_shares, existing_shares, mcap_first, free_float_pct, chg_vs_issue, info, link, fetched_on) values %s",
+                   [("9001", _gun(40), "Prime Standard", "NI", "Demo Halka Arz AG", hisseler[0][1], "DHA", "Germany", "Industrial", _gun(50), _gun(45), "Bookbuilding Procedure", 9.0, 11.0,
+                     10.0, 11.0, 120e6, 12000000, 5000000, 7000000, 450e6, 35.5, 10.0, None, "https://example.invalid/demo-1", bugun),
+                    ("9002", _gun(80), "Scale", "NI", "Demo Evren Disi SE", "DE000DEMO0001", "DES", "Germany", "Software", None, None, None, None, None,
+                     20.0, 18.0, 30e6, None, None, None, 90e6, None, -10.0, "Demo not", "https://example.invalid/demo-2", bugun),
+                    ("9003", _gun(20), "Scale", "LI", "Demo Kote AG", hisseler[1][1], "DKA", "Germany", "Retail", None, None, None, None, None,
+                     None, 5.0, None, None, None, None, 20e6, None, None, None, "https://example.invalid/demo-3", bugun),
+                    ("9004", _gun(100), "Prime Standard", "DL", "Demo Cift Kote N.V.", "NL000DEMO001", "DCK", "Netherlands", "Industrial", None, None, None, None, None,
+                     None, 29.3, None, None, None, None, 1.0e9, None, None, None, "https://example.invalid/demo-4", bugun),
+                    ("9005", _gun(900), "Scale", "NI", "Demo Eski AG", "DE000DEMO0005", "DEK", "Germany", "Retail", None, None, None, None, None,
+                     8.0, 8.0, 10e6, None, None, None, 30e6, None, 0.0, None, "https://example.invalid/demo-5", bugun)])
     cur.execute("insert into depo_olcum (olculdu, db_bayt, fiyat_satir, son_fiyat_gunu) values (now() - interval '1 day', 700000000, 9000000, %s), (now(), 705000000, 9004000, %s)",
                 (son_gun, son_gun))
     cur.execute(oran_hesapla.GORUNUM_SQL)

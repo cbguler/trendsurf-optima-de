@@ -34,7 +34,7 @@ st.set_page_config(page_title="TrendSurf Optima - DE", page_icon="favicon.png", 
 st.markdown(T.CSS, unsafe_allow_html=True)
 st.markdown(T.CSS_KENAR, unsafe_allow_html=True)
 
-SAYFALAR_TEMEL = ["home", "portfolio", "stocks", "funds", "metals", "crypto", "fx", "dividends", "settings"]
+SAYFALAR_TEMEL = ["home", "portfolio", "stocks", "funds", "metals", "crypto", "fx", "ipo", "dividends", "settings"]
 HOVER_TARIH = {"tr": "%d.%m.%Y", "de": "%d.%m.%Y", "en": "%b %d, %Y"}
 DONEMLER = {"p_1m": 30, "p_3m": 90, "p_6m": 180, "p_1y": 365, "p_5y": 1825, "p_max": 3700}
 MUM_DONEMLER = {"p_3m": 90, "p_6m": 180, "p_1y": 365, "p_2y": 730}
@@ -68,6 +68,8 @@ def c_kripto(u): return V.kripto(u)
 def c_temettu_liste(u): return V.temettu_listesi(u)
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_takvim(u): return V.temettu_takvimi(u)
+@st.cache_data(ttl=1800, show_spinner=False)
+def c_ipo(u): return V.ipo_listesi(u)
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_skorlar(u): return V.skorlar(u)
 @st.cache_data(ttl=86400, show_spinner=False)
@@ -1063,6 +1065,93 @@ def sayfa_dividends():
         st.caption(t("bud_pick_hint"))
 
 
+def sayfa_ipo():
+    st.title(t("ipo_title"))
+    f = c_ipo(URL)
+    if f.empty:
+        st.warning(t("ipo_none")); return
+    f = f.copy()
+    f["first_day"] = pd.to_datetime(f["first_day"])
+    esles = f["instrument_id"].notna()
+    e = f[esles].copy()                                                                           # evrenimizde eslesen hisseler: skor/sinyal + anlik fiyat
+    e["instrument_id"] = e["instrument_id"].astype(int)
+    e = skorla(e)
+    e, canli_oz = canli_ekle(e, "yahoo")
+    f = pd.concat([e, f[~esles]], ignore_index=True).sort_values(["first_day", "company"], ascending=[False, True]).reset_index(drop=True)
+    th = tr_haritasi() if esles.any() else {}
+    f["tr_puan"] = f["instrument_id"].map(lambda i: th.get(int(i)) if pd.notna(i) else None)
+    ilk = pd.to_numeric(f["first_price"], errors="coerce")
+    arz = pd.to_numeric(f["sub_price"], errors="coerce")
+    guncel = pd.to_numeric(f["price_eur"], errors="coerce")
+    f["vs_first"] = (guncel / ilk.where(ilk > 0) - 1) * 100
+    f["vs_offer"] = (guncel / arz.where(arz > 0) - 1) * 100
+    ara = st.text_input(t("search"), key="ipo_ara")
+    turler_mevcut = [k for k in ("NI", "LI", "PP", "DL", "TR") if k in set(f["tur"].dropna())]
+    with st.expander(t("filters")):
+        secili = st.pills(t("ipo_type_filter"), turler_mevcut, selection_mode="multi", default=["NI"] if "NI" in turler_mevcut else None,
+                          format_func=lambda k: t("ipo_t_" + k), key="ipo_tur") or turler_mevcut                         # hicbiri secili degilse hepsi
+    d = f[f["tur"].isin(secili)]
+    if ara:
+        a = ara.strip().lower()
+        d = d[d["company"].str.lower().str.contains(a, regex=False) | d["mnemonic"].fillna("").str.lower().str.contains(a, regex=False) | d["isin"].fillna("").str.lower().str.contains(a, regex=False)]
+    d = d.reset_index(drop=True)
+    m = st.columns(3)
+    m[0].metric(t("ipo_m_total"), n(len(f), 0))
+    m[1].metric(t("ipo_m_ipo"), n(int((f["tur"] == "NI").sum()), 0))
+    m[2].metric(t("ipo_m_latest"), dtm(f["first_day"].max()))
+    st.info(t("divp_hint"), icon=":material/info:")
+    st.caption(t("ipo_note"))
+    st.caption(t("ipo_no_upcoming") + "  |  " + t("ipo_rows", n=n(len(d), 0), total=n(len(f), 0)))
+    canli_notu(canli_oz, "ipo")
+    kod = d["mnemonic"]
+    goster = pd.DataFrame({t("ipo_col_day"): d["first_day"], t("col_ticker"): kod, t("col_name"): d["company"], t("ipo_col_type"): d["tur"].map(lambda k: t("ipo_t_" + k) if k else ""),
+                           t("ipo_col_seg"): d["segment"], t("ipo_col_sector"): d["sector"],
+                           t("ipo_col_offer"): pd.to_numeric(d["sub_price"], errors="coerce"), t("ipo_col_first"): pd.to_numeric(d["first_price"], errors="coerce"),
+                           t("ipo_col_vol"): pd.to_numeric(d["placement_excl"], errors="coerce") / 1e6, t("col_rate"): pd.to_numeric(d["price_eur"], errors="coerce"),
+                           t("ipo_col_vs_first"): d["vs_first"], t("ipo_col_vs_offer"): d["vs_offer"],
+                           t("bud_col_opt"): pd.to_numeric(d["skor"], errors="coerce"), t("bud_col_trs"): pd.to_numeric(d["tr_puan"], errors="coerce"),
+                           t("col_signal"): d["sinyal"].map(lambda k: sinyal_etiket(k) if isinstance(k, str) else "")})
+    bicim = {t("ipo_col_day"): dtm, t("ipo_col_offer"): fiyat_metni, t("ipo_col_first"): fiyat_metni, t("ipo_col_vol"): lambda v: n(v, 1), t("col_rate"): fiyat_metni,
+             t("ipo_col_vs_first"): lambda v: n(v, 1), t("ipo_col_vs_offer"): lambda v: n(v, 1), t("bud_col_opt"): lambda v: n(v, 1), t("bud_col_trs"): lambda v: n(v, 1)}
+    yardim = {"ipo_col_type": "ipo_h_type", "ipo_col_offer": "ipo_h_offer", "ipo_col_first": "ipo_h_first", "ipo_col_vol": "ipo_h_vol", "col_rate": "ipo_h_rate",
+              "ipo_col_vs_first": "ipo_h_vs_first", "ipo_col_vs_offer": "ipo_h_vs_offer", "bud_col_opt": "divp_h_opt", "bud_col_trs": "divp_h_trs"}
+    gen = {"ipo_col_day": 110, "col_ticker": 65, "col_name": 190, "ipo_col_type": 105, "ipo_col_seg": 115, "ipo_col_sector": 95, "ipo_col_offer": 105, "ipo_col_first": 90, "ipo_col_vol": 115,
+           "col_rate": 75, "ipo_col_vs_first": 130, "ipo_col_vs_offer": 145, "bud_col_opt": 75, "bud_col_trs": 90}
+    ayar = {t(k): st.column_config.Column(t(k), width=g, help=t(yardim[k]) if k in yardim else None) for k, g in gen.items()}
+    ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), alignment="center", width=65, help=t("divp_h_sig"))
+    sec = tablo_sec_ayarli(tablo_goster(goster, bicim), "ipo", ayar)
+    if sec is None:
+        st.caption(t("bud_pick_hint")); return
+    r = d.iloc[sec]
+    st.subheader(f"{t('detail')}: {r['company']}" + (f" ({r['mnemonic']})" if isinstance(r["mnemonic"], str) and r["mnemonic"] else ""))
+    st.caption(f"{t('col_isin')}: {r['isin'] if isinstance(r['isin'], str) else '-'}")
+    mn = lambda v: (n(v / 1e6, 1) if pd.notna(v) else "")
+    pr = lambda v: fiyat_metni(v) if pd.notna(v) else ""
+    satirlar = [
+        (t("ipo_d_country"), r["country"]),
+        (t("ipo_d_offering"), (f"{dtm(r['offering_start'])} - {dtm(r['offering_end'])}" if pd.notna(r["offering_start"]) and pd.notna(r["offering_end"]) else "")),
+        (t("ipo_d_range"), (f"{pr(r['bb_low'])} - {pr(r['bb_high'])}" if pd.notna(r["bb_low"]) and pd.notna(r["bb_high"]) else "")),
+        (t("ipo_d_method"), r["issuing_method"]),
+        (t("ipo_d_shares"), (n(r["placement_shares"], 0) if pd.notna(r["placement_shares"]) else "")),
+        (t("ipo_d_new"), (f"{n(r['new_shares'], 0) if pd.notna(r['new_shares']) else '-'} / {n(r['existing_shares'], 0) if pd.notna(r['existing_shares']) else '-'}"
+                          if pd.notna(r["new_shares"]) or pd.notna(r["existing_shares"]) else "")),
+        (t("ipo_d_mcap"), mn(r["mcap_first"])),
+        (t("ipo_d_ff"), (n(r["free_float_pct"], 1) if pd.notna(r["free_float_pct"]) else "")),
+        (t("ipo_d_chg"), (n(r["chg_vs_issue"], 1) if pd.notna(r["chg_vs_issue"]) else "")),
+        (t("ipo_d_info"), r["info"] if isinstance(r["info"], str) else ""),
+    ]
+    satirlar = [(k, v) for k, v in satirlar if v not in ("", None) and not (isinstance(v, float) and v != v)]
+    if satirlar:
+        st.dataframe(pd.DataFrame(satirlar, columns=[t("ipo_d_fields"), t("ipo_d_value")]), hide_index=True, width="stretch", height=min(400, 35 * (len(satirlar) + 1) + 3))
+    if isinstance(r["link"], str) and r["link"]:
+        st.markdown(f"[{t('ipo_d_link')}]({r['link']})")
+    if pd.notna(r["instrument_id"]):
+        skor_paneli(r)
+        mum_paneli(int(r["instrument_id"]), r["currency"], "ipo", f"{r['company']} ({r['mnemonic']})")
+    else:
+        st.caption(t("ipo_d_nouniverse"))
+
+
 def kur_metni(v):
     """Doviz fiyati (1 birim yabanci paranin avro karsiligi): 0,01'den kucukse (JPY) 6, digerleri 4 ondalik (0,9234)."""
     if v is None or pd.isna(v):
@@ -1386,7 +1475,7 @@ def sayfa_portfolio():
 
 
 BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10, "trend_risk")
-{"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "fx": sayfa_fx, "settings": sayfa_settings, "portfolio": sayfa_portfolio, "admin": sayfa_admin}[sayfa]()
+{"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "ipo": sayfa_ipo, "fx": sayfa_fx, "settings": sayfa_settings, "portfolio": sayfa_portfolio, "admin": sayfa_admin}[sayfa]()
 
 if YONETICI:                                   # Turkiye uygulamasindaki gibi: kenar cubugunun en altinda Admin Paneli dugmesi
     with st.sidebar:

@@ -87,6 +87,27 @@ order by t.ttm / nullif(s.price_raw, 0) desc nulls last, s.name
 
 TAKVIM_SQL = "select instrument_id, ex_date, pay_date, fetched_on from dividend_calendar where ex_date >= current_date"
 
+IPO_SQL = """
+select l.kayit_id, l.first_day, l.segment, l.tur, l.company, l.isin, l.symbol, l.country, l.sector, l.offering_start, l.offering_end, l.issuing_method,
+       l.bb_low, l.bb_high, l.sub_price, l.first_price, l.placement_excl, l.placement_incl, l.placement_shares, l.new_shares, l.existing_shares,
+       l.mcap_first, l.free_float_pct, l.chg_vs_issue, l.info, l.link, l.fetched_on,
+       m.instrument_id, coalesce(m.mnemonic, l.symbol) as mnemonic, m.currency, m.price_date, m.price_raw, m.price_eur, m.d1
+from ipo_listings l
+left join lateral (
+    select i.instrument_id, i.mnemonic, i.currency, px.d as price_date, px.close as price_raw,
+           case when i.currency = 'EUR' then px.close else px.close / fx.rate end as price_eur,
+           case when pr.close > 0 then (px.close / pr.close - 1) * 100 end as d1
+    from instruments i
+    left join lateral (select d, close from prices where instrument_id = i.instrument_id order by d desc limit 1) px on true
+    left join lateral (select r.rate from fx_rates r where r.currency = i.currency and r.d <= px.d order by r.d desc limit 1) fx on true
+    left join lateral (select close from prices where instrument_id = i.instrument_id and d < px.d order by d desc limit 1) pr on true
+    where i.isin = l.isin and i.listed and i.instrument_type = 'CS' and px.d is not null
+    order by (i.currency = 'EUR') desc, i.instrument_id
+    limit 1) m on true
+where l.first_day >= current_date - 730
+order by l.first_day desc, l.company
+"""
+
 SKOR_SQL = """
 select instrument_id, hesaplandi, fiyat_gunu, bayat, durum, gecmis_gun, rsi, ret1m, ret3m, vol, trend, ma20, ma20_oran, sma60_alti, ma50, macd, macd_sig, h52, l52, pos52, max_dd,
        hacim_trendi, hacim_orani, skor_duz, dd_duz, temel_var, pe as skor_pe, pb as skor_pb, dy, rsi_s, mom_s, vol_s, fk_s, pdd_s, tem_s,
@@ -163,6 +184,15 @@ def temettu_takvimi(url):
         return _sorgu(url, TAKVIM_SQL)
     except Exception:
         return pd.DataFrame({"instrument_id": pd.Series(dtype="int64"), "ex_date": [], "pay_date": [], "fetched_on": []})
+
+
+def ipo_listesi(url):
+    """Son 24 ayda Frankfurt Borsasi'na gelen sirketler (Deutsche Borse 'Neue Unternehmen') + evrenimizde eslesen hissenin son fiyati (ISIN ile).
+    Tablo yoksa (yukleme hic calismadiysa) bos cerceve."""
+    try:
+        return _sorgu(url, IPO_SQL)
+    except Exception:
+        return pd.DataFrame()
 
 
 def temettu_listesi(url):

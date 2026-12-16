@@ -55,7 +55,7 @@ except Exception:
     ok(True, "salt okunur oturum yazmayi reddeder")
 os.environ["NEON_DB_URL"] = DSN
 for dil in ("tr", "de", "en"):
-    for sayfa in ("home", "stocks", "funds", "metals", "crypto", "dividends", "fx", "admin"):
+    for sayfa in ("home", "stocks", "funds", "metals", "crypto", "dividends", "ipo", "fx", "admin"):
         at = AppTest.from_file("app.py", default_timeout=60)
         at.session_state["dil"] = dil
         at.run()
@@ -256,6 +256,32 @@ ok(I.t("bud_col_trs", "tr") in _v.columns and I.t("divp_col_npay", "tr") == "Öd
 ok(len(at.metric) >= 3 and at.metric[2].value == "1", "temettu: ozet kutulari; 30 gun icinde 1 hak edis gunu")
 at.checkbox(key="tem_yakin").check().run()
 ok(not at.exception and len(at.dataframe[0].value) == 2, "temettu: 'yalniz yaklasan' yalniz gelecek hak edis gunu olanlari gosterir")
+
+# Halka Arz sayfasi (ipo_listings): varsayilan yalniz Halka Arz (NI) turu, pencere disi eski kayit yok, evrende eslesen satirda fiyat/sinyal dolu, eslesmeyende bos
+for _dil in ("tr", "de", "en"):
+    at = AppTest.from_file("app.py", default_timeout=60)
+    at.session_state["dil"] = _dil
+    at.run()
+    at.sidebar.radio[0].set_value("ipo").run()
+    _v = at.dataframe[0].value
+    _ad = I.t("col_name", _dil)
+    ok(not at.exception and I.t("ipo_title", _dil) == at.title[0].value, f"halka arz {_dil}: sayfa acilir, baslik dogru")
+    ok(list(_v[_ad]) == ["Demo Halka Arz AG", "Demo Evren Disi SE"], f"halka arz {_dil}: varsayilan yalniz Halka Arz turu, en yeni ustte, 730 gunden eski kayit yok")
+at = AppTest.from_file("app.py", default_timeout=60)
+at.run()
+at.sidebar.radio[0].set_value("ipo").run()
+_v = at.dataframe[0].value
+_f = I.t("col_rate", "tr")
+_bos = lambda x: pd.isna(x) or x <= -1e11                                                            # eksik sayi = NA_DEGER isaretcisi (ekranda bos gorunur)
+ok(not _bos(_v[_f].iloc[0]) and _bos(_v[_f].iloc[1]), "halka arz: evrende eslesen satirda fiyat dolu, eslesmeyende bos")
+ok(not _bos(_v[I.t("ipo_col_vs_first", "tr")].iloc[0]) and _bos(_v[I.t("ipo_col_vs_first", "tr")].iloc[1]), "halka arz: ilk fiyata gore % yalniz eslesen satirda")
+ok(float(_v[I.t("ipo_col_offer", "tr")].iloc[0]) == 10.0 and float(_v[I.t("ipo_col_vol", "tr")].iloc[0]) == 120.0, "halka arz: arz fiyati ve arz hacmi (mn EUR)")
+ok(not _bos(_v[I.t("bud_col_opt", "tr")].iloc[0]) and _bos(_v[I.t("bud_col_opt", "tr")].iloc[1]), "halka arz: Optima skoru yalniz eslesen satirda")
+ok(any(I.t("divp_hint", "tr") in i.value for i in at.info) and len(at.metric) == 3 and at.metric[0].value == "4" and at.metric[1].value == "2", "halka arz: ipucu kutusu; 3 ozet kutusu (toplam 4, halka arz 2)")
+at.text_input(key="ipo_ara").set_value("Evren Disi").run()
+ok(not at.exception and list(at.dataframe[0].value[I.t("col_name", "tr")]) == ["Demo Evren Disi SE"], "halka arz: arama kutusu sirket adina gore daraltir")
+at.text_input(key="ipo_ara").set_value("yokboyleBirSey").run()
+ok(not at.exception and len(at.dataframe[0].value) == 0, "halka arz: eslesme yoksa bos liste, hata yok")
 
 # Animasyonlu logo: dosya var, 3 dongulu animasyonlu WebP; ilk SURE saniyede animasyon, sonra normal logo
 import de_logo as LG
