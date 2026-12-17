@@ -266,9 +266,9 @@ def _ipo_tablo(at):
     if not m:
         return [], [], []
     h = m[0]
-    bas = [_re2.sub(r"<[^>]+>", " ", _html2.unescape(x)).replace("  ", " ").strip() for x in _re2.findall(r"<th[^>]*>(.*?)</th>", h, flags=_re2.S)]
+    bas = [_re2.sub(r"<[^>]+>", " ", _html2.unescape(x)).replace("  ", " ").strip() for x in _re2.findall(r'<td class="ipo-th"[^>]*>(.*?)</td>', h, flags=_re2.S)]
     sat, adlar = [], []
-    for tr in _re2.findall(r"<tr>(<td.*?)</tr>", h, flags=_re2.S):
+    for tr in _re2.findall(r"<tr>(<td(?! class=\"ipo-th\").*?)</tr>", h, flags=_re2.S):
         td = _re2.findall(r"<td[^>]*>(.*?)</td>", tr, flags=_re2.S)
         sat.append([_html2.unescape(_re2.sub(r"<[^>]+>", "", x)).strip() for x in td])
         adlar.append(_html2.unescape(_re2.findall(r'title="([^"]*)"', td[0])[0]))
@@ -297,7 +297,7 @@ ok(_dolu(_hu(0, "col_rate")) and not _dolu(_hu(1, "col_rate")), "halka arz: evre
 ok(_dolu(_hu(0, "ipo_col_vs_first")) and not _dolu(_hu(1, "ipo_col_vs_first")), "halka arz: ilk fiyata gore % yalniz eslesen satirda")
 ok(_hu(0, "ipo_col_offer") == "10,00" and _hu(0, "ipo_col_graham") == "20,00" and _hu(0, "ipo_col_mult") == "30,00" and _hu(1, "ipo_col_graham") == "15,00" and not _dolu(_hu(1, "ipo_col_mult")), f"halka arz: arz fiyati, Graham ve Carpan degerleri ({_hu(0, 'ipo_col_offer')}, {_hu(0, 'ipo_col_graham')}, {_hu(0, 'ipo_col_mult')})")
 _hh = [x.value for x in at.markdown if "ipo-tablo" in x.value and "<tbody>" in x.value][0]
-_tdler = _re2.findall(r'<td[^>]*background-color:(#[0-9a-f]{6})[^>]*>', _hh)
+_tdler = _re2.findall(r'<td(?! class="ipo-th")[^>]*background-color:(#[0-9a-f]{6})[^>]*>', _hh)
 ok(_tdler == ["#e6f4ea", "#fdeaea"], f"halka arz: arz fiyati hucresi renklenir - 10 < 20 ve 30 yesil, 20 > 15 (tek deger) kirmizi ({_tdler})")
 ok('title="Graham 20,00 €, Çarpan Bazlı 30,00 €: arz fiyatı ikisinden de düşük (yeşil)"' in _hh and 'title="Graham 15,00 €, Çarpan Bazlı yok: arz fiyatı ikisinden de yüksek (kırmızı)"' in _hh, "halka arz: arz fiyati hucresinde ipucu (Graham/Carpan ve konum)")
 ok(any("Graham" in x.value and "Çarpan Bazlı Değer" in x.value and "EV/EBITDA" in x.value for x in at.markdown), "halka arz: 'Nasil okunur' kutusunda renk anlami ve iki degerin hesabi")

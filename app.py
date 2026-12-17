@@ -1069,14 +1069,14 @@ _IPO_CSS = """
 <style>
 .ipo-wrap { width:100%; max-height:640px; overflow-y:auto; overflow-x:hidden; border:1px solid #e3e7ec; border-radius:6px; }
 table.ipo-tablo { width:100%; border-collapse:collapse; table-layout:fixed; font-size:13.5px; }
-table.ipo-tablo th { position:sticky; top:0; z-index:1; background:#0d2b4e !important; color:#ffffff !important; text-align:center; padding:8px 4px; font-weight:600; font-size:12.5px; line-height:1.3; white-space:normal; border:0 !important; }
+table.ipo-tablo td.ipo-th { position:sticky; top:0; z-index:1; background-color:#0d2b4e !important; color:#ffffff !important; text-align:center !important; padding:8px 4px; font-weight:600; font-size:12.5px; line-height:1.3; white-space:normal !important; border:0 !important; }
 table.ipo-tablo td { padding:7px 6px; border:0 !important; border-bottom:1px solid #e3e7ec !important; color:#1a1a1a; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 table.ipo-tablo tr:nth-child(even) td { background:#f7f9fb; }
 /* Telefon/dar ekran: sutunlar fiziksel olarak sigmaz; yalniz burada yatay kaydirma acilir (masaustunde yok). */
 @media (max-width: 820px) {
     .ipo-wrap { overflow-x:auto; }
     table.ipo-tablo { min-width:760px; font-size:12px; }
-    table.ipo-tablo th { font-size:11px; padding:6px 3px; }
+    table.ipo-tablo td.ipo-th { font-size:11px; padding:6px 3px; }
     table.ipo-tablo td { padding:5px 4px; }
 }
 </style>"""
@@ -1112,7 +1112,7 @@ def _ipo_tablo_html(d):
 
     def bos(v):
         return v is None or (isinstance(v, float) and pd.isna(v)) or v is pd.NaT or str(v) == ""
-    thead = "".join(f'<th style="width:{w}%;background:#0d2b4e;color:#ffffff;border:0;text-align:center;" title="{_h.escape(t(ip) if ip else "")}">{_iki_satir(t(bk) if bk not in ("RSI",) else bk)}</th>' for _a, bk, w, _h2, _tu, ip in _IPO_SUTUNLAR)
+    thead = "".join(f'<td class="ipo-th" style="width:{w}%;background-color:#0d2b4e;color:#ffffff;border:0;text-align:center;white-space:normal;font-weight:600;" title="{_h.escape(t(ip) if ip else "")}">{_iki_satir(t(bk) if bk not in ("RSI",) else bk)}</td>' for _a, bk, w, _h2, _tu, ip in _IPO_SUTUNLAR)
     satirlar = []
     for _, r in d.iterrows():
         hucre = []
