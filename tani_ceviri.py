@@ -1,6 +1,6 @@
 """Tani (salt okunur): GitHub Actions'tan hangi ucretsiz cevirmen calisiyor? Anahtar/DB kullanmaz."""
 import time
-from deep_translator import GoogleTranslator, MyMemoryTranslator, LingvaTranslator, PonsTranslator
+from deep_translator import GoogleTranslator, MyMemoryTranslator
 import requests
 
 DE = "Die Bundesbank erwartet eine schwächere Konjunktur im kommenden Jahr."
@@ -8,7 +8,6 @@ EN = "The European Central Bank selected a design for new euro banknotes."
 ADAYLAR = {
     "Google": lambda k, h: GoogleTranslator(source=k, target=h),
     "MyMemory": lambda k, h: MyMemoryTranslator(source={"de": "de-DE", "en": "en-GB"}[k], target={"tr": "tr-TR", "de": "de-DE", "en": "en-GB"}[h]),
-    "Lingva": lambda k, h: LingvaTranslator(source=k, target=h),
 }
 for ad, uret in ADAYLAR.items():
     for k, h, m in (("de", "tr", DE), ("en", "tr", EN), ("de", "en", DE), ("en", "de", EN)):
