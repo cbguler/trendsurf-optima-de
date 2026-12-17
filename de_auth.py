@@ -74,6 +74,16 @@ create table if not exists app_sales (
     created_at    timestamptz not null default now()
 );
 create index if not exists app_sales_user on app_sales(user_id, sell_date);
+create table if not exists app_capital (
+    id         serial primary key,
+    user_id    integer not null references app_users(id) on delete cascade,
+    tip        text not null check (tip in ('DEPOSIT', 'WITHDRAWAL')),
+    amount_eur numeric(28,2) not null check (amount_eur > 0),
+    tx_date    date not null,
+    note       text,
+    created_at timestamptz not null default now()
+);
+create index if not exists app_capital_user on app_capital(user_id, tx_date);
 """
 
 

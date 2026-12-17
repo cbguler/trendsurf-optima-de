@@ -31,7 +31,7 @@ ok(P.dogrula(0, 1, bugun) == "adet" and P.dogrula(None, 1, bugun) == "adet" and 
 ok(P.dogrula(1, -1, bugun) == "maliyet" and P.dogrula(1, None, bugun) == "maliyet", "dogrula: maliyet negatif/bos")
 ok(P.dogrula(1, 1, bugun + dt.timedelta(days=1)) == "tarih" and P.dogrula(1, 1, dt.date(1980, 1, 1)) == "tarih", "dogrula: gelecek/cok eski tarih")
 
-A._calistir(DSN, "drop table if exists app_sales; drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
+A._calistir(DSN, "drop table if exists app_capital; drop table if exists app_sales; drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
 A.sema_kur(DSN)
 A.sema_kur(DSN)
 ok(True, "sema (portfoy tablosu dahil) iki kez kurulur")
@@ -135,11 +135,42 @@ ok(len(geri) == n0 + 1 and any(abs(geri["quantity"] - 6) < 1e-9) and any(abs(ger
 # kullanici silinince satislari da silinir
 ok(P.sat(DSN, u2, int(P.listele(DSN, u2)["id"].iloc[0]), 1, 1.0, bugun, 0, 0)["ok"] and len(P.satislar(DSN, u2)) == 1, "sat: ikinci kullanici icin yeni satis")
 
+
+# ---------------- sermaye ve nakit
+ok(P.sermaye_dogrula(100, bugun) is None and P.sermaye_dogrula(0.01, bugun) is None, "sermaye_dogrula: gecerli")
+ok(P.sermaye_dogrula(0, bugun) == "tutar" and P.sermaye_dogrula(-5, bugun) == "tutar" and P.sermaye_dogrula(None, bugun) == "tutar", "sermaye_dogrula: sifir/negatif/bos tutar")
+ok(P.sermaye_dogrula(10, bugun + dt.timedelta(days=1)) == "tarih" and P.sermaye_dogrula(10, dt.date(1980, 1, 1)) == "tarih", "sermaye_dogrula: gelecek/cok eski tarih")
+sm_a = P.sermaye_ekle(DSN, u2, "DEPOSIT", 1000, bugun - dt.timedelta(days=30), "ilk sermaye")
+sm_b = P.sermaye_ekle(DSN, u2, "WITHDRAWAL", 250.456, bugun - dt.timedelta(days=5), "")
+sl = P.sermaye_listele(DSN, u2)
+ok(len(sl) == 2 and list(sl["id"]) == [sm_b, sm_a] and abs(sl.set_index("id").loc[sm_b, "amount_eur"] - 250.46) < 1e-9 and sl.set_index("id").loc[sm_a, "note"] == "ilk sermaye", "sermaye: kayitlar, 2 ondalik yuvarlama, yeni uste")
+ok(P.sermaye_listele(DSN, u1).empty, "sermaye: kullaniciya ozel")
+try:
+    P.sermaye_ekle(DSN, u2, "BAD", 1, bugun); ok(False, "sermaye: gecersiz tip reddedilir")
+except ValueError:
+    ok(True, "sermaye: gecersiz tip reddedilir")
+try:
+    P.sermaye_ekle(DSN, u2, "DEPOSIT", 0, bugun); ok(False, "sermaye: DB kisiti tutar > 0")
+except Exception:
+    ok(True, "sermaye: DB kisiti tutar > 0")
+ok(P.sermaye_sil(DSN, u1, sm_a) is False and len(P.sermaye_listele(DSN, u2)) == 2, "sermaye_sil: baska kullanicinin kaydi silinmez")
+bos_s = P.satislar(DSN, 987654)
+nk = P.nakit_hesapla(P.sermaye_listele(DSN, u2), 0.0, bos_s)
+ok(nk == {"yatirilan": 1000.0, "cekilen": 250.46, "net_sermaye": 749.54, "alimlar": 0.0, "satis_geliri": 0.0, "nakit": 749.54}, f"nakit_hesapla: yalniz sermaye ({nk})")
+s_df = P.satislar(DSN, u2)          # u2'nin satis kaydi: 1 adet x 1.0 alis? (yukaridaki testten) - degerleri dogrudan hesapla
+beklenen_gelir = float((s_df["quantity"] * s_df["sell_price_eur"] - s_df["fee_eur"] - s_df["tax_eur"]).sum()); beklenen_alis = float((s_df["quantity"] * s_df["buy_price_eur"]).sum())
+nk2 = P.nakit_hesapla(P.sermaye_listele(DSN, u2), 100.0, s_df)
+ok(abs(nk2["nakit"] - round(749.54 - 100.0 - beklenen_alis + beklenen_gelir, 2)) < 1e-9 and abs(nk2["alimlar"] - round(100.0 + beklenen_alis, 2)) < 1e-9, f"nakit_hesapla: acik maliyet ve satislarla ({nk2})")
+kz_esit = (nk2["nakit"] + 130.0) - nk2["net_sermaye"]          # acik pozisyon degeri 130 varsayimi: servet - net sermaye = acik K/Z + gerceklesen net K/Z
+ok(abs(kz_esit - ((130.0 - 100.0) + float(s_df["net_pl"].sum()))) < 0.011, "nakit_hesapla: toplam K/Z = acik K/Z + gerceklesen net K/Z (muhasebe tutarliligi)")
+ok(P.nakit_hesapla(P.sermaye_listele(DSN, u2), 5000.0, bos_s)["nakit"] < 0, "nakit_hesapla: nakit bilincli olarak negatife dusebilir")
+ok(P.sermaye_sil(DSN, u2, sm_a) is True and P.sermaye_sil(DSN, u2, sm_a) is False and len(P.sermaye_listele(DSN, u2)) == 1, "sermaye_sil: kendi kaydi bir kez silinir")
+
 # kullanici silinince satirlari da silinir
 A.kullanici_sil(DSN, u1)
 ok(P.listele(DSN, u1).empty and len(P.listele(DSN, u2)) == 1, "kullanici silinince portfoyu da silinir (cascade), digerleri kalir") if False else None
 A.kullanici_sil(DSN, u2)
-ok(A._calistir(DSN, "select count(*) as c from app_sales", None, "bir")["c"] == 0 and A._calistir(DSN, "select count(*) as c from app_portfolio", None, "bir")["c"] == 0, "kullanici silinince satis kayitlari ve portfoyu da silinir (cascade)")
-A._calistir(DSN, "drop table if exists app_sales; drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
+ok(A._calistir(DSN, "select count(*) as c from app_sales", None, "bir")["c"] == 0 and A._calistir(DSN, "select count(*) as c from app_portfolio", None, "bir")["c"] == 0 and A._calistir(DSN, "select count(*) as c from app_capital", None, "bir")["c"] == 0, "kullanici silinince satis, sermaye kayitlari ve portfoyu da silinir (cascade)")
+A._calistir(DSN, "drop table if exists app_capital; drop table if exists app_sales; drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
 print(f"{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

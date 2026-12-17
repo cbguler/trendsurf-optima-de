@@ -249,3 +249,56 @@ def donem_ozeti(df, bicim):
     for k in ("komisyon", "vergi", "tutar", "net"):
         o[k] = o[k].round(2)
     return o.sort_values("donem", ascending=False).reset_index(drop=True)[kolonlar]
+
+
+# ---------------------------------------------------------------- sermaye ve nakit (para yatirma / cekme defteri)
+# Sermaye sabit bir sayi degil, zamanla eklenip cikarilan bir hareket defteridir (Turkiye ile ayni tasarim). Nakit TURETILIR (kayitli bir bakiye yoktur):
+# nakit = yatirilan - cekilen - TUM alimlarin maliyeti (acik pozisyonlar + satilmis olanlar) + satislardan net gelen tutar. Bilincli olarak negatife dusebilir
+# (kayitsiz bir para yatirma olabilir; gercek durumu gostersin diye). Valor/takas gecikmesi modellenmez.
+SERMAYE_SUTUNLAR = ["id", "tip", "amount_eur", "tx_date", "note"]
+
+
+def sermaye_dogrula(tutar, tarih, bugun=None):
+    """None = gecerli; aksi halde 'tutar' (sifirdan buyuk olmali) ya da 'tarih' (gelecek olamaz)."""
+    bugun = bugun or dt.date.today()
+    if tutar is None or not tutar > 0 or tutar > 1e15:
+        return "tutar"
+    if not isinstance(tarih, dt.date) or tarih > bugun or tarih < dt.date(1990, 1, 1):
+        return "tarih"
+    return None
+
+
+def sermaye_ekle(url, kullanici_id, tip, tutar, tarih, not_=""):
+    """tip: 'DEPOSIT' | 'WITHDRAWAL'. Tutar 2 ondaliga yuvarlanir. Dondurur yeni kayit id'si."""
+    if tip not in ("DEPOSIT", "WITHDRAWAL"):
+        raise ValueError("tip")
+    return A._calistir(url, "insert into app_capital (user_id, tip, amount_eur, tx_date, note) values (%s,%s,%s,%s,%s) returning id",
+                       (int(kullanici_id), tip, round(float(tutar), 2), tarih, (not_ or "").strip()[:200] or None), "bir")["id"]
+
+
+def sermaye_listele(url, kullanici_id) -> pd.DataFrame:
+    import psycopg2
+    conn = psycopg2.connect(url, connect_timeout=20)
+    try:
+        cur = conn.cursor()
+        cur.execute("select id, tip, amount_eur::float8, tx_date, note from app_capital where user_id = %s order by tx_date desc, id desc", (int(kullanici_id),))
+        return pd.DataFrame(cur.fetchall(), columns=SERMAYE_SUTUNLAR)
+    finally:
+        conn.close()
+
+
+def sermaye_sil(url, kullanici_id, kayit_id):
+    """True: silindi; False: kayit yok ya da baska kullanicinin."""
+    return A._calistir(url, "delete from app_capital where id = %s and user_id = %s returning id", (int(kayit_id), int(kullanici_id)), "bir") is not None
+
+
+def nakit_hesapla(sermaye, acik_maliyet, satislar):
+    """Saf hesap. sermaye: sermaye_listele ciktisi; acik_maliyet: acik pozisyonlarin toplam maliyeti (EUR); satislar: satislar() ciktisi.
+    Dondurur {'yatirilan','cekilen','net_sermaye','alimlar','satis_geliri','nakit'}; alimlar = acik maliyet + satilanlarin alis maliyeti, satis_geliri = adet x satis fiyati - komisyon - vergi."""
+    yat = float(sermaye.loc[sermaye["tip"] == "DEPOSIT", "amount_eur"].sum()) if not sermaye.empty else 0.0
+    cek = float(sermaye.loc[sermaye["tip"] == "WITHDRAWAL", "amount_eur"].sum()) if not sermaye.empty else 0.0
+    satilan_maliyet = float((satislar["quantity"] * satislar["buy_price_eur"]).sum()) if not satislar.empty else 0.0
+    gelir = float((satislar["quantity"] * satislar["sell_price_eur"] - satislar["fee_eur"] - satislar["tax_eur"]).sum()) if not satislar.empty else 0.0
+    alimlar = float(acik_maliyet) + satilan_maliyet
+    return {"yatirilan": round(yat, 2), "cekilen": round(cek, 2), "net_sermaye": round(yat - cek, 2), "alimlar": round(alimlar, 2),
+            "satis_geliri": round(gelir, 2), "nakit": round(yat - cek - alimlar + gelir, 2)}

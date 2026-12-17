@@ -1651,6 +1651,83 @@ def pf_muhasebe(uid):
                 st.session_state["_pf_ileti"] = t(ileti); st.rerun()
 
 
+def pf_sermaye(uid, acik_maliyet, acik_deger):
+    """Sermaye ve Nakit Durumu: para yatirma/cekme defteri + turetilmis nakit, toplam servet ve toplam K/Z. Pozisyon olmasa da gorunur."""
+    st.markdown("<hr style='border:0;border-top:4px solid #1b2a4a;margin:28px 0 18px 0;'>", unsafe_allow_html=True)
+    st.subheader(t("cap_title"))
+    bugun = dt.date.today()
+    with st.expander(t("cap_add")):
+        c1, c2, c3 = st.columns(3)
+        tip_ad = {"DEPOSIT": t("cap_deposit"), "WITHDRAWAL": t("cap_withdraw")}
+        tip = c1.selectbox(t("cap_type"), list(tip_ad), format_func=lambda k: tip_ad[k], key="cap_tip")
+        tutar_m = c2.text_input(t("cap_amount"), key="cap_tutar", placeholder="5.000")
+        tarih = c3.date_input(t("cap_date"), value=bugun, max_value=bugun, format="DD.MM.YYYY", key="cap_tarih")
+        not_ = st.text_input(t("cap_note"), max_chars=200, key="cap_not")
+        if st.button(t("cap_save"), key="cap_kaydet_btn", type="primary"):
+            tutar = PF.sayi_oku(tutar_m, L)
+            h = PF.sermaye_dogrula(tutar, tarih)
+            if h:
+                st.error(t("cap_err_amount" if h == "tutar" else "cap_err_date"))
+            else:
+                try:
+                    PF.sermaye_ekle(URL, uid, tip, tutar, tarih, not_)
+                except Exception:
+                    st.error(t("acc_err_db")); return
+                for k in ("cap_tutar", "cap_not"):
+                    st.session_state.pop(k, None)
+                st.session_state["_pf_ileti"] = t("cap_ok"); st.rerun()
+    try:
+        sm = PF.sermaye_listele(URL, uid)
+        sv = PF.satislar(URL, uid)
+    except Exception:
+        st.error(t("acc_err_db")); return
+    h = PF.nakit_hesapla(sm, acik_maliyet, sv)
+    servet = h["nakit"] + acik_deger
+    kz = servet - h["net_sermaye"]
+    kz_pct = (servet / h["net_sermaye"] - 1) * 100 if h["net_sermaye"] else 0.0
+    m = st.columns(5)
+    m[0].metric(t("cap_m_net"), n(h["net_sermaye"]))
+    m[1].metric(t("cap_m_cash"), n(h["nakit"]), help=t("cap_cash_help"))
+    m[2].metric(t("cap_m_value"), n(acik_deger))
+    m[3].metric(t("cap_m_wealth"), n(servet))
+    m[4].metric(t("cap_m_pl"), n(kz), delta=t("cap_m_pl_delta", pct=pc(kz_pct)), help=t("cap_m_pl_help"))
+    if h["nakit"] < -0.005:
+        eksik = round(-h["nakit"], 2)
+        st.warning(t("cap_neg_warn", tutar=n(eksik)))
+        e1, e2 = st.columns([1, 3], vertical_alignment="bottom")
+        e_tarih = e1.date_input(t("cap_neg_date"), value=bugun, max_value=bugun, format="DD.MM.YYYY", key="cap_eksik_tarih")
+        if e2.button(t("cap_neg_btn", tutar=n(eksik)), key="cap_eksik_btn"):
+            try:
+                PF.sermaye_ekle(URL, uid, "DEPOSIT", eksik, e_tarih, t("cap_neg_note"))
+            except Exception:
+                st.error(t("acc_err_db")); return
+            st.session_state["_pf_ileti"] = t("cap_ok"); st.rerun()
+    if sm.empty:
+        st.caption(t("cap_empty")); return
+    with st.expander(t("cap_history")):
+        tip_ad = {"DEPOSIT": t("cap_deposit"), "WITHDRAWAL": t("cap_withdraw")}
+        g = pd.DataFrame({t("cap_date"): sm["tx_date"].map(dtm), t("cap_type"): sm["tip"].map(tip_ad), t("cap_col_amount"): sm["amount_eur"].map(n),
+                          t("cap_col_note"): sm["note"].map(lambda v: v if isinstance(v, str) else "")})
+        ayar = {t("cap_col_amount"): st.column_config.TextColumn(t("cap_col_amount"), alignment="right")}
+        i = tablo_sec_ayarli(tablo_goster(g), "sermaye", ayar, yukseklik=300)
+        if i is None:
+            st.caption(t("cap_pick")); return
+        rid = int(sm.iloc[i]["id"])
+        with st.popover(t("cap_del"), width="content"):
+            st.caption(t("cap_del_confirm"))
+            if st.button(t("cap_del_yes"), key=f"cap_sil_{rid}"):
+                try:
+                    PF.sermaye_sil(URL, uid, rid)
+                except Exception:
+                    st.error(t("acc_err_db")); return
+                st.session_state["_pf_ileti"] = t("cap_ok_deleted"); st.rerun()
+
+
+def pf_alt_bolumler(uid, acik_maliyet, acik_deger):
+    pf_sermaye(uid, acik_maliyet, acik_deger)
+    pf_muhasebe(uid)
+
+
 def sayfa_portfolio():
     st.title(t("pf_title"))
     if not KULLANICI:
@@ -1707,7 +1784,7 @@ def sayfa_portfolio():
                         st.rerun()
 
     if poz.empty:
-        st.info(t("pf_empty")); pf_muhasebe(uid); return
+        st.info(t("pf_empty")); pf_alt_bolumler(uid, 0.0, 0.0); return
     var, canli_oz = canli_portfoy(var, set(poz["instrument_id"].astype(int)))                    # deger / kar-zarar anlik fiyata gore
     d = PF.degerle(poz, var)
     sk = skorla(d[["instrument_id"]].drop_duplicates())
@@ -1746,7 +1823,7 @@ def sayfa_portfolio():
     if len(fiyatli) < len(d):
         st.caption(t("pf_no_price"))
     if sec_i is None:
-        st.caption(t("pf_pick_hint")); pf_muhasebe(uid); return
+        st.caption(t("pf_pick_hint")); pf_alt_bolumler(uid, float(d["maliyet"].sum()), deger_t); return
 
     r = d.iloc[sec_i]
     sid = int(r["id"])
@@ -1841,7 +1918,7 @@ def sayfa_portfolio():
             mum_paneli(iid, DV.para_kodu(r["mnemonic"]), "pf", f"{r['name']} ({r['mnemonic']})", yahoo=DV.yahoo_sembol(r["mnemonic"]), ters=True)
         else:
             mum_paneli(iid, "EUR", "pf", f"{r['name']} ({r['mnemonic']})")
-    pf_muhasebe(uid)
+    pf_alt_bolumler(uid, float(d["maliyet"].sum()), deger_t)
 
 
 BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10, "trend_risk")

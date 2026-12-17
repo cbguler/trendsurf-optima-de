@@ -384,7 +384,7 @@ ok(not any("data:image/webp;base64" in m.value for m in at.sidebar.markdown) and
 
 # Giris kapisi: giris yokken yalniz giris/kayit ekrani; kayit -> onay bekler -> onay -> giris -> cikis (gercek yerel veritabaniyla)
 import de_auth as A
-A._calistir(DSN, "drop table if exists app_sales; drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
+A._calistir(DSN, "drop table if exists app_capital; drop table if exists app_sales; drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
 os.environ["ADMIN_EPOSTA"] = "yonetici@ornek.de"
 for dil in ("tr", "de", "en"):
     at = _ORJ_FROM_FILE("app.py", default_timeout=60)
@@ -479,9 +479,9 @@ _etk = {b.label for b in at.button}
 ok(I.t("pf_btn_sell", "tr", tkr=_tk) in _etk and I.t("pf_btn_edit", "tr", tkr=_tk) in _etk, "portfoyum: secili satirda Sat ve Duzelt dugmeleri (Sil onay penceresinde)")
 ok(not any(f.key == f"pf_duzelt_{_sid}" for f in at.get("form")) if hasattr(at, "get") else True, "portfoyum: duzeltme formu dugmeye basilana dek kapali")
 [b for b in at.button if b.label == I.t("pf_btn_edit", "tr", tkr=_tk)][0].click().run()
-ok(not at.exception and any(b.label == I.t("pf_cancel", "tr") for b in at.button) and any(b.label == I.t("pf_save", "tr") for b in at.button), "portfoyum: Duzelt dugmesi duzeltme formunu acar (Kaydet / Vazgec)")
+ok(not at.exception and any(b.label == I.t("pf_cancel", "tr") for b in at.button) and any(b.key == "pf_kaydet_btn" for b in at.button), "portfoyum: Duzelt dugmesi duzeltme formunu acar (Kaydet / Vazgec)")
 [b for b in at.button if b.label == I.t("pf_cancel", "tr")][0].click().run()
-ok(not any(b.label == I.t("pf_save", "tr") for b in at.button), "portfoyum: Vazgec formu kapatir")
+ok(not any(b.key == "pf_kaydet_btn" for b in at.button), "portfoyum: Vazgec formu kapatir")
 [b for b in at.button if b.label == I.t("pf_btn_sell", "tr", tkr=_tk)][0].click().run()
 ok(not at.exception and any(b.label == I.t("sell_confirm", "tr") for b in at.button), "portfoyum: Sat dugmesi satis formunu acar")
 at.text_input(key=f"sat_adet_{_sid}").set_value("99")
@@ -515,6 +515,53 @@ for _dil in ("de", "en", "tr"):
 for _s2 in _PF.satislar(DSN, uid)["id"]:
     _PF.satis_sil(DSN, uid, int(_s2))
 at.session_state["tbl_portfoy"] = {"selection": {"rows": [], "columns": []}}; at.session_state["tbl_satis"] = {"selection": {"rows": [], "columns": []}}; at.session_state["dil"] = "tr"; at.run()
+# Portfoyum 2. asama 2. adim: Sermaye ve Nakit Durumu (para yatirma/cekme defteri, turetilmis nakit, toplam servet / K-Z)
+at.session_state["dil"] = "tr"; at.run()
+_sayi = lambda x: float(x.replace(".", "").replace(",", ".").replace("+", ""))
+_pl = _PF.listele(DSN, uid)
+_acik = float((_pl["quantity"] * _pl["unit_cost_eur"]).sum())
+_mt = {m.label: m.value for m in at.metric}
+_nk0 = _PF.nakit_hesapla(_PF.sermaye_listele(DSN, uid), _acik, _PF.satislar(DSN, uid))["nakit"]
+ok(any(x.value == I.t("cap_title", "tr") for x in at.subheader) and _mt[I.t("cap_m_net", "tr")] == I.sayi(0.0, 2, "tr") and _mt[I.t("cap_m_cash", "tr")] == I.sayi(_nk0, 2, "tr") and _nk0 < 0, f"sermaye: bolum gorunur; kayit yokken nakit = -alimlar ({_nk0})")
+ok(any(I.t("cap_neg_warn", "tr", tutar=I.sayi(-_nk0, 2, "tr")) in w.value for w in at.warning), "sermaye: negatif nakit uyarisi, eksik tutar yazar")
+ok(any(I.t("cap_empty", "tr") in c.value for c in at.caption), "sermaye: kayit yokken bos durum mesaji")
+_deger = _sayi(_mt[I.t("pf_total_value", "tr")])
+ok(abs(_sayi(_mt[I.t("cap_m_wealth", "tr")]) - (_nk0 + _deger)) < 0.011 and abs(_sayi(_mt[I.t("cap_m_pl", "tr")]) - (_nk0 + _deger)) < 0.011, "sermaye: toplam servet = nakit + varlik degeri; net sermaye 0 iken K/Z = servet")
+at.text_input(key="cap_tutar").set_value("0")
+[b for b in at.button if b.key == "cap_kaydet_btn"][0].click().run()
+ok(any(I.t("cap_err_amount", "tr") in e.value for e in at.error) and _PF.sermaye_listele(DSN, uid).empty, "sermaye: gecersiz tutar reddedilir")
+at.text_input(key="cap_tutar").set_value("5.000,50"); at.text_input(key="cap_not").set_value("ilk sermaye")
+[b for b in at.button if b.key == "cap_kaydet_btn"][0].click().run()
+_smr = _PF.sermaye_listele(DSN, uid)
+ok(not at.exception and len(_smr) == 1 and abs(_smr["amount_eur"].iloc[0] - 5000.5) < 1e-9 and _smr["tip"].iloc[0] == "DEPOSIT" and _smr["note"].iloc[0] == "ilk sermaye", "sermaye: para yatirma kaydedildi (5.000,50)")
+_mt = {m.label: m.value for m in at.metric}
+_nk1 = _PF.nakit_hesapla(_smr, _acik, _PF.satislar(DSN, uid))["nakit"]
+ok(_mt[I.t("cap_m_net", "tr")] == I.sayi(5000.5, 2, "tr") and _mt[I.t("cap_m_cash", "tr")] == I.sayi(_nk1, 2, "tr") and _nk1 > 0 and not any(I.t("cap_neg_warn", "tr", tutar="")[:20] in w.value for w in at.warning), "sermaye: net sermaye ve nakit guncellendi, uyari kalkti")
+at.selectbox(key="cap_tip").set_value("WITHDRAWAL"); at.text_input(key="cap_tutar").set_value("0,5")
+[b for b in at.button if b.key == "cap_kaydet_btn"][0].click().run()
+_mt = {m.label: m.value for m in at.metric}
+ok(len(_PF.sermaye_listele(DSN, uid)) == 2 and _mt[I.t("cap_m_net", "tr")] == I.sayi(4999.99 + 0.01 - 0.0 if False else 5000.5 - 0.5, 2, "tr"), "sermaye: para cekme net sermayeyi dusurur")
+_gm = [d.value for d in at.dataframe if I.t("cap_col_amount", "tr") in d.value.columns]
+ok(len(_gm) == 1 and len(_gm[0]) == 2 and set(_gm[0][I.t("cap_type", "tr")]) == {I.t("cap_deposit", "tr"), I.t("cap_withdraw", "tr")}, "sermaye: hareket gecmisi tablosu")
+at.session_state["tbl_sermaye"] = {"selection": {"rows": [0], "columns": []}}; at.run()
+_rid = int(_PF.sermaye_listele(DSN, uid)["id"].iloc[0])
+[b for b in at.button if b.key == f"cap_sil_{_rid}"][0].click().run()
+ok(not at.exception and len(_PF.sermaye_listele(DSN, uid)) == 1, "sermaye: secilen hareket silindi")
+# eksik tutari tek tikla para yatirma olarak kaydet (negatif nakit)
+_PF.ekle(DSN, uid, int(_cs["instrument_id"]), 100, 100.0, dt.date.today(), "")
+at.session_state["tbl_sermaye"] = {"selection": {"rows": [], "columns": []}}; at.run()
+_nk2 = _PF.nakit_hesapla(_PF.sermaye_listele(DSN, uid), float((_PF.listele(DSN, uid)["quantity"] * _PF.listele(DSN, uid)["unit_cost_eur"]).sum()), _PF.satislar(DSN, uid))["nakit"]
+ok(_nk2 < 0 and any(b.key == "cap_eksik_btn" for b in at.button), "sermaye: buyuk alimdan sonra negatif nakit ve tek tik duzeltme dugmesi")
+[b for b in at.button if b.key == "cap_eksik_btn"][0].click().run()
+_nk3 = _PF.nakit_hesapla(_PF.sermaye_listele(DSN, uid), float((_PF.listele(DSN, uid)["quantity"] * _PF.listele(DSN, uid)["unit_cost_eur"]).sum()), _PF.satislar(DSN, uid))["nakit"]
+ok(abs(_nk3) < 0.011 and not at.exception, f"sermaye: eksik tutar para yatirma olarak kaydedilince nakit sifirlanir ({_nk3})")
+for _r in _PF.listele(DSN, uid)["id"].tolist()[2:]:
+    _PF.sil(DSN, uid, int(_r))
+for _dil in ("de", "en", "tr"):
+    at.session_state["dil"] = _dil; at.run()
+    ok(not at.exception and any(x.value == I.t("cap_title", _dil) for x in at.subheader), f"sermaye {_dil}: hatasiz acilir")
+A._calistir(DSN, "delete from app_capital where user_id = %s", (uid,))
+at.session_state["dil"] = "tr"; at.run()
 # sayfa her dilde hatasiz acilir
 for _dil in ("de", "en", "tr"):
     at.session_state["dil"] = _dil; at.run()
@@ -614,6 +661,6 @@ at2.button(key="bayrak_dugme_en").click().run()
 ok(not at2.exception and at2.session_state["dil"] == "en" and at2.session_state["sayfa_sec"] == "home", "bayrak: Ingiliz bayragi dili Ingilizce yapar, sayfa korunur")
 at2.button(key="bayrak_dugme_de").click().run()
 ok(not at2.exception and at2.session_state["dil"] == "de", "bayrak: Alman bayragi dili Almanca yapar")
-A._calistir(DSN, "drop table if exists app_sales; drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
+A._calistir(DSN, "drop table if exists app_capital; drop table if exists app_sales; drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)
