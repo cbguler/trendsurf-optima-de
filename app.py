@@ -1756,8 +1756,8 @@ def sayfa_portfolio():
     islem = st.session_state.get("pf_islem")
     if islem and islem[1] != sid:                    # baska satir secildi: acik form kapanir
         islem = None; st.session_state.pop("pf_islem", None)
-    bsil, bsat, bduz = st.columns(3)
-    with bsil.popover(t("pf_btn_del", tkr=tkr), width="stretch"):
+    dugme_satiri = st.container(horizontal=True, gap="small")             # kucuk, sola yasik dugmeler
+    with dugme_satiri.popover(t("pf_btn_del", tkr=tkr), width="content"):
         st.caption(t("pf_delete_confirm"))
         if st.button(t("pf_delete_yes"), key=f"pf_sil_{sid}"):
             try:
@@ -1766,9 +1766,9 @@ def sayfa_portfolio():
                 st.error(t("acc_err_db")); return
             st.session_state.pop("pf_islem", None)
             st.session_state["_pf_ileti"] = t("pf_ok_deleted"); st.rerun()
-    if bsat.button(t("pf_btn_sell", tkr=tkr), key=f"pf_sat_ac_{sid}", type="primary", width="stretch"):
+    if dugme_satiri.button(t("pf_btn_sell", tkr=tkr), key=f"pf_sat_ac_{sid}", type="primary", width="content"):
         st.session_state["pf_islem"] = ("sat", sid); st.rerun()
-    if bduz.button(t("pf_btn_edit", tkr=tkr), key=f"pf_duz_ac_{sid}", width="stretch"):
+    if dugme_satiri.button(t("pf_btn_edit", tkr=tkr), key=f"pf_duz_ac_{sid}", width="content"):
         st.session_state["pf_islem"] = ("duzelt", sid); st.rerun()
 
     if islem and islem[0] == "duzelt":
@@ -1778,9 +1778,9 @@ def sayfa_portfolio():
             e_adet = e2.text_input(t("pf_qty"), value=adet_goster(r["quantity"]))
             e_mal = e3.text_input(t("pf_cost"), value=fiyat_metni(r["unit_cost_eur"]))
             e_not = st.text_input(t("pf_note_lbl"), value=r["note"] if isinstance(r["note"], str) else "", max_chars=200)
-            f1, f2 = st.columns(2)
-            kaydet = f1.form_submit_button(t("pf_save"), key="pf_kaydet_btn", type="primary")
-            vazgec = f2.form_submit_button(t("pf_cancel"), key="pf_duz_vazgec")
+            fd = st.container(horizontal=True, gap="small")
+            kaydet = fd.form_submit_button(t("pf_save"), key="pf_kaydet_btn", type="primary", width="content")
+            vazgec = fd.form_submit_button(t("pf_cancel"), key="pf_duz_vazgec", width="content")
         if vazgec:
             st.session_state.pop("pf_islem", None); st.rerun()
         if kaydet:
@@ -1816,8 +1816,8 @@ def sayfa_portfolio():
         if hata is None:
             brut, net_, _a, _s = PF.satis_hesapla(s_adet, float(r["unit_cost_eur"]), s_fiyat, s_kom, s_ver)
             st.caption(t("sell_preview", brut=n(brut), fee=n(s_kom), tax=n(s_ver), net=n(net_)))
-        k1, k2 = st.columns(2)
-        if k1.button(t("sell_confirm"), key=f"sat_onay_{sid}", type="primary", width="stretch"):
+        kd = st.container(horizontal=True, gap="small")
+        if kd.button(t("sell_confirm"), key=f"sat_onay_{sid}", type="primary", width="content"):
             if hata:
                 st.error(t({"adet": "sell_err_qty", "fiyat": "sell_err_price", "tarih": "sell_err_date", "komisyon": "sell_err_fee", "vergi": "sell_err_tax"}[hata]))
             else:
@@ -1830,7 +1830,7 @@ def sayfa_portfolio():
                     st.session_state.pop("pf_islem", None); st.session_state.pop("tbl_portfoy", None)
                     st.session_state["_pf_ileti"] = t("sell_ok", net=n(sonuc["net"])); st.rerun()
                 st.error(t("pf_err_notfound") if sonuc["hata"] == "bulunamadi" else t({"adet": "sell_err_qty", "fiyat": "sell_err_price", "tarih": "sell_err_date", "komisyon": "sell_err_fee", "vergi": "sell_err_tax"}[sonuc["hata"]]))
-        if k2.button(t("pf_cancel"), key=f"sat_vazgec_{sid}", width="stretch"):
+        if kd.button(t("pf_cancel"), key=f"sat_vazgec_{sid}", width="content"):
             st.session_state.pop("pf_islem", None); st.rerun()
 
     if isinstance(r["mnemonic"], str):
