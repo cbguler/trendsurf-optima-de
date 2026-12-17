@@ -1,0 +1,32 @@
+name: Haber Izle
+# Haber akisi (RSS) -> Neon news_feed. Zamanlanmis (schedule) calisma ve elle yaz=true yazar; dal push'u ve elle varsayilan calisma YALNIZ RAPOR basar.
+# Dis tetikleyici (cron-job.org) 10 dakikada bir workflow_dispatch ile yaz=true gonderir; GitHub'in kendi zamanlamasi yedek.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      yaz:
+        description: "true ise news_feed ve news_source_status tablolarina yazar (varsayilan: yalniz rapor)"
+        default: "false"
+  push:
+    branches: [faz5-haberler]
+    paths: ["haber_izle.py", "test_haber_izle.py", ".github/workflows/haber_izle.yml"]
+concurrency:
+  group: haber-izle
+  cancel-in-progress: false
+jobs:
+  izle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install feedparser requests deep-translator psycopg2-binary
+      - run: python test_haber_izle.py
+      - run: python haber_izle.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
+          YAZ: ${{ (github.event_name == 'schedule' || github.event.inputs.yaz == 'true') && '1' || '0' }}
