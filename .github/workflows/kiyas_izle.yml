@@ -1,0 +1,31 @@
+name: Kiyas Izle
+# Getiri kiyaslamasi referans oranlari (ECB EUR-STR, mevduat, Bundesbank 2y, HICP) -> Neon bench_rates. Gunde bir kez (zamanlanmis) ve elle yaz=true yazar; dal push'u ve elle varsayilan calisma YALNIZ RAPOR basar.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      yaz:
+        description: "true ise bench_rates tablosuna yazar (varsayilan: yalniz rapor)"
+        default: "false"
+  push:
+    branches: [faz9-kiyas]
+    paths: ["kiyas_izle.py", "test_kiyas_izle.py", ".github/workflows/kiyas_izle.yml"]
+concurrency:
+  group: kiyas-izle
+  cancel-in-progress: false
+jobs:
+  izle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests psycopg2-binary
+      - run: python test_kiyas_izle.py
+      - run: python kiyas_izle.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
+          YAZ: ${{ (github.event_name == 'schedule' || github.event.inputs.yaz == 'true') && '1' || '0' }}
