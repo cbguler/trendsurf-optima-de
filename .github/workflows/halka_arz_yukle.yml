@@ -32,5 +32,5 @@ jobs:
       - run: python halka_arz_yukle.py
         env:
           NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
-          YAZ: ${{ github.event.inputs.yaz == 'true' && '1' || '0' }}
+          YAZ: ${{ (github.event_name == 'schedule' || github.event.inputs.yaz == 'true') && '1' || '0' }}
           LIMIT: ${{ github.event.inputs.limit || '0' }}
