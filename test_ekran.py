@@ -187,7 +187,7 @@ at.run()
 at.sidebar.radio[0].set_value("metals").run()
 import re as _re
 src = open("app.py", encoding="utf-8").read()
-ok(_re.search(r'st\.radio\(t\("period"\), list\(MUM_DONEMLER\), index=0', src) is not None and "MUM_DONEMLER = {\"p_3m\": 90" in src, "grafik donemi ilk acilista 90 gun (p_3m)")
+ok(_re.search(r'st\.radio\(t\("period"\), list\(MUM_DONEMLER\), index=1', src) is not None and 'MUM_DONEMLER = {"p_1m": 30, "p_3m": 90, "p_6m": 180, "p_1y": 365, "p_5y": 1825}' in src, "grafik donemi: 1A/3A/6A/1Y/5Y (TV ile ayni), ilk acilista 3 ay (90 gun)")
 
 # Grafigi Yorumla: dugme her grafik yolunda (mum + yedek cizgi grafik) ve ceviriler 3 dilde (satir secimi AppTest'te yok; gercek tarayici kontrolu ayrica yapildi)
 ok(src.count("yorum_blogu(") == 3 and "def yorum_blogu" in src, "Grafigi Yorumla: mum paneli ve yedek grafikte dugme cagrilir")
@@ -351,6 +351,23 @@ at.radio(key="news_saat").set_value(168).run()
 ok(not at.exception and _haber_html(at).count("<a href=") == 4, "haberler: 7 gun secilince 3 gunluk (ozetsiz) haber de gelir; kaynak secimi genisleyen aralikla takilmaz")
 at.multiselect(key="news_kaynak").set_value(["Demo BBC"]).run()
 ok(not at.exception and _haber_html(at).count("<a href=") == 1, "haberler: kaynak filtresi secilen kaynakla daraltir")
+
+# Detay paneli (TV duzeni): tabloda satir secilince 5 ozet kutusu, renkli sinyal seridi, kapali teknik gosterge kutusu, kapali skor bilesenleri kutusu; fiyat tabloyla ayni
+for _dil in ("tr", "de", "en"):
+    at = AppTest.from_file("app.py", default_timeout=90)
+    at.session_state["dil"] = _dil
+    at.run()
+    at.sidebar.radio[0].set_value("stocks").run()
+    at.session_state["tbl_stocks"] = {"selection": {"rows": [0], "columns": []}}
+    at.run()
+    _mt = {m.label: m.value for m in at.metric}
+    _ex = {e.label: bool(e.proto.expanded) for e in at.expander}
+    ok(not at.exception and all(I.t(k, _dil) in _mt for k in ("sp_price", "col_score", "ind_rsi", "ind_ret1m", "ind_vol")), f"detay {_dil}: 5 ozet kutusu (son fiyat, skor, RSI, 1A getiri, volatilite)")
+    ok(any("border-left:5px solid" in m.value and I.t("sp_trend", _dil) in m.value for m in at.markdown), f"detay {_dil}: renkli sinyal seridi (trend, skor, MACD)")
+    ok(_ex.get(I.t("sp_tech_exp", _dil)) is False and _ex.get(I.t("sp_score_exp", _dil)) is False, f"detay {_dil}: teknik gosterge ve skor bilesenleri kutulari kapali baslar")
+    if _dil == "tr":
+        _fiyat_tablo = [d.value for d in at.dataframe if I.t("col_rate", "tr") in d.value.columns][0][I.t("col_rate", "tr")].iloc[0]
+        ok(_mt[I.t("sp_price", "tr")] == I.sayi(_fiyat_tablo, 2, "tr"), f"detay: son fiyat tablodaki (anlik) fiyatla ayni ({_mt[I.t('sp_price', 'tr')]} / {_fiyat_tablo})")
 
 # Animasyonlu logo: dosya var, 3 dongulu animasyonlu WebP; ilk SURE saniyede animasyon, sonra normal logo
 import de_logo as LG

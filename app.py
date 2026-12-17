@@ -37,7 +37,7 @@ st.markdown(T.CSS_KENAR, unsafe_allow_html=True)
 SAYFALAR_TEMEL = ["home", "portfolio", "stocks", "funds", "metals", "crypto", "fx", "ipo", "news", "dividends", "settings"]
 HOVER_TARIH = {"tr": "%d.%m.%Y", "de": "%d.%m.%Y", "en": "%b %d, %Y"}
 DONEMLER = {"p_1m": 30, "p_3m": 90, "p_6m": 180, "p_1y": 365, "p_5y": 1825, "p_max": 3700}
-MUM_DONEMLER = {"p_3m": 90, "p_6m": 180, "p_1y": 365, "p_2y": 730}
+MUM_DONEMLER = {"p_1m": 30, "p_3m": 90, "p_6m": 180, "p_1y": 365, "p_5y": 1825}      # TV ile ayni secenekler; varsayilan 3 ay
 SINYALLER = ["AL", "TUT_IZLE", "SAT"]
 SINYAL_RENK = {"AL": "#0b6b2e", "TUT_IZLE": "#b8860b", "SAT": "#b71c1c"}
 SKOR_SUTUNLARI = ["instrument_id", "durum", "skor", "sinyal", "bayat", "fiyat_gunu", "hesaplandi", "gecmis_gun", "rsi", "ret1m", "ret3m", "vol", "trend", "ma20", "ma20_oran", "sma60_alti", "ma50",
@@ -87,7 +87,7 @@ def c_kripto_pazar(u, i): return V.kripto_pazar(u, i)
 @st.cache_data(ttl=3600, show_spinner=False)
 def c_ohlc_kripto(pazar):
     """Bitvavo'dan OHLC; basarisizlikta istisna firlatir ki bos sonuc 1 saat onbellekte kalmasin."""
-    d = BV.getir(pazar, 730)
+    d = BV.getir(pazar, 1000)                                                       # Bitvavo en fazla 1000 gun verir (5 yil secilince eldeki tum veri gorunur)
     if d is None or len(d) < 5:
         raise RuntimeError("ohlc yok")
     return d
@@ -96,7 +96,7 @@ def c_ohlc_kripto(pazar):
 @st.cache_data(ttl=3600, show_spinner=False)
 def c_ohlc(sembol):
     """Yahoo'dan OHLC; basarisizlikta istisna firlatir ki bos sonuc 1 saat onbellekte kalmasin."""
-    d = YO.getir(sembol, "2y")
+    d = YO.getir(sembol, "5y")
     if d is None or len(d) < 5:
         raise RuntimeError("ohlc yok")
     return d
@@ -399,17 +399,11 @@ def tablo_goster(goster, bicim=None):
 
 
 def skor_paneli(r, ondalik=None):
-    """Skor, sinyal, uyari seritleri, bilesen pastasi ve adimlar. `r`: skorla() ile zenginlestirilmis satir."""
+    """Turkiye uygulamasindaki detay duzeni: 5 ozet kutusu (son fiyat, Optima skor, RSI, 1A getiri, yillik volatilite), renkli sinyal seridi (trend, skor, MACD, hacim, maks. dusus),
+    kapali 'Teknik gostergeleri goster' kutusu; DE'ye ozgu skor bilesenleri/adimlari ayri kapali kutuda. `r`: skorla() ile zenginlestirilmis satir."""
     fm = (lambda v: n(v, 6 if (v is not None and v == v and abs(v) < 0.01) else ondalik)) if ondalik else fiyat_metni        # doviz: 4 ondalik (JPY gibi 0,01 alti 6); diger varliklar fiyat_metni
-    st.subheader(t("score_title"))
     if r.get("durum") != "ok" or pd.isna(r.get("skor")):
         st.info(t("sc_missing")); return
-    a = st.columns([1, 1, 2])
-    a[0].metric(t("col_score"), n(r["skor"], 1))
-    kod = r["sinyal"]
-    a[1].markdown(f"<div class='sinyal-kutu'><div class='sinyal-etiket'>{t('col_signal')}</div>"
-                  f"<div class='sinyal-deger' style='color:{SINYAL_RENK.get(kod, '#1b2a4a')}'>{sinyal_etiket(kod)}</div></div>", unsafe_allow_html=True)
-    a[2].caption(t("sc_computed", d=dtm(r["hesaplandi"]), g=dtm(r["fiyat_gunu"])))
     if bool(r["bayat"]):
         st.warning(t("sc_stale", d=dtm(r["fiyat_gunu"])))
     kesinti = int(round((1 - float(r["yas_carpan"])) * 100))
@@ -417,50 +411,82 @@ def skor_paneli(r, ondalik=None):
         st.warning(t("sc_limited", g=n(r["gecmis_gun"], 0), p=kesinti))
     elif r["yas_kademe"] in (1, 2, 1.0, 2.0):
         st.info(t("sc_age_cut", g=n(r["gecmis_gun"], 0), p=kesinti))
-    olcek = 1.0 if bool(r["temel_var"]) else 100.0 / 75.0
-    parcalar = [("comp_rsi", r["rsi_s"]), ("comp_mom", r["mom_s"]), ("comp_vol", r["vol_s"])]
-    if bool(r["temel_var"]):
-        parcalar += [("comp_pe", r["fk_s"]), ("comp_pb", r["pdd_s"]), ("comp_div", r["tem_s"])]
-    parcalar = [(k, float(v) * olcek) for k, v in parcalar if pd.notna(v)]
-    sol, sag = st.columns(2)
-    with sol:
-        st.markdown(f"**{t('score_breakdown')}**")
-        pozitif = [(k, v) for k, v in parcalar if v > 0]
-        if pozitif:
-            fig = go.Figure(go.Pie(labels=[t(k) for k, _ in pozitif], values=[v for _, v in pozitif], hole=0.45, sort=False,
-                                   text=[n(v, 1) for _, v in pozitif], textinfo="text", marker=dict(colors=[SKOR_RENK.get(k, "#6b7280") for k, _ in pozitif])))
-            fig.update_layout(height=300, margin=dict(l=10, r=10, t=10, b=10), paper_bgcolor="#f0f4f8", legend=dict(orientation="h", y=-0.1))
-            st.plotly_chart(fig, width="stretch", key="fig_pasta")
-        else:
-            st.caption("0")
-        if not bool(r["temel_var"]):
-            st.caption(t("sc_nofund"))
-    with sag:
-        st.markdown(f"**{t('sc_steps')}**")
-        adimlar = pd.DataFrame({"": [t("sc_base"), t("sc_volume_adj"), t("sc_dd_adj"), t("sc_age"), t("sc_final")],
-                                t("col_value"): [n(r["taban_skor"], 1), I.yuzde(r["skor_duz"], 0, L), I.yuzde(r["dd_duz"], 0, L),
-                                                 "x " + n(r["yas_carpan"], 2), n(r["skor"], 1)]})
-        st.dataframe(adimlar, hide_index=True, width="stretch")
-    st.markdown(f"**{t('tech_title')}**")
-    g1 = st.columns(4)
-    g1[0].metric(t("ind_rsi"), n(r["rsi"], 1))
-    g1[1].metric(t("ind_ret1m"), pc(r["ret1m"]))
-    g1[2].metric(t("ind_ret3m"), pc(r["ret3m"]) if pd.notna(r["ret3m"]) else "")
-    g1[3].metric(t("ind_vol"), n(r["vol"], 1))
-    g2 = st.columns(4)
-    g2[0].metric(t("ind_trend"), t("trend_" + r["trend"]) if isinstance(r["trend"], str) else "")
-    g2[1].metric(t("ind_ma20"), fm(r["ma20"]))
-    g2[2].metric(t("ind_ma50"), fm(r["ma50"]) if pd.notna(r["ma50"]) else "")
+    try:                                                                                          # son fiyat (EUR)
+        iid = int(r["instrument_id"])
+        var = c_portfoy_varliklar(URL)
+        var, _oz = canli_portfoy(var[var["instrument_id"] == iid], {iid})                           # tablodaki fiyatla ayni (anlik varsa anlik)
+        fiyat = float(var["price_eur"].iloc[0])
+    except Exception:
+        fiyat = None
+    m = st.columns(5)
+    m[0].metric(t("sp_price"), fm(fiyat) if fiyat is not None else "-")
+    m[1].metric(t("col_score"), n(r["skor"], 1))
+    m[2].metric(t("ind_rsi"), n(r["rsi"], 1))
+    m[3].metric(t("ind_ret1m"), pc(r["ret1m"]))
+    m[4].metric(t("ind_vol"), n(r["vol"], 1) + "%")
+    kod = r["sinyal"]
+    renk = SINYAL_RENK.get(kod, "#1b2a4a")
     kd = 6 if max(abs(r["macd"]), abs(r["macd_sig"])) < 0.01 else 3        # kucuk fiyatli (kripto) varliklarda MACD 0,000 gorunmesin
-    g2[3].metric(t("ind_macd"), f"{n(r['macd'], kd)} / {n(r['macd_sig'], kd)}")
-    g3 = st.columns(4)
-    g3[0].metric(t("ind_52w"), n(r["pos52"], 1) if pd.notna(r["pos52"]) else "")
-    g3[1].metric(t("ind_h52"), fm(r["h52"]) if pd.notna(r["h52"]) else "")
-    g3[2].metric(t("ind_l52"), fm(r["l52"]) if pd.notna(r["l52"]) else "")
-    g3[3].metric(t("ind_maxdd"), n(r["max_dd"], 1) if pd.notna(r["max_dd"]) else "")
-    g4 = st.columns(4)
+    parca = []
+    if isinstance(r["trend"], str):
+        parca.append(f"{t('sp_trend')}: <b>{t('trend_' + r['trend'])}</b>")
+    parca.append(f"{t('col_score')}: <b>{n(r['skor'], 1)}/100</b>")
+    parca.append(f"MACD: <b>{n(r['macd'], kd)}</b>")
     vt = r["hacim_trendi"] if isinstance(r["hacim_trendi"], str) else "YOK"
-    g4[0].metric(t("ind_voltrend"), t("vt_" + vt) + (f" ({n(r['hacim_orani'], 2)}x)" if vt != "YOK" else ""))
+    def puan(v, c):
+        if pd.isna(v) or round(v) == 0:
+            return ""
+        ps = t("sp_pts", n="%+d" % int(round(v)))
+        return f" <b style='color:{c}'>({ps})</b>"
+    if vt != "YOK":
+        vr = {"ARTIYOR": "#27ae60", "AZALIYOR": "#e74c3c"}.get(vt, "#7f8c8d")
+        parca.append(f"{t('sp_volume')}: <b style='color:{vr}'>{t('vt_' + vt)}</b> <small>({t('sp_vol_ratio')} {n(r['hacim_orani'], 2)})</small>"
+                     + puan(r["skor_duz"], "#27ae60" if pd.notna(r["skor_duz"]) and r["skor_duz"] > 0 else "#e74c3c"))
+    if pd.notna(r["dd_duz"]) and round(r["dd_duz"]) != 0:
+        parca.append(f"{t('sp_maxdd')}: <b style='color:#e74c3c'>{n(r['max_dd'], 1)}%</b>" + puan(r["dd_duz"], "#e74c3c"))
+    st.markdown(f"<div style='background:#fff;border:1px solid #dfe6f1;border-left:5px solid {renk};border-radius:8px;padding:12px 18px;margin:6px 0 10px 0;'>"
+                f"<span style='display:inline-block;border:1.5px solid {renk};color:{renk};background:{renk}14;border-radius:14px;padding:2px 12px;font-weight:800;'>{sinyal_etiket(kod)}</span>"
+                f"<span style='color:#6c7a9c;font-size:12px;margin-left:14px'>{' | '.join(parca)}</span></div>", unsafe_allow_html=True)
+    with st.expander(t("sp_tech_exp"), expanded=False):
+        def mav(v):                                                       # MA: fiyat ustundeyse yesil, altindaysa kirmizi (TV ile ayni)
+            if v is None or pd.isna(v):
+                return "-"
+            c = "#27ae60" if fiyat is not None and fiyat >= v else "#e74c3c" if fiyat is not None else "#1b2a4a"
+            return f"<span style='color:{c}'><b>{fm(v)}</b></span>"
+        satirlar = [(t("sp_ma20_row"), mav(r["ma20"])), (t("ind_ma50"), mav(r["ma50"])),
+                    (t("ind_h52"), fm(r["h52"]) if pd.notna(r["h52"]) else "-"), (t("ind_l52"), fm(r["l52"]) if pd.notna(r["l52"]) else "-"),
+                    (t("ind_maxdd"), n(r["max_dd"], 1) if pd.notna(r["max_dd"]) else "-"), (t("ind_macd"), f"{n(r['macd'], kd)} / {n(r['macd_sig'], kd)}"),
+                    (t("ind_ret3m"), pc(r["ret3m"]) if pd.notna(r["ret3m"]) else "-"), (t("ind_52w"), n(r["pos52"], 1) if pd.notna(r["pos52"]) else "-"),
+                    (t("ind_voltrend"), t("vt_" + vt) + (f" ({n(r['hacim_orani'], 2)}x)" if vt != "YOK" else ""))]
+        st.markdown("<table style='width:100%;border-collapse:collapse'>" + "".join(
+            f"<tr><td style='width:45%;padding:4px 8px;border-bottom:1px solid #e3e9f2'>{k}</td><td style='padding:4px 8px;border-bottom:1px solid #e3e9f2'>{v}</td></tr>" for k, v in satirlar) + "</table>", unsafe_allow_html=True)
+        st.caption(t("sp_tech_note"))
+    with st.expander(t("sp_score_exp"), expanded=False):
+        st.caption(t("sc_computed", d=dtm(r["hesaplandi"]), g=dtm(r["fiyat_gunu"])))
+        olcek = 1.0 if bool(r["temel_var"]) else 100.0 / 75.0
+        parcalar = [("comp_rsi", r["rsi_s"]), ("comp_mom", r["mom_s"]), ("comp_vol", r["vol_s"])]
+        if bool(r["temel_var"]):
+            parcalar += [("comp_pe", r["fk_s"]), ("comp_pb", r["pdd_s"]), ("comp_div", r["tem_s"])]
+        parcalar = [(k, float(v) * olcek) for k, v in parcalar if pd.notna(v)]
+        sol, sag = st.columns(2)
+        with sol:
+            st.markdown(f"**{t('score_breakdown')}**")
+            pozitif = [(k, v) for k, v in parcalar if v > 0]
+            if pozitif:
+                fig = go.Figure(go.Pie(labels=[t(k) for k, _ in pozitif], values=[v for _, v in pozitif], hole=0.45, sort=False,
+                                       text=[n(v, 1) for _, v in pozitif], textinfo="text", marker=dict(colors=[SKOR_RENK.get(k, "#6b7280") for k, _ in pozitif])))
+                fig.update_layout(height=300, margin=dict(l=10, r=10, t=10, b=10), paper_bgcolor="#f0f4f8", legend=dict(orientation="h", y=-0.1))
+                st.plotly_chart(fig, width="stretch", key="fig_pasta")
+            else:
+                st.caption("0")
+            if not bool(r["temel_var"]):
+                st.caption(t("sc_nofund"))
+        with sag:
+            st.markdown(f"**{t('sc_steps')}**")
+            adimlar = pd.DataFrame({"": [t("sc_base"), t("sc_volume_adj"), t("sc_dd_adj"), t("sc_age"), t("sc_final")],
+                                    t("col_value"): [n(r["taban_skor"], 1), I.yuzde(r["skor_duz"], 0, L), I.yuzde(r["dd_duz"], 0, L),
+                                                     "x " + n(r["yas_carpan"], 2), n(r["skor"], 1)]})
+            st.dataframe(adimlar, hide_index=True, width="stretch")
 
 
 def yorum_blogu(df, ad, para, anahtar, iid, aralik=None, gun=None):
@@ -505,11 +531,11 @@ def mum_paneli(iid, para, anahtar, ad=None, yahoo=None, ters=False):
         fiyat_grafigi(iid, para, anahtar, ad)
         return
     st.markdown(f"**{ad}**  \n{t('candle_title')}" if ad else f"**{t('candle_title')}**")
-    secim = st.radio(t("period"), list(MUM_DONEMLER), index=0, horizontal=True, format_func=t, key="mper_" + anahtar)
+    secim = st.radio(t("period"), list(MUM_DONEMLER), index=1, horizontal=True, format_func=t, key="mper_" + anahtar)
     o = st.columns(4)
     ma_ac = o[0].checkbox(t("show_ma"), value=True, key="ma_" + anahtar)
     bb_ac = o[1].checkbox(t("show_boll"), value=False, key="bb_" + anahtar)
-    rsi_ac = o[2].checkbox(t("show_rsi"), value=True, key="rsi_" + anahtar)
+    rsi_ac = o[2].checkbox(t("show_rsi"), value=False, key="rsi_" + anahtar)
     macd_ac = o[3].checkbox(t("show_macd"), value=False, key="macd_" + anahtar)
     x = pd.DatetimeIndex(pd.to_datetime(ohlc["d"]))
     kapanis = pd.Series(ohlc["close"].values, index=x)
@@ -531,8 +557,8 @@ def mum_paneli(iid, para, anahtar, ad=None, yahoo=None, ters=False):
     def hv(k, ad_):                     # imlec kutusunda: gosterge adi + deger + kisa aciklama (ozel sablon adi dusurdugu icin <extra> ile geri verilir)
         return "%{y}  |  " + t("chart_info_" + k) + "<extra>" + ad_ + "</extra>"
     if ma_ac:
-        fig.add_trace(go.Scatter(x=xs, y=ma20.to_numpy()[kes], mode="lines", name=t("chart_ma20"), line=dict(color="#e08a00", width=1.3), hovertemplate=hv("ma20", t("chart_ma20"))), row=1, col=1)
-        fig.add_trace(go.Scatter(x=xs, y=ma50.to_numpy()[kes], mode="lines", name=t("chart_ma50"), line=dict(color="#6a1b8a", width=1.3), hovertemplate=hv("ma50", t("chart_ma50"))), row=1, col=1)
+        fig.add_trace(go.Scatter(x=xs, y=ma20.to_numpy()[kes], mode="lines", name=t("chart_ma20"), line=dict(color="#1b2a4a", width=1.5, dash="dot"), hovertemplate=hv("ma20", t("chart_ma20"))), row=1, col=1)
+        fig.add_trace(go.Scatter(x=xs, y=ma50.to_numpy()[kes], mode="lines", name=t("chart_ma50"), line=dict(color="#f4a300", width=1.5, dash="dash"), hovertemplate=hv("ma50", t("chart_ma50"))), row=1, col=1)
     if bb_ac:
         for seri, bad, bk in ((ust, t("chart_boll_up"), "boll_up"), (alt, t("chart_boll_lo"), "boll_lo")):     # iki bant ayri adla: imlec kutusunda hangisi oldugu belli olur
             fig.add_trace(go.Scatter(x=xs, y=seri.to_numpy()[kes], mode="lines", name=bad, line=dict(color="#7f9cc9", width=1, dash="dot"), hovertemplate=hv(bk, bad)), row=1, col=1)
