@@ -415,6 +415,14 @@ ok(any("Ali Veli" in m.value for m in at.sidebar.markdown) and any(b.label == I.
 ok(len(A._calistir(DSN, "select 1 from app_sessions", None, "hepsi")) == 1, "giris: oturum DB'ye yazildi")
 # Portfoyum: bos portfoy, ekleme (dogrulama dahil), tablo, toplamlar, duzeltme, silme
 import de_portfoy as _PF
+import re as _re
+def _ft(at_, k):
+    """Portfoyum 'TOPLAM PORTFOY DEGERI' satirindaki degeri (data-k etiketli) okur."""
+    for m_ in at_.markdown:
+        r_ = _re.search(r"data-k='" + k + r"'[^>]*>([^<]*)<", m_.value)
+        if r_:
+            return r_.group(1)
+    return None
 at.sidebar.radio[0].set_value("portfolio").run()
 ok(not at.exception and any(x.value == I.t("pf_title", "tr") for x in at.title) and any(I.t("pf_empty", "tr") in i.value for i in at.info), "portfoyum: bos portfoy mesaji")
 _var = _PF.varliklar(DSN)
@@ -434,7 +442,7 @@ _cols = list(_tb[0].columns)
 ok(_cols[-3:] == [I.t("bud_col_opt", "tr"), I.t("bud_col_trs", "tr"), I.t("col_signal", "tr")] and I.t("pf_col_pl", "tr") in _cols, f"portfoyum: sutunlar: {_cols}")
 _mt = {m.label: m.value for m in at.metric}
 _beklenen = 10.5 * 50.0
-ok(I.t("pf_total_cost", "tr") in _mt and _mt[I.t("pf_total_cost", "tr")] == I.sayi(_beklenen, 2, "tr"), f"portfoyum: toplam maliyet {_mt.get(I.t('pf_total_cost', 'tr'))}")
+ok(_ft(at, "maliyet") == I.sayi(_beklenen, 2, "tr") and any(I.t("pf_footer_label", "tr") in m_.value for m_ in at.markdown), f"portfoyum: TOPLAM PORTFOY DEGERI satiri, maliyet {_ft(at, 'maliyet')}")
 # Anlik fiyat katmani: Portfoyum degeri/K-Z anlik fiyata gore (hisse: Yahoo sahte sapma; kripto: Bitvavo yamasi; doviz: ters parite), her grup ayri uygulanir
 import de_canli as _DC
 import doviz_yukle as _DV
@@ -444,7 +452,9 @@ _raw_cs = float(_var[_var["instrument_id"] == _iid]["price_eur"].iloc[0])
 _live_cs = _DC._sahte(_sm[_iid], _raw_cs)["fiyat"]
 ok(any(I.t("live_note", "tr", kaynak="x", n="0", toplam="0", saat="x").split("{")[0][:12] in c.value or "Yahoo" in c.value for c in at.caption), "portfoyum: anlik fiyat notu gorunur")
 _mt = {m.label: m.value for m in at.metric}
-ok(_mt[I.t("pf_total_value", "tr")] == I.sayi(10.5 * _live_cs, 2, "tr"), f"portfoyum: hisse degeri anlik fiyata gore ({_mt[I.t('pf_total_value', 'tr')]} beklenen {I.sayi(10.5 * _live_cs, 2, 'tr')})")
+ok(_ft(at, "deger") == I.sayi(10.5 * _live_cs, 2, "tr"), f"portfoyum: hisse degeri anlik fiyata gore ({_ft(at, 'deger')} beklenen {I.sayi(10.5 * _live_cs, 2, 'tr')})")
+_kz0 = 10.5 * _live_cs - 525.0
+ok(_ft(at, "kz") == ("+" if _kz0 > 0 else "") + I.sayi(_kz0, 2, "tr") and _ft(at, "kzpct") == I.yuzde((10.5 * _live_cs / 525.0 - 1) * 100, 2, "tr") + "%", f"portfoyum: toplam satiri K/Z ve K/Z % (agirlikli: toplam K/Z / toplam maliyet) {_ft(at, 'kz')} {_ft(at, 'kzpct')}")
 _kr = _var[_var["tur"] == "CRYPTO"].iloc[0]; _fx = _var[_var["tur"] == "FX"].iloc[0]
 _PF.ekle(DSN, uid, int(_kr["instrument_id"]), 2, 100.0, dt.date.today(), "")
 _PF.ekle(DSN, uid, int(_fx["instrument_id"]), 100, 0.5, dt.date.today(), "")
@@ -456,12 +466,12 @@ _raw_fx = float(_fx["price_eur"])
 _live_fx = 1.0 / _DC._sahte(_DV.yahoo_sembol(_fx["mnemonic"]), 1.0 / _raw_fx)["fiyat"]
 _beklenen = 10.5 * _live_cs + 2 * float(_kr["price_eur"]) * 1.10 + 100 * _live_fx
 _mt = {m.label: m.value for m in at.metric}
-ok(not at.exception and _mt[I.t("pf_total_value", "tr")] == I.sayi(_beklenen, 2, "tr"), f"portfoyum: kripto (Bitvavo) ve doviz (ters parite) de anlik fiyata gore ({_mt.get(I.t('pf_total_value', 'tr'))} beklenen {I.sayi(_beklenen, 2, 'tr')})")
+ok(not at.exception and _ft(at, "deger") == I.sayi(_beklenen, 2, "tr"), f"portfoyum: kripto (Bitvavo) ve doviz (ters parite) de anlik fiyata gore ({_ft(at, 'deger')} beklenen {I.sayi(_beklenen, 2, 'tr')})")
 _DC.kripto_toplu = lambda: {}
 at.run()
 _beklenen2 = 10.5 * _live_cs + 2 * float(_kr["price_eur"]) + 100 * _live_fx
 _mt = {m.label: m.value for m in at.metric}
-ok(not at.exception and _mt[I.t("pf_total_value", "tr")] == I.sayi(_beklenen2, 2, "tr"), "portfoyum: kripto kaynagi yanit vermezse o varlik gunluk kapanisla kalir, digerleri anlik")
+ok(not at.exception and _ft(at, "deger") == I.sayi(_beklenen2, 2, "tr"), "portfoyum: kripto kaynagi yanit vermezse o varlik gunluk kapanisla kalir, digerleri anlik")
 _DC.kripto_toplu = _k0
 for _r in _PF.listele(DSN, uid)["id"].tolist()[1:]:
     _PF.sil(DSN, uid, int(_r))
@@ -525,7 +535,7 @@ _nk0 = _PF.nakit_hesapla(_PF.sermaye_listele(DSN, uid), _acik, _PF.satislar(DSN,
 ok(any(x.value == I.t("cap_title", "tr") for x in at.subheader) and _mt[I.t("cap_m_net", "tr")] == I.sayi(0.0, 2, "tr") and _mt[I.t("cap_m_cash", "tr")] == I.sayi(_nk0, 2, "tr") and _nk0 < 0, f"sermaye: bolum gorunur; kayit yokken nakit = -alimlar ({_nk0})")
 ok(any(I.t("cap_neg_warn", "tr", tutar=I.sayi(-_nk0, 2, "tr")) in w.value for w in at.warning), "sermaye: negatif nakit uyarisi, eksik tutar yazar")
 ok(any(I.t("cap_empty", "tr") in c.value for c in at.caption), "sermaye: kayit yokken bos durum mesaji")
-_deger = _sayi(_mt[I.t("pf_total_value", "tr")])
+_deger = _sayi(_ft(at, "deger"))
 ok(abs(_sayi(_mt[I.t("cap_m_wealth", "tr")]) - (_nk0 + _deger)) < 0.011 and abs(_sayi(_mt[I.t("cap_m_pl", "tr")]) - (_nk0 + _deger)) < 0.011, "sermaye: toplam servet = nakit + varlik degeri; net sermaye 0 iken K/Z = servet")
 at.text_input(key="cap_tutar").set_value("0")
 [b for b in at.button if b.key == "cap_kaydet_btn"][0].click().run()

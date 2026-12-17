@@ -767,3 +767,7 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - Metrikler: Net yatirilan sermaye, Kullanilabilir nakit, Guncel varlik degeri (canli fiyatli, fiyati bulunamayan pozisyon hariç), Toplam servet = nakit + varlik, Toplam K/Z = servet - net sermaye (= acik K/Z + gerceklesen net K/Z; test edildi) ve yuzdesi net sermayeye gore.
 - Hareket gecmisi: acilir bolum, satir secip Sil (onayli).
 - Test: test_de_portfoy 79/79, test_ekran 360/360 (ekleme/dogrulama, cekme, silme, negatif nakit ve tek tik duzeltme, 3 dil), test_de_auth 39/39.
+
+## toplam-portfoy-degeri (17 Aralik 2026)
+- Portfoyum tablosunun altindaki 4 ozet kutusu kaldirildi; yerine TV'deki gibi sutunlara hizali "TOPLAM PORTFOY DEGERI" satiri geldi (toplam maliyet, deger, K/Z, K/Z %; K/Z % agirlikli = toplam K/Z / toplam maliyet, satir ortalamasi degil). Hiza icin tablo sutunlarina sabit piksel genislik verildi (`pf_gen`) ve altindaki satir ayni CSS izgarasini kullanir (TV'deki yontem: 33 px onay kutusu + sutun genisligi + esit ek pay). Genis ekranda sutunlarin altina oturur; dar ekranda tablo yatay kayarken satir sabit kalir (bilinen sinir).
+- Testler satir degerlerini `data-k` etiketlerinden okur (`_ft`).

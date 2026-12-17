@@ -420,6 +420,7 @@ _M = {
     "cap_del_confirm": ('Bu sermaye hareketi silinsin mi?', 'Diese Kapitalbewegung löschen?', 'Delete this capital movement?'),
     "cap_del_yes": ('Evet, sil', 'Ja, löschen', 'Yes, delete'),
     "cap_ok_deleted": ('Sermaye hareketi silindi.', 'Kapitalbewegung gelöscht.', 'Capital movement deleted.'),
+    "pf_footer_label": ('TOPLAM PORTFÖY DEĞERİ', 'GESAMTWERT DES PORTFOLIOS', 'TOTAL PORTFOLIO VALUE'),
     "bud_col_cat": ("Kategori", "Kategorie", "Category"),
     "bud_col_trs": ('Trend-Risk', 'Trend-Risiko', 'Trend-Risk'),
     "bud_col_r3": ('3A %', '3M %', '3M %'),

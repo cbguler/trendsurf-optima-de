@@ -1809,17 +1809,33 @@ def sayfa_portfolio():
         t("bud_col_opt"): d["skor"].map(lambda v: n(v, 1) if v == v else ""), t("bud_col_trs"): d["tr_puan"].map(lambda v: n(v, 1) if v == v else ""),
         t("col_signal"): d["sinyal"].map(sinyal_etiket)})
     sag = ("pf_col_qty", "pf_col_cost", "pf_col_now", "pf_col_value", "pf_col_pl", "pf_col_plpct", "bud_col_opt", "bud_col_trs")
-    ayar = {t(k): st.column_config.TextColumn(t(k), alignment="right") for k in sag}
-    ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), alignment="center")
+    # Sabit piksel sutun genislikleri: alttaki TOPLAM PORTFOY DEGERI satiri ayni izgarayla sutunlarin hizasina oturur (Turkiye uygulamasindaki yontem)
+    pf_gen = (("col_ticker", 70), ("col_name", 150), ("pf_col_type", 60), ("pf_col_date", 85), ("pf_col_qty", 70), ("pf_col_cost", 80), ("pf_col_now", 80), ("pf_col_value", 85),
+              ("pf_col_pl", 75), ("pf_col_plpct", 70), ("bud_col_opt", 65), ("bud_col_trs", 70), ("col_signal", 65))
+    ayar = {t(k): st.column_config.TextColumn(t(k), alignment="right" if k in sag else "center" if k == "col_signal" else "left", width=w) for k, w in pf_gen}
     sec_i = tablo_sec_ayarli(tablo_goster(goster), "portfoy", ayar, yukseklik=min(380, 35 * (len(goster) + 1) + 3))
     fiyatli = d[d["price_eur"].notna()]
     maliyet_t, deger_t = float(fiyatli["maliyet"].sum()), float(fiyatli["deger"].sum())
     kz_t = deger_t - maliyet_t
-    m = st.columns(4)
-    m[0].metric(t("pf_total_cost"), n(maliyet_t))
-    m[1].metric(t("pf_total_value"), n(deger_t))
-    m[2].metric(t("pf_total_pl"), n(kz_t))
-    m[3].metric(t("pf_col_plpct"), pc((deger_t / maliyet_t - 1) * 100) if maliyet_t > 0 else "-")
+    kz_pct_t = (deger_t / maliyet_t - 1) * 100 if maliyet_t > 0 else None
+    renk = "#27ae60" if kz_t >= 0 else "#e74c3c"
+    hucre = "min-width:0;white-space:nowrap;padding:0 8px;text-align:right;"
+    govde = lambda renk_, v, k: f"<b data-k='{k}' style='font-size:14px;color:{renk_};'>{v}</b>"
+    ham = [w for _, w in pf_gen]
+    ek = lambda f: "33px " + " ".join(f"calc({w}px + {f})" for w in ham)
+    esik = 33 + sum(ham) + 2
+    izgara = (f"grid-template-columns:{ek(f'max(0px, (100% - {esik}px) / {len(ham)})')};"
+              f"grid-template-columns:{ek(f'max(0px, round(down, (100% - {esik}px) / {len(ham)}, 1px))')};")
+    # izgara sutunlari: 1 = onay kutusu, sonra veri sutunlari (Kod=2 ... Maliyet=7, Guncel=8, Deger=9, K/Z=10, K/Z %=11)
+    st.markdown(
+        "<div style='border-top:2px solid #2c3e6b;padding-top:6px;margin-top:-6px;'></div>"
+        f"<div style='display:grid;{izgara}padding:2px 0 8px 0;overflow:hidden;'>"
+        f"<div style='grid-column:1 / span 5;min-width:0;white-space:nowrap;padding:0 8px;text-align:left;'><b style='font-size:13px;color:#6c7a9c;'>{t('pf_footer_label')}</b></div>"
+        f"<div style='grid-column:7;{hucre}'>{govde('#1b2a4a', n(maliyet_t), 'maliyet')}</div>"
+        f"<div style='grid-column:9;{hucre}'>{govde('#1b2a4a', n(deger_t), 'deger')}</div>"
+        f"<div style='grid-column:10;{hucre}'>{govde(renk, ('+' if kz_t > 0 else '') + n(kz_t), 'kz')}</div>"
+        f"<div style='grid-column:11;{hucre}'>{govde(renk, pc(kz_pct_t) + '%' if kz_pct_t is not None else '-', 'kzpct')}</div>"
+        "</div>", unsafe_allow_html=True)
     if len(fiyatli) < len(d):
         st.caption(t("pf_no_price"))
     if sec_i is None:
