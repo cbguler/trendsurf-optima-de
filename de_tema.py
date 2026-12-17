@@ -26,6 +26,8 @@ h1{font-size:26px!important;} h2{font-size:20px!important;} h3{font-size:16px!im
 
 RENK_CIZGI = "#2c3e6b"
 RENK_HACIM = "#9db4d8"
+RENK_HACIM_ARTI = "#3b7dd8"      # hacim cubugu: yukselen gun (kapanis >= acilis), Turkiye uygulamasiyla ayni
+RENK_HACIM_EKSI = "#1b2a4a"      # dusen gun (lacivert)
 RENK_ARTI = "#1a7a3a"
 RENK_EKSI = "#b71c1c"
 
@@ -49,3 +51,15 @@ CSS_OTO_GIZLE = """<style>
 [data-testid="stSidebar"]:hover{min-width:300px!important;max-width:300px!important;overflow:visible!important;}
 }
 </style>"""
+
+
+def hacim_renkleri(referans, kapanis):
+    """Hacim cubuklari icin renk listesi: kapanis >= referans (mum icin acilis, cizgi grafikte onceki kapanis) ise mavi, dusukse lacivert; veri bos/eksikse mavi."""
+    cikti = []
+    for r, k in zip(referans, kapanis):
+        try:
+            dusen = float(k) < float(r)
+        except (TypeError, ValueError):
+            dusen = False
+        cikti.append(RENK_HACIM_EKSI if dusen else RENK_HACIM_ARTI)
+    return cikti

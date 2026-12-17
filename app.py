@@ -537,7 +537,7 @@ def mum_paneli(iid, para, anahtar, ad=None, yahoo=None, ters=False):
         for seri, bad, bk in ((ust, t("chart_boll_up"), "boll_up"), (alt, t("chart_boll_lo"), "boll_lo")):     # iki bant ayri adla: imlec kutusunda hangisi oldugu belli olur
             fig.add_trace(go.Scatter(x=xs, y=seri.to_numpy()[kes], mode="lines", name=bad, line=dict(color="#7f9cc9", width=1, dash="dot"), hovertemplate=hv(bk, bad)), row=1, col=1)
     if hacim_var:
-        fig.add_trace(go.Bar(x=xs, y=ac["volume"], name=t("chart_volume"), marker_color=T.RENK_HACIM), row=2, col=1)
+        fig.add_trace(go.Bar(x=xs, y=ac["volume"], name=t("chart_volume"), marker=dict(color=T.hacim_renkleri(ac["open"], ac["close"])), opacity=0.75, showlegend=False), row=2, col=1)    # yukselen gun mavi, dusen gun lacivert (TV ile ayni)
     sira = 3 if hacim_var else 2
     if rsi_ac:
         fig.add_trace(go.Scatter(x=xs, y=rsi.to_numpy()[kes], mode="lines", name=t("ind_rsi"), line=dict(color=T.RENK_CIZGI, width=1.3), hovertemplate=hv("rsi", t("ind_rsi"))), row=sira, col=1)
@@ -576,7 +576,7 @@ def fiyat_grafigi(iid, para, anahtar, ad=None):
     fig = make_subplots(rows=2 if hacim_var else 1, cols=1, shared_xaxes=True, row_heights=[0.78, 0.22] if hacim_var else [1.0], vertical_spacing=0.03)
     fig.add_trace(go.Scatter(x=g["d"], y=g["close"], mode="lines", name=(str(ad)[:48] if ad else t("chart_price")), line=dict(color=T.RENK_CIZGI, width=1.8)), row=1, col=1)
     if hacim_var:
-        fig.add_trace(go.Bar(x=g["d"], y=g["volume"], name=t("chart_volume"), marker_color=T.RENK_HACIM), row=2, col=1)
+        fig.add_trace(go.Bar(x=g["d"], y=g["volume"], name=t("chart_volume"), marker=dict(color=T.hacim_renkleri(g["close"].shift(1).fillna(g["close"]), g["close"])), opacity=0.75), row=2, col=1)    # onceki kapanisa gore artan mavi, azalan lacivert
     fig.update_xaxes(hoverformat=HOVER_TARIH.get(L, "%d.%m.%Y"))
     fig.update_layout(height=430 if hacim_var else 340, margin=dict(l=10, r=10, t=10, b=10), showlegend=False, paper_bgcolor="#f0f4f8", plot_bgcolor="#ffffff",
                       hovermode="x unified")

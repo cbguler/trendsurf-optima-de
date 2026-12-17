@@ -194,6 +194,9 @@ ok(src.count("yorum_blogu(") == 3 and "def yorum_blogu" in src, "Grafigi Yorumla
 ok(all(I.t(k, d) for k in ("yorum_btn", "yorum_loading") for d in ("tr", "de", "en")), "Grafigi Yorumla: dugme ve bekleme metni 3 dilde")
 ok(src.count("hovertemplate=hv(") >= 7 and all(I.t("chart_info_" + k, d) for k in ("ma20", "ma50", "boll_up", "boll_lo", "rsi", "macd", "macd_sig", "macd_hist") for d in ("tr", "de", "en")), "grafik imlec kutusu: gosterge aciklamalari 3 dilde ve tum cizgilerde")
 ok("for seri, ad in" not in src, "Bollinger dongusu grafik adini (ad) ezmez (Grafigi Yorumla basligi)")
+import de_tema as _T
+ok(_T.hacim_renkleri([10, 10, 10, None, 5], [11, 9, 10, 3, float("nan")]) == [_T.RENK_HACIM_ARTI, _T.RENK_HACIM_EKSI, _T.RENK_HACIM_ARTI, _T.RENK_HACIM_ARTI, _T.RENK_HACIM_ARTI] and _T.RENK_HACIM_ARTI != _T.RENK_HACIM_EKSI, "hacim renkleri: kapanis>=referans mavi, dusuk lacivert, eksik veri mavi")
+ok('marker=dict(color=T.hacim_renkleri(ac["open"], ac["close"]))' in src and 'T.hacim_renkleri(g["close"].shift(1).fillna(g["close"]), g["close"])' in src, "hacim cubuklari mum grafiginde acilis/kapanisa, cizgi grafikte onceki kapanisa gore renklenir")
 ok("de_yorum" in src and "aralik = MUM.goster(" in src, "Grafigi Yorumla: gorunen aralik bilesenden alinir")
 bil = open("de_mum_bilesen/index.html", encoding="utf-8").read()
 ok("xAraligi" in bil and "ayar.varsayilan_gun !== sonGun" in bil and "setComponentValue" in bil, "bilesen: tum x eksenlerine aralik, donem degisimi pencereyi gunceller, aralik bildirilir")
