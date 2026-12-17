@@ -1069,8 +1069,8 @@ _IPO_CSS = """
 <style>
 .ipo-wrap { width:100%; max-height:640px; overflow-y:auto; overflow-x:hidden; border:1px solid #e3e7ec; border-radius:6px; }
 table.ipo-tablo { width:100%; border-collapse:collapse; table-layout:fixed; font-size:13.5px; }
-table.ipo-tablo th { position:sticky; top:0; z-index:1; background:#0d2b4e; color:#fff; text-align:center; padding:8px 4px; font-weight:600; font-size:12.5px; line-height:1.3; white-space:normal; }
-table.ipo-tablo td { padding:7px 6px; border-bottom:1px solid #e3e7ec; color:#1a1a1a; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+table.ipo-tablo th { position:sticky; top:0; z-index:1; background:#0d2b4e !important; color:#ffffff !important; text-align:center; padding:8px 4px; font-weight:600; font-size:12.5px; line-height:1.3; white-space:normal; border:0 !important; }
+table.ipo-tablo td { padding:7px 6px; border:0 !important; border-bottom:1px solid #e3e7ec !important; color:#1a1a1a; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 table.ipo-tablo tr:nth-child(even) td { background:#f7f9fb; }
 /* Telefon/dar ekran: sutunlar fiziksel olarak sigmaz; yalniz burada yatay kaydirma acilir (masaustunde yok). */
 @media (max-width: 820px) {
@@ -1112,7 +1112,7 @@ def _ipo_tablo_html(d):
 
     def bos(v):
         return v is None or (isinstance(v, float) and pd.isna(v)) or v is pd.NaT or str(v) == ""
-    thead = "".join(f'<th style="width:{w}%;" title="{_h.escape(t(ip) if ip else "")}">{_iki_satir(t(bk) if bk not in ("RSI",) else bk)}</th>' for _a, bk, w, _h2, _tu, ip in _IPO_SUTUNLAR)
+    thead = "".join(f'<th style="width:{w}%;background:#0d2b4e;color:#ffffff;border:0;text-align:center;" title="{_h.escape(t(ip) if ip else "")}">{_iki_satir(t(bk) if bk not in ("RSI",) else bk)}</th>' for _a, bk, w, _h2, _tu, ip in _IPO_SUTUNLAR)
     satirlar = []
     for _, r in d.iterrows():
         hucre = []
@@ -1147,7 +1147,7 @@ def _ipo_tablo_html(d):
             else:
                 ic = f'<a href="{_h.escape(str(v))}" target="_blank" rel="noopener">{_h.escape(t("ipo_d_link_kisa"))}</a>' if isinstance(v, str) and v.startswith("http") else ""
             tt = f' title="{_h.escape(ipucu)}"' if ipucu else ""
-            hucre.append(f'<td{tt} style="text-align:{hiza};{stil}">{ic}</td>')
+            hucre.append(f'<td{tt} style="text-align:{hiza};border:0;border-bottom:1px solid #e3e7ec;{stil}">{ic}</td>')
         satirlar.append("<tr>" + "".join(hucre) + "</tr>")
     return _IPO_CSS + '<div class="ipo-wrap"><table class="ipo-tablo"><thead><tr>' + thead + "</tr></thead><tbody>" + "".join(satirlar) + "</tbody></table></div>"
 
