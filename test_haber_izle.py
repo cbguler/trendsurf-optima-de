@@ -53,6 +53,27 @@ kontrol(r["tr"] == (None, "[en>tr] iyi ozet") and r["de"] == (None, "[en>de] iyi
 r = H.cevir_madde(lambda k, h: (_ for _ in ()).throw(RuntimeError("yok")), "de", "x", "y")
 kontrol(r == {"tr": (None, None), "en": (None, None)}, "cevir_madde: cevirici kurulamazsa her sey None, hata firlatmaz")
 
+# ---- gemini_toplu ----
+class SahteYanit:
+    def __init__(self, kod, govde): self.status_code, self._g = kod, govde
+    def json(self): return self._g
+
+
+def _yanit(metin): return SahteYanit(200, {"candidates": [{"content": {"parts": [{"text": metin}]}}]})
+
+
+gor = {}
+def istek_iyi(url, headers=None, json=None, timeout=None):
+    gor["anahtar_basliga"] = headers.get("x-goog-api-key"); gor["url"] = url; gor["istem"] = json["contents"][0]["parts"][0]["text"]
+    return _yanit('```json\n{"t": {"1": {"title": "Baslik bir", "summary": "Ozet bir"}, "2": {"title": "Baslik iki", "summary": "uydurma ozet"}}}\n```')
+r = H.gemini_toplu([("u1", "T1", "S1"), ("u2", "T2", "")], "tr", "ANAHTAR", istek_iyi)
+kontrol(r == {"u1": ("Baslik bir", "Ozet bir"), "u2": ("Baslik iki", None)}, f"gemini_toplu: json ayristirilir, ozeti olmayana ozet uydurulmaz ({r})")
+kontrol(gor["anahtar_basliga"] == "ANAHTAR" and "ANAHTAR" not in gor["url"] and "Turkish" in gor["istem"], "gemini_toplu: anahtar yalniz basliktadir (URL'de yok), hedef dil istemde")
+kontrol(H.gemini_toplu([("u", "T", "")], "tr", "K", lambda *a, **k: SahteYanit(429, {})) == {}, "gemini_toplu: 429 -> bos")
+kontrol(H.gemini_toplu([("u", "T", "")], "tr", "K", lambda *a, **k: _yanit("json degil")) == {}, "gemini_toplu: bozuk cevap -> bos")
+kontrol(H.gemini_toplu([("u", "T", "")], "tr", "K", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("ag"))) == {}, "gemini_toplu: ag hatasi -> bos")
+kontrol(H.gemini_toplu([("u", "T", "")], "tr", None) == {} and H.gemini_toplu([], "tr", "K") == {}, "gemini_toplu: anahtar veya madde yoksa istek atilmaz")
+
 DSN = os.environ.get("EKRAN_TEST_DSN", "")
 if not DSN:
     print("ATLANDI: EKRAN_TEST_DSN tanimli degil (DB testleri)")
@@ -90,6 +111,22 @@ else:
         H.cevir_bekleyenler(cur, simdi, 50, Sahte)
     cur.execute("select translate_tries from news_feed where url = 'https://ex.de/bozuk'")
     kontrol(cur.fetchone()[0] == 3, "ceviri akisi: cevrilemeyen madde en cok 3 kez denenir")
+    # gemini yolu: anahtar varsa toplu cevirir, eksik kalan tek tek cevirmene duser
+    cur.execute("delete from news_feed")
+    execute_values(cur, "insert into news_feed (url, source, lang, published, fetched_at, title, summary) values %s",
+                   [("https://ex.de/g1", "K", "de", simdi, simdi, "Titel 1", "Zusammenfassung 1"), ("https://ex.de/g2", "K", "en", simdi - dt.timedelta(minutes=1), simdi, "Title 2", "")])
+    def gem(url, headers=None, json=None, timeout=None):
+        istem = json["contents"][0]["parts"][0]["text"]
+        if "German" in istem:
+            return SahteYanit(500, {})  # Almanca hedef: Gemini hatasi -> tek tek cevirmene dusmeli
+        if "Turkish" in istem:
+            return _yanit('{"t": {"1": {"title": "G-tr 1", "summary": "G-tr ozet 1"}, "2": {"title": "G-tr 2", "summary": ""}}}')
+        return _yanit('{"t": {"1": {"title": "G-en 1", "summary": "G-en sum 1"}}}')  # Ingilizce hedef: yalniz Almanca madde (1) icin, 2. zaten Ingilizce
+    den, al = H.cevir_bekleyenler(cur, simdi, 50, Sahte, "K", gem)
+    cur.execute("select url, title_tr, summary_tr, title_de, title_en from news_feed order by url")
+    g = {x[0]: x[1:] for x in cur.fetchall()}
+    kontrol(g["https://ex.de/g1"] == ("G-tr 1", "G-tr ozet 1", None, "G-en 1"), f"gemini yolu: TR ve EN toplu gelir ({g['https://ex.de/g1']})")
+    kontrol(g["https://ex.de/g2"][0] == "G-tr 2" and g["https://ex.de/g2"][2] == "[en>de] Title 2", f"gemini yolu: Almanca hedefte Gemini hata verince tek tek cevirmen devreye girer ({g['https://ex.de/g2']})")
     cur.execute("drop schema haberlertest cascade")
 
 print(f"\n{ok}/{n} TAMAM")

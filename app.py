@@ -34,7 +34,7 @@ st.set_page_config(page_title="TrendSurf Optima - DE", page_icon="favicon.png", 
 st.markdown(T.CSS, unsafe_allow_html=True)
 st.markdown(T.CSS_KENAR, unsafe_allow_html=True)
 
-SAYFALAR_TEMEL = ["home", "portfolio", "stocks", "funds", "metals", "crypto", "fx", "ipo", "dividends", "settings"]
+SAYFALAR_TEMEL = ["home", "portfolio", "stocks", "funds", "metals", "crypto", "fx", "ipo", "news", "dividends", "settings"]
 HOVER_TARIH = {"tr": "%d.%m.%Y", "de": "%d.%m.%Y", "en": "%b %d, %Y"}
 DONEMLER = {"p_1m": 30, "p_3m": 90, "p_6m": 180, "p_1y": 365, "p_5y": 1825, "p_max": 3700}
 MUM_DONEMLER = {"p_3m": 90, "p_6m": 180, "p_1y": 365, "p_2y": 730}
@@ -70,6 +70,8 @@ def c_temettu_liste(u): return V.temettu_listesi(u)
 def c_takvim(u): return V.temettu_takvimi(u)
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_ipo(u): return V.ipo_listesi(u)
+@st.cache_data(ttl=120, show_spinner=False)
+def c_haber(u, saat): return V.haber_akisi(u, saat)
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_skorlar(u): return V.skorlar(u)
 @st.cache_data(ttl=86400, show_spinner=False)
@@ -1200,6 +1202,65 @@ def _ipo_kutu_html():
     return box
 
 
+def sayfa_news():
+    import html as _h
+    st.title(t("news_title"))
+    st.caption(t("news_note"))
+    secenek = {24: t("news_h24"), 48: t("news_h48"), 168: t("news_h168")}
+    saat = st.radio(t("news_hours"), list(secenek), index=1, format_func=lambda k: secenek[k], horizontal=True, key="news_saat")
+    d, kaynak = c_haber(URL, saat)
+    if d.empty:
+        c_haber.clear()
+        d, kaynak = V.haber_akisi(URL, saat)
+    if d.empty:
+        st.info(t("news_none")); return
+    d = d.copy()
+    d["published"] = pd.to_datetime(d["published"], utc=True)
+    simdi = pd.Timestamp.now(tz="UTC")
+    kaynaklar = sorted(d["source"].unique())
+    c1, c2 = st.columns([2, 1])
+    ara = c2.text_input(t("news_search"), key="news_ara")
+    secili = c1.multiselect(t("news_src_filter"), kaynaklar, default=[], placeholder=t("news_all_src"), key="news_kaynak")
+    x = d[d["source"].isin(secili or kaynaklar)]
+    if ara:
+        a = ara.strip().lower()
+        x = x[x["title"].str.lower().str.contains(a, regex=False) | x["title_" + L].fillna("").str.lower().str.contains(a, regex=False)]
+    def _once(ts):
+        dk = max(int((simdi - ts).total_seconds() // 60), 0)
+        return t("news_ago_min", n=dk) if dk < 60 else t("news_ago_h", n=dk // 60) if dk < 1440 else t("news_ago_d", n=dk // 1440)
+    m1, m2, m3 = st.columns(3)
+    m1.metric(t("news_m_items"), n(len(x), 0))
+    if not kaynak.empty:
+        sinir = simdi - pd.Timedelta(minutes=45)
+        calisan = kaynak[pd.to_datetime(kaynak["last_ok"], utc=True) >= sinir]
+        m2.metric(t("news_m_sources"), f"{len(calisan)} / {len(kaynak)}")
+    if not x.empty:
+        m3.metric(t("news_m_latest"), _once(x["published"].max()))
+    if x.empty:
+        st.info(t("news_none")); return
+    goster = st.session_state.get("news_n", 60)
+    st.caption(t("news_shown", n=min(goster, len(x)), total=len(x)))
+    yerel = {"tr": "Europe/Istanbul", "de": "Europe/Berlin", "en": "Europe/London"}[L]
+    parcalar = []
+    for _, r in x.head(goster).iterrows():
+        b, o, cev = V.haber_goster(r, L)
+        zaman = r["published"].tz_convert(yerel).strftime("%d.%m.%Y %H:%M")
+        not_ = t("news_translated") if cev else t("news_orig_" + r["lang"]) if cev is None else ""
+        alt = " &middot; ".join(p for p in (_h.escape(r["source"]), zaman, _once(r["published"]), _h.escape(not_)) if p)
+        parcalar.append(f'<div style="margin:0 0 14px 0"><a href="{_h.escape(r["url"], quote=True)}" target="_blank" rel="noopener noreferrer" '
+                        f'style="font-weight:600;text-decoration:none">{_h.escape(b)}</a>'
+                        + (f'<div style="font-size:0.92em;margin-top:2px">{_h.escape(o)}</div>' if o else "")
+                        + f'<div style="font-size:0.8em;opacity:0.65;margin-top:2px">{alt}</div></div>')
+    st.markdown("".join(parcalar), unsafe_allow_html=True)
+    if len(x) > goster and st.button(t("news_more"), key="news_daha"):
+        st.session_state["news_n"] = goster + 60; st.rerun()
+    if not kaynak.empty:
+        kapali = kaynak[pd.to_datetime(kaynak["last_ok"], utc=True).isna() | (pd.to_datetime(kaynak["last_ok"], utc=True) < simdi - pd.Timedelta(minutes=45))]
+        if len(kapali):
+            st.warning(t("news_down", liste=", ".join(kapali["source"])))
+        st.caption(t("news_footer", liste=", ".join(kaynak["source"])))
+
+
 def sayfa_ipo():
     st.title(t("ipo_title"))
     f = c_ipo(URL)
@@ -1610,7 +1671,7 @@ def sayfa_portfolio():
 
 
 BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10, "trend_risk")
-{"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "ipo": sayfa_ipo, "fx": sayfa_fx, "settings": sayfa_settings, "portfolio": sayfa_portfolio, "admin": sayfa_admin}[sayfa]()
+{"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "ipo": sayfa_ipo, "news": sayfa_news, "fx": sayfa_fx, "settings": sayfa_settings, "portfolio": sayfa_portfolio, "admin": sayfa_admin}[sayfa]()
 
 if YONETICI:                                   # Turkiye uygulamasindaki gibi: kenar cubugunun en altinda Admin Paneli dugmesi
     with st.sidebar:

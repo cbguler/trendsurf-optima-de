@@ -55,7 +55,7 @@ except Exception:
     ok(True, "salt okunur oturum yazmayi reddeder")
 os.environ["NEON_DB_URL"] = DSN
 for dil in ("tr", "de", "en"):
-    for sayfa in ("home", "stocks", "funds", "metals", "crypto", "dividends", "ipo", "fx", "admin"):
+    for sayfa in ("home", "stocks", "funds", "metals", "crypto", "dividends", "ipo", "news", "fx", "admin"):
         at = AppTest.from_file("app.py", default_timeout=60)
         at.session_state["dil"] = dil
         at.run()
@@ -313,6 +313,41 @@ at.text_input(key="ipo_ara").set_value("Evren Disi").run()
 ok(not at.exception and _ipo_tablo(at)[2] == ["Demo Evren Disi SE"], "halka arz: arama kutusu sirket adina gore daraltir")
 at.text_input(key="ipo_ara").set_value("yokboyleBirSey").run()
 ok(not at.exception and _ipo_tablo(at)[2] == [], "halka arz: eslesme yoksa bos liste, hata yok")
+
+_ns = pd.Series({"lang": "de", "title": "T", "summary": float("nan"), "title_tr": float("nan"), "summary_tr": None, "title_en": " E ", "summary_en": float("nan")})
+ok(V.haber_goster(_ns, "tr") == ("T", "", None) and V.haber_goster(_ns, "en") == ("E", "", True) and V.haber_goster(_ns, "de") == ("T", "", False), "haber_goster: NaN/None alanlar bos metin sayilir, ceviri yoksa orijinal (None)")
+# Haberler sayfasi (news_feed): secili dile gore baslik/ozet, ceviri yoksa orijinal + not, 48 saat disi haber gorunmez, kaynak durumu
+def _haber_html(at): return " ".join(x.value for x in at.markdown if "rel=\"noopener noreferrer\"" in x.value)
+for _dil in ("tr", "de", "en"):
+    at = AppTest.from_file("app.py", default_timeout=60)
+    at.session_state["dil"] = _dil
+    at.run()
+    at.sidebar.radio[0].set_value("news").run()
+    _h = _haber_html(at)
+    ok(not at.exception and I.t("news_title", _dil) == at.title[0].value, f"haberler {_dil}: sayfa acilir, baslik dogru")
+    ok("Demo drei Tage alt" not in _h and "Demo Zinsen" in _h or "Demo faizler" in _h or "Demo rates" in _h, f"haberler {_dil}: 48 saat disindaki haber gorunmez")
+    ok(_h.count("<a href=") == 3, f"haberler {_dil}: 48 saat icindeki 3 haber listelenir ({_h.count('<a href=')})")
+    ok('href="https://example.invalid/h1"' in _h and 'target="_blank"' in _h, f"haberler {_dil}: baslik kaynaga yeni sekmede acilan link")
+    ok(len(at.metric) == 3 and at.metric[0].value == "3" and at.metric[1].value == "2 / 3", f"haberler {_dil}: ozet kutulari (3 haber, 2/3 calisan kaynak) {[m.value for m in at.metric]}")
+    ok(any("Demo Eski" in w.value for w in at.warning), f"haberler {_dil}: yanit vermeyen kaynak uyarisi")
+    if _dil == "tr":
+        ok("Demo faizler yukseliyor" in _h and "Demo ozet bir" in _h and "Demo Zinsen" not in _h, "haberler tr: Almanca haber Turkce baslik ve ozetle")
+        ok("Demo petrol fiyatlari dusuyor" in _h, "haberler tr: Ingilizce haber Turkce cevirisiyle")
+        ok("Demo Ohne Uebersetzung" in _h and I.t("news_orig_de", "tr") in _h, "haberler tr: cevirisi olmayan haber orijinalinde ve not dusulur")
+    if _dil == "de":
+        ok("Demo Zinsen steigen" in _h and "Demo Zusammenfassung eins" in _h, "haberler de: Almanca haber orijinal haliyle, 'uebersetzt' notu yok")
+        ok("Demo oil prices fall" in _h and I.t("news_orig_en", "de") in _h, "haberler de: Almanca cevirisi olmayan Ingilizce haber orijinalinde ve not dusulur")
+    if _dil == "en":
+        ok("Demo rates rise" in _h and "Demo summary one" in _h and "Demo oil prices fall" in _h, "haberler en: Almanca haber Ingilizce cevirisiyle, Ingilizce haber orijinal")
+at.text_input(key="news_ara").set_value("petrol").run()
+ok(not at.exception and _haber_html(at).count("<a href=") == 0, "haberler: arama yalniz SECILI dildeki basliga bakar (en dilinde 'petrol' bulunmaz)")
+at.text_input(key="news_ara").set_value("oil").run()
+ok(not at.exception and _haber_html(at).count("<a href=") == 1, "haberler: arama kutusu basliga gore daraltir")
+at.text_input(key="news_ara").set_value("").run()
+at.radio(key="news_saat").set_value(168).run()
+ok(not at.exception and _haber_html(at).count("<a href=") == 4, "haberler: 7 gun secilince 3 gunluk (ozetsiz) haber de gelir; kaynak secimi genisleyen aralikla takilmaz")
+at.multiselect(key="news_kaynak").set_value(["Demo BBC"]).run()
+ok(not at.exception and _haber_html(at).count("<a href=") == 1, "haberler: kaynak filtresi secilen kaynakla daraltir")
 
 # Animasyonlu logo: dosya var, 3 dongulu animasyonlu WebP; ilk SURE saniyede animasyon, sonra normal logo
 import de_logo as LG

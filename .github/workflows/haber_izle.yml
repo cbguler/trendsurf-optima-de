@@ -29,4 +29,6 @@ jobs:
       - run: python haber_izle.py
         env:
           NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}      # istege bagli: varsa toplu, kaliteli ceviri (ucretsiz kota)
+          MYMEMORY_EMAIL: ${{ secrets.MYMEMORY_EMAIL }}      # istege bagli: MyMemory gunluk kotasini artirir
           YAZ: ${{ (github.event_name == 'schedule' || github.event.inputs.yaz == 'true') && '1' || '0' }}

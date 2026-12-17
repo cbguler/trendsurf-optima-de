@@ -159,6 +159,23 @@ def yukle(dsn, seed=7):
     cur.execute(_AD.SEMA_SQL)
     execute_values(cur, "insert into ipo_degerleme (kayit_id, graham, carpan, donem, para, sektor, medyan_carpan, esdeger_sayisi, neden, hesaplandi) values %s",
                    [("9001", 20.0, 30.0, _gun(600), "EUR", "Industrials", 7.5, 109, "ok", bugun), ("9002", 15.0, None, _gun(700), "EUR", "Technology", None, None, "carpan bos", bugun)])
+    # Haber akisi (haber_izle.py'nin tablolari): 1) Almanca, tr+en cevirili; 2) Ingilizce, yalniz tr cevirili (de yok); 3) Almanca, cevirisiz; 4) Turkce; 5) 3 gun once
+    import haber_izle as _HI
+    cur.execute("drop table if exists news_feed"); cur.execute("drop table if exists news_source_status")
+    cur.execute(_HI.SEMA_SQL)
+    _s = lambda **k: (k["url"], k["kaynak"], k["lang"], k["pub"], bugun, k["b"], k.get("o"), k.get("btr"), k.get("otr"), k.get("bde"), k.get("ode"), k.get("ben"), k.get("oen"))
+    import datetime as _dt
+    _simdi = _dt.datetime.now(_dt.timezone.utc)
+    execute_values(cur, "insert into news_feed (url, source, lang, published, fetched_at, title, summary, title_tr, summary_tr, title_de, summary_de, title_en, summary_en) values %s", [
+        _s(url="https://example.invalid/h1", kaynak="Demo Handelsblatt", lang="de", pub=_simdi - _dt.timedelta(minutes=5), b="Demo Zinsen steigen", o="Demo Zusammenfassung eins",
+           btr="Demo faizler yukseliyor", otr="Demo ozet bir", ben="Demo rates rise", oen="Demo summary one"),
+        _s(url="https://example.invalid/h2", kaynak="Demo BBC", lang="en", pub=_simdi - _dt.timedelta(minutes=30), b="Demo oil prices fall", o="Demo summary two",
+           btr="Demo petrol fiyatlari dusuyor", otr="Demo ozet iki"),
+        _s(url="https://example.invalid/h3", kaynak="Demo Handelsblatt", lang="de", pub=_simdi - _dt.timedelta(hours=2), b="Demo Ohne Uebersetzung", o="Demo ohne"),
+        _s(url="https://example.invalid/h4", kaynak="Demo Eski", lang="de", pub=_simdi - _dt.timedelta(days=3), b="Demo drei Tage alt", o=None),
+    ])
+    execute_values(cur, "insert into news_source_status (source, last_try, last_ok, last_count, last_error) values %s",
+                   [("Demo Handelsblatt", _simdi, _simdi, 20, None), ("Demo BBC", _simdi, _simdi, 36, None), ("Demo Eski", _simdi, _simdi - _dt.timedelta(days=2), 0, "HTTP 403")])
     cur.execute("insert into depo_olcum (olculdu, db_bayt, fiyat_satir, son_fiyat_gunu) values (now() - interval '1 day', 700000000, 9000000, %s), (now(), 705000000, 9004000, %s)",
                 (son_gun, son_gun))
     cur.execute(oran_hesapla.GORUNUM_SQL)

@@ -120,11 +120,11 @@ def hedef_diller(kaynak_dili):
     return [d for d in DILLER if d != kaynak_dili]
 
 
-def cevir_madde(cevirici_uret, dil, baslik, ozet):
+def cevir_madde(cevirici_uret, dil, baslik, ozet, hedefler=None):
     """Bir maddeyi kaynak dilinden diger iki dile cevirir: {hedef: (baslik, ozet)}. Her cevirinin kendi try/except'i vardir; basarisiz olan None kalir.
     cevirici_uret(kaynak, hedef) -> nesne.translate(metin)"""
     sonuc = {}
-    for hedef in hedef_diller(dil):
+    for hedef in (hedefler or hedef_diller(dil)):
         try:
             c = cevirici_uret(dil, hedef)
         except Exception:
@@ -144,9 +144,78 @@ def cevir_madde(cevirici_uret, dil, baslik, ozet):
     return sonuc
 
 
+_KOD = {"tr": "tr-TR", "de": "de-DE", "en": "en-GB"}
+_ADLAR = {"tr": "Turkce", "de": "Almanca", "en": "Ingilizce"}
+_KAPALI = set()  # bu calismada kotasi dolan/engellenen saglayicilar
+
+
+class ZincirCevirici:
+    """Ucretsiz tek-metin cevirmen zinciri: MyMemory (GitHub sunucularindan calisiyor; gunluk kota var, MYMEMORY_EMAIL tanimliysa kota artar), olmazsa Google (GitHub IP'lerinden
+    cogu zaman 429 doner). Bir saglayici kota/engel hatasi verirse bu calisma boyunca kapatilir. Kota doldugunda MyMemory hata yerine uyari METNI dondurur; o metin ceviri sayilmaz."""
+
+    def __init__(self, kaynak, hedef):
+        self.kaynak, self.hedef = kaynak, hedef
+
+    def translate(self, metin):
+        from deep_translator import GoogleTranslator, MyMemoryTranslator
+        if "mymemory" not in _KAPALI:
+            try:
+                c = MyMemoryTranslator(source=_KOD[self.kaynak], target=_KOD[self.hedef], email=os.environ.get("MYMEMORY_EMAIL") or None).translate(metin)
+                if c and "MYMEMORY WARNING" not in c.upper() and "QUERY LENGTH LIMIT" not in c.upper():
+                    return c
+                _KAPALI.add("mymemory")
+            except Exception:
+                _KAPALI.add("mymemory")
+        if "google" not in _KAPALI:
+            try:
+                return GoogleTranslator(source=self.kaynak, target=self.hedef).translate(metin)
+            except Exception:
+                _KAPALI.add("google")
+        raise RuntimeError("ceviri saglayicisi yok")
+
+
 def varsayilan_cevirici(kaynak, hedef):
-    from deep_translator import GoogleTranslator
-    return GoogleTranslator(source=kaynak, target=hedef)
+    return ZincirCevirici(kaynak, hedef)
+
+
+def gemini_toplu(maddeler, hedef, api_key, istek=None):
+    """Bir hedef dile TEK istekle toplu ceviri (Gemini ucretsiz kota; TV'deki anahtarla ayni). maddeler: [(url, baslik, ozet)] -> {url: (baslik, ozet)}.
+    Her hata durumunda bos sozluk doner (cagiran tek tek cevirmene duser). Anahtar yalniz ortamdan gelir, yazdirilmaz."""
+    import json
+    if not maddeler or not api_key:
+        return {}
+    if istek is None:
+        import requests
+        istek = requests.post
+    satirlar = []
+    for i, (_u, b, o) in enumerate(maddeler):
+        satirlar.append(f"{i + 1}. TITLE: {b}")
+        if o:
+            satirlar.append(f"   SUMMARY: {o}")
+    ad = {"tr": "Turkish", "de": "German", "en": "English"}[hedef]
+    prompt = (f"Translate the following news titles and (if present) summaries into {ad}.\n\n" + "\n".join(satirlar) +
+              "\n\nRULES: translate only, add no commentary and no information that is not in the text; keep proper names in their common form; keep titles short; "
+              'leave "summary" empty ("") where no summary was given. Answer ONLY with JSON: {"t": {"1": {"title": "...", "summary": "..."}, "2": {...}}}')
+    try:
+        r = istek("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+                  headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                  json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=60)
+        if r.status_code != 200:
+            return {}
+        metin = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip().replace("```json", "").replace("```", "").strip()
+        veri = json.loads(metin).get("t", {})
+    except Exception:
+        return {}
+    sonuc = {}
+    for i, (u, _b, o) in enumerate(maddeler):
+        c = veri.get(str(i + 1))
+        if not isinstance(c, dict):
+            continue
+        bt = str(c.get("title", "") or "").strip()[:300]
+        ot = str(c.get("summary", "") or "").strip()[:500] if o else ""
+        if bt:
+            sonuc[u] = (bt, ot or None)
+    return sonuc
 
 
 # ---- veri ----
@@ -170,26 +239,33 @@ def kaynagi_oku(ad, url, dil, simdi, saklama_gun):
     return "ok", maddeler, None
 
 
-def cevir_bekleyenler(cur, simdi, limit, cevirici_uret):
-    """Son 2 gunun, ceviri eksigi olan ve 3 kereden az denenen maddelerini (en yeni once, en cok `limit` tane) cevirir. (denenen, alinan baslik cevirisi sayisi) doner."""
+def cevir_bekleyenler(cur, simdi, limit, cevirici_uret, gemini_anahtar=None, gemini_istek=None):
+    """Son 2 gunun, ceviri eksigi olan ve 3 kereden az denenen maddelerini (en yeni once, en cok `limit` tane) cevirir.
+    Once (anahtar varsa) hedef dil basina toplu Gemini istegi (20'serli), eksik kalanlar tek tek ucretsiz cevirmen zinciriyle. (denenen madde, alinan baslik cevirisi) doner."""
     cur.execute("""select url, lang, title, summary from news_feed
                    where translate_tries < 3 and published >= %s
                      and ((lang <> 'tr' and title_tr is null) or (lang <> 'de' and title_de is null) or (lang <> 'en' and title_en is null))
                    order by published desc limit %s""", (simdi - dt.timedelta(days=2), limit))
     adaylar = cur.fetchall()
     cevrilen = 0
-    for url, dil, baslik, ozet in adaylar:
-        r = cevir_madde(cevirici_uret, dil, baslik, ozet)
-        sets, vals = ["translate_tries = translate_tries + 1"], []
-        for hedef, (b, o) in r.items():
-            if b:
-                sets.append(f"title_{hedef} = %s")
-                vals.append(b)
-                cevrilen += 1
-            if o:
-                sets.append(f"summary_{hedef} = %s")
-                vals.append(o)
-        cur.execute(f"update news_feed set {', '.join(sets)} where url = %s", vals + [url])
+    for hedef in DILLER:
+        cur.execute(f"select url, lang, title, summary from news_feed where url = any(%s) and lang <> %s and title_{hedef} is null", ([a[0] for a in adaylar], hedef))
+        eksik = cur.fetchall()
+        alinan = {}
+        if gemini_anahtar:
+            for i in range(0, len(eksik), 20):
+                parca = [(u, b, o) for u, _d, b, o in eksik[i:i + 20]]
+                alinan.update(gemini_toplu(parca, hedef, gemini_anahtar, gemini_istek))
+        for u, dil, b, o in eksik:
+            if u not in alinan:
+                bt, ot = cevir_madde(cevirici_uret, dil, b, o, [hedef]).get(hedef, (None, None))
+                if bt:
+                    alinan[u] = (bt, ot)
+        for u, (bt, ot) in alinan.items():
+            cur.execute(f"update news_feed set title_{hedef} = %s, summary_{hedef} = %s where url = %s", (bt, ot, u))
+            cevrilen += 1
+    if adaylar:
+        cur.execute("update news_feed set translate_tries = translate_tries + 1 where url = any(%s)", ([a[0] for a in adaylar],))
     return len(adaylar), cevrilen
 
 
@@ -236,7 +312,7 @@ def main():
                         "last_ok = coalesce(excluded.last_ok, news_source_status.last_ok)",
                    [(ad, simdi, simdi if d == "ok" else None, n, hata) for ad, d, n, hata in durumlar])
     cur.execute("delete from news_feed where published < %s", (simdi - dt.timedelta(days=saklama),))
-    adaylar, cevrilen = cevir_bekleyenler(cur, simdi, limit, varsayilan_cevirici)
+    adaylar, cevrilen = cevir_bekleyenler(cur, simdi, limit, varsayilan_cevirici, os.environ.get("GEMINI_API_KEY") or None)
     cur.execute("select count(*), count(*) filter (where title_tr is not null or lang = 'tr') from news_feed")
     toplam, trli = cur.fetchone()
     print(f"Yazildi. Tabloda {toplam} madde (Turkce baslikli {trli}); bu turda {adaylar} madde cevrilmeye denendi, {cevrilen} baslik cevirisi alindi.")

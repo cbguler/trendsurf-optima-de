@@ -186,6 +186,33 @@ def temettu_takvimi(url):
         return pd.DataFrame({"instrument_id": pd.Series(dtype="int64"), "ex_date": [], "pay_date": [], "fetched_on": []})
 
 
+def haber_akisi(url, saat=48, limit=300):
+    """Son `saat` saatin haberleri (en yeni once) + kaynak durumlari. Tablo yoksa (haber_izle.py hic calismadiysa) bos cerceveler."""
+    try:
+        d = _sorgu(url, "select url, source, lang, published, title, summary, title_tr, summary_tr, title_de, summary_de, title_en, summary_en from news_feed "
+                        "where published >= now() - make_interval(hours => %s) order by published desc limit %s", (int(saat), int(limit)))
+    except Exception:
+        d = pd.DataFrame()
+    try:
+        k = _sorgu(url, "select source, last_ok, last_count, last_error from news_source_status order by source")
+    except Exception:
+        k = pd.DataFrame()
+    return d, k
+
+
+def haber_goster(satir, dil):
+    """Bir haber satiri icin gosterilecek (baslik, ozet, durum). durum: False = haber zaten secili dilde; True = secili dile cevrilmis; None = ceviri yok, orijinal gosterilir (ekran not duser).
+    Ceviri yoksa uydurulmaz. Bos degerler pandas'ta None/NaN gelebilir: metin olmayan her sey bos sayilir."""
+    def m(x):
+        return x.strip() if isinstance(x, str) else ""
+    if satir["lang"] == dil:
+        return m(satir["title"]), m(satir["summary"]), False
+    b = m(satir.get(f"title_{dil}"))
+    if b:
+        return b, m(satir.get(f"summary_{dil}")), True
+    return m(satir["title"]), m(satir["summary"]), None
+
+
 def ipo_listesi(url):
     """Son 24 ayda Frankfurt Borsasi'na gelen sirketler (Deutsche Borse 'Neue Unternehmen') + evrenimizde eslesen hissenin son fiyati (ISIN ile).
     Tablo yoksa (yukleme hic calismadiysa) bos cerceve."""
