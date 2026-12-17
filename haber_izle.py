@@ -208,11 +208,15 @@ def main():
         durumlar.append((ad, d, len(maddeler), hata))
     print(f"Toplam madde: {len(tum)}; basarili kaynak: {sum(1 for x in durumlar if x[1] == 'ok')}/{len(durumlar)}")
     if not yaz:
-        ornek = next((m for m in tum if m[2] == "de"), None), next((m for m in tum if m[2] == "en"), None)
-        for m in ornek:
-            if m:
-                r = cevir_madde(varsayilan_cevirici, m[2], m[4], "")
-                print(f"Cevirmen denemesi ({m[2]}): {m[4][:60]!r} -> " + "; ".join(f"{k}: {(v[0] or 'BASARISIZ')[:60]!r}" for k, v in r.items()))
+        for m in (next((m for m in tum if m[2] == "de"), None), next((m for m in tum if m[2] == "en"), None)):
+            if not m:
+                continue
+            for hedef in hedef_diller(m[2]):
+                try:
+                    cikti = varsayilan_cevirici(m[2], hedef).translate(m[4])
+                    print(f"Cevirmen denemesi {m[2]}>{hedef}: {m[4][:50]!r} -> {(cikti or 'BOS')[:60]!r}")
+                except Exception as e:
+                    print(f"Cevirmen denemesi {m[2]}>{hedef} BASARISIZ: {type(e).__name__}: {str(e)[:200]}")
         print("Rapor modu: hicbir sey yazilmadi.")
         return
     if not any(x[1] == "ok" for x in durumlar):
