@@ -651,8 +651,40 @@ def canli_ekle(d, tur):
     y = y.drop(columns=["_k"])
     if oz["n"] == 0:
         return d.drop(columns=["_k"], errors="ignore"), {"n": 0, "toplam": oz["toplam"], "metin": t("live_none")}
+    oz["kaynak"] = kaynak
     oz["metin"] = t("live_note", kaynak=kaynak, n=n(oz["n"], 0), toplam=n(oz["toplam"], 0), saat=DC.saat_metni(oz["en_yeni"]))
     return y, oz
+
+
+def canli_portfoy(var, idler):
+    """Portfoydeki (idler) varliklar icin anlik fiyat katmani: hisse/ETF/ETC/ETN (Yahoo), kripto (Bitvavo), doviz (Yahoo); tur gruplari ayri uygulanir ve birlestirilir.
+    `var` degerleme tablosunun (price_eur, fiyat_tarihi) kopyasini dondurur + ozet ({'n','toplam','en_yeni','metin'} ya da None). Anlik veri gelmeyen varlik gunluk kapanisla kalir."""
+    v = var.copy()
+    secili = v["instrument_id"].isin(idler)
+    gruplar = (("yahoo", ["CS", "ETF", "ETC", "ETN"]), ("kripto", ["CRYPTO"]), ("doviz", ["FX"]))
+    n_ok = toplam = 0
+    en_yeni, kaynaklar = None, []
+    for tur, turler in gruplar:
+        m = secili & v["tur"].isin(turler)
+        if not m.any():
+            continue
+        alt = v[m].copy()
+        alt, oz = canli_ekle(alt, tur)
+        if not oz or not oz.get("n"):
+            toplam += int(m.sum()); continue
+        if tur == "kripto":
+            alt["price_eur"] = alt["price_raw"]                                                    # kripto EUR cinsi: canli_ekle yalniz price_raw'i gunceller
+        v.loc[alt.index, "price_eur"] = alt["price_eur"]
+        v.loc[alt.index, "price_date"] = alt["price_date"]
+        v.loc[alt.index, "fiyat_tarihi"] = alt["price_date"]
+        n_ok += oz["n"]; toplam += oz["toplam"]
+        kaynaklar.append(oz["kaynak"])
+        if oz["en_yeni"] and (en_yeni is None or oz["en_yeni"] > en_yeni):
+            en_yeni = oz["en_yeni"]
+    if not n_ok:
+        return v, ({"n": 0, "toplam": toplam, "metin": t("live_none")} if toplam else None)
+    return v, {"n": n_ok, "toplam": toplam, "en_yeni": en_yeni,
+               "metin": t("live_note", kaynak=" / ".join(kaynaklar), n=n(n_ok, 0), toplam=n(toplam, 0), saat=DC.saat_metni(en_yeni))}
 
 
 @st.fragment(run_every=10)
@@ -681,10 +713,11 @@ def sayfa_home():
     a = st.columns(6)
     for c, (k, key) in zip(a, [("toplam", "m_total"), ("hisse", "m_stocks"), ("etf", "m_etf"), ("etc", "m_etc"), ("etn", "m_etn"), ("kripto", "m_crypto")]):
         c.metric(t(key), n(o[k], 0))
-    h = c_hisseler(URL)
+    h0 = c_hisseler(URL)
+    h, canli_oz = canli_ekle(h0, "yahoo") if not h0.empty else (h0, None)                        # yukselen/dusen tablolari anlik fiyata gore; skorlar gunluk kapanista kalir
     b = st.columns(4)
-    b[0].metric(t("m_priced"), n(len(h), 0))
-    b[1].metric(t("m_reliable"), n(int(h["reliable"].sum()) if not h.empty else 0, 0))
+    b[0].metric(t("m_priced"), n(len(h0), 0))
+    b[1].metric(t("m_reliable"), n(int(h0["reliable"].sum()) if not h0.empty else 0, 0))
     b[2].metric(t("m_last_price"), dtm(o["son_fiyat"]))
     b[3].metric(t("m_last_fx"), dtm(o["son_kur"]))
     secimler = {}
@@ -701,7 +734,8 @@ def sayfa_home():
                 goster = pd.DataFrame({t("col_ticker"): df["mnemonic"], t("col_name"): df["name"], t("bud_col_price"): df["price_eur"].map(lambda v: n(v)),
                                        t("col_d1"): df["d1"].map(pc)})
                 secimler[anahtar] = (alt_tablo(goster, anahtar, sag=("bud_col_price", "col_d1")), df)
-    sk = skorla(h) if not h.empty else h
+    canli_notu(canli_oz, "home")
+    sk = skorla(h0) if not h0.empty else h0
     if not sk.empty and sk["skor"].notna().any():
         st.subheader(t("top_scores"))
         ts = sk[sk["reliable"] & sk["skor"].notna() & ~sk["bayat"].fillna(True).astype(bool)].nlargest(10, "skor")
@@ -1589,6 +1623,7 @@ def sayfa_portfolio():
 
     if poz.empty:
         st.info(t("pf_empty")); return
+    var, canli_oz = canli_portfoy(var, set(poz["instrument_id"].astype(int)))                    # deger / kar-zarar anlik fiyata gore
     d = PF.degerle(poz, var)
     sk = skorla(d[["instrument_id"]].drop_duplicates())
     d = d.merge(sk[["instrument_id", "skor", "sinyal"]], on="instrument_id", how="left")
@@ -1601,6 +1636,7 @@ def sayfa_portfolio():
     d["tr_puan"] = d["instrument_id"].map(tr_puan)
 
     st.subheader(t("pf_table"))
+    canli_notu(canli_oz, "portfoy")
     adet_goster = lambda q: n(q, 0) if q == round(q) else adet_metni(q, True)
     goster = pd.DataFrame({
         t("col_ticker"): d["mnemonic"].fillna("-"), t("col_name"): d["name"].fillna("-"), t("pf_col_type"): d["tur"].map(lambda k: tur_etiket(k) if isinstance(k, str) else "-"),

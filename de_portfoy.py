@@ -11,7 +11,7 @@ import pandas as pd
 import de_auth as A
 
 VARLIK_SQL = """
-select i.instrument_id, i.mnemonic, i.name, i.instrument_type as tur, i.currency, px.d as fiyat_tarihi,
+select i.instrument_id, i.isin, i.mnemonic, i.name, i.instrument_type as tur, i.currency, px.d as fiyat_tarihi, px.d as price_date, px.close as price_raw,
        case when i.instrument_type = 'CRYPTO' or i.currency = 'EUR' then px.close
             else px.close / fp.rate end as price_eur
 from instruments i

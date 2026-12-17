@@ -415,6 +415,37 @@ ok(_cols[-3:] == [I.t("bud_col_opt", "tr"), I.t("bud_col_trs", "tr"), I.t("col_s
 _mt = {m.label: m.value for m in at.metric}
 _beklenen = 10.5 * 50.0
 ok(I.t("pf_total_cost", "tr") in _mt and _mt[I.t("pf_total_cost", "tr")] == I.sayi(_beklenen, 2, "tr"), f"portfoyum: toplam maliyet {_mt.get(I.t('pf_total_cost', 'tr'))}")
+# Anlik fiyat katmani: Portfoyum degeri/K-Z anlik fiyata gore (hisse: Yahoo sahte sapma; kripto: Bitvavo yamasi; doviz: ters parite), her grup ayri uygulanir
+import de_canli as _DC
+import doviz_yukle as _DV
+import bitvavo_ohlc as _BV
+_sm = V.semboller(DSN)
+_raw_cs = float(_var[_var["instrument_id"] == _iid]["price_eur"].iloc[0])
+_live_cs = _DC._sahte(_sm[_iid], _raw_cs)["fiyat"]
+ok(any(I.t("live_note", "tr", kaynak="x", n="0", toplam="0", saat="x").split("{")[0][:12] in c.value or "Yahoo" in c.value for c in at.caption), "portfoyum: anlik fiyat notu gorunur")
+_mt = {m.label: m.value for m in at.metric}
+ok(_mt[I.t("pf_total_value", "tr")] == I.sayi(10.5 * _live_cs, 2, "tr"), f"portfoyum: hisse degeri anlik fiyata gore ({_mt[I.t('pf_total_value', 'tr')]} beklenen {I.sayi(10.5 * _live_cs, 2, 'tr')})")
+_kr = _var[_var["tur"] == "CRYPTO"].iloc[0]; _fx = _var[_var["tur"] == "FX"].iloc[0]
+_PF.ekle(DSN, uid, int(_kr["instrument_id"]), 2, 100.0, dt.date.today(), "")
+_PF.ekle(DSN, uid, int(_fx["instrument_id"]), 100, 0.5, dt.date.today(), "")
+_isin_kr = A._calistir(DSN, "select isin from instruments where instrument_id = %s", (int(_kr["instrument_id"]),), "bir")["isin"]
+_k0 = _DC.kripto_toplu
+_DC.kripto_toplu = lambda: {_BV.pazar_adi(_isin_kr): {"fiyat": float(_kr["price_eur"]) * 1.10, "para": None, "zaman": int(_t.time()), "gmtoffset": 0, "d1_kendi": 5.0}}
+at.run()
+_raw_fx = float(_fx["price_eur"])
+_live_fx = 1.0 / _DC._sahte(_DV.yahoo_sembol(_fx["mnemonic"]), 1.0 / _raw_fx)["fiyat"]
+_beklenen = 10.5 * _live_cs + 2 * float(_kr["price_eur"]) * 1.10 + 100 * _live_fx
+_mt = {m.label: m.value for m in at.metric}
+ok(not at.exception and _mt[I.t("pf_total_value", "tr")] == I.sayi(_beklenen, 2, "tr"), f"portfoyum: kripto (Bitvavo) ve doviz (ters parite) de anlik fiyata gore ({_mt.get(I.t('pf_total_value', 'tr'))} beklenen {I.sayi(_beklenen, 2, 'tr')})")
+_DC.kripto_toplu = lambda: {}
+at.run()
+_beklenen2 = 10.5 * _live_cs + 2 * float(_kr["price_eur"]) + 100 * _live_fx
+_mt = {m.label: m.value for m in at.metric}
+ok(not at.exception and _mt[I.t("pf_total_value", "tr")] == I.sayi(_beklenen2, 2, "tr"), "portfoyum: kripto kaynagi yanit vermezse o varlik gunluk kapanisla kalir, digerleri anlik")
+_DC.kripto_toplu = _k0
+for _r in _PF.listele(DSN, uid)["id"].tolist()[1:]:
+    _PF.sil(DSN, uid, int(_r))
+at.run()
 # duzeltme ve silme (tablo satiri AppTest ile secilemez: veri katmani ayni islevleri sayfa kodu cagirir)
 _sid = int(_l["id"].iloc[0])
 ok(_PF.guncelle(DSN, uid, _sid, 4, 40.0, dt.date.today(), "not") and _PF.listele(DSN, uid)["quantity"].iloc[0] == 4, "portfoyum: duzeltme veri katmaninda calisir")
@@ -422,6 +453,21 @@ ok(_PF.guncelle(DSN, uid, _sid, 4, 40.0, dt.date.today(), "not") and _PF.listele
 for _dil in ("de", "en", "tr"):
     at.session_state["dil"] = _dil; at.run()
     ok(not at.exception and any(x.value == I.t("pf_title", _dil) for x in at.title), f"portfoyum {_dil}: hatasiz acilir")
+# Ana Sayfa: yukselen/dusen tablolari anlik fiyata gore (fiyat sutunu), not gorunur; skorlar gunluk kapanista kalir
+at.sidebar.radio[0].set_value("home").run()
+_hh = V.hisseler(DSN).set_index("mnemonic")
+_fm = [d.value for d in at.dataframe if I.t("bud_col_price", "tr") in d.value.columns and I.t("col_d1", "tr") in d.value.columns]
+ok(not at.exception and len(_fm) == 2 and all(len(x) > 0 for x in _fm), f"ana sayfa: yukselen ve dusen tablolari dolu ({len(_fm)})")
+_ok_fiyat = True
+for _tb2 in _fm:
+    for _, _r in _tb2.iterrows():
+        _x = _hh.loc[_r[I.t("col_ticker", "tr")]]
+        _raw = float(_x["price_raw"]); _lv = _DC._sahte(_sm[int(_x["instrument_id"])], _raw)["fiyat"]
+        _ok_fiyat &= _r[I.t("bud_col_price", "tr")] == I.sayi(float(_x["price_eur"]) * _lv / _raw, 2, "tr")
+ok(_ok_fiyat, "ana sayfa: tablolardaki fiyatlar anlik fiyatla ayni (kapanis degil)")
+ok(any("Yahoo" in c.value for c in at.caption), "ana sayfa: anlik fiyat notu gorunur")
+_d1s = [float(str(v).replace("%", "").replace(".", "").replace(",", ".").replace("+", "").strip() or 0) for v in _fm[0][I.t("col_d1", "tr")]]
+ok(_d1s == sorted(_d1s, reverse=True), f"ana sayfa: yukselenler anlik gunluk degisime gore azalan ({_d1s[:3]})")
 _PF.sil(DSN, uid, _sid)
 [b for b in at.sidebar.button if b.label == I.t("acc_logout", "tr")][0].click().run()
 ok("kullanici" not in at.session_state and len(at.sidebar.radio) == 0 and len(A._calistir(DSN, "select 1 from app_sessions", None, "hepsi")) == 0, "cikis: oturum silinir, giris ekrani doner")
