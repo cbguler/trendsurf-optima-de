@@ -54,6 +54,26 @@ create table if not exists app_portfolio (
     created_at    timestamptz not null default now()
 );
 create index if not exists app_portfolio_user on app_portfolio(user_id);
+create table if not exists app_sales (
+    id            serial primary key,
+    user_id       integer not null references app_users(id) on delete cascade,
+    instrument_id integer,
+    mnemonic      text,
+    name          text,
+    tur           text,
+    quantity      numeric(28,10) not null check (quantity > 0),
+    buy_price_eur numeric(28,10) not null check (buy_price_eur >= 0),
+    buy_date      date not null,
+    sell_price_eur numeric(28,10) not null check (sell_price_eur >= 0),
+    sell_date     date not null,
+    fee_eur       numeric(28,2) not null default 0 check (fee_eur >= 0),
+    tax_eur       numeric(28,2) not null default 0 check (tax_eur >= 0),
+    gross_pl      numeric(28,2) not null,
+    net_pl        numeric(28,2) not null,
+    note          text,
+    created_at    timestamptz not null default now()
+);
+create index if not exists app_sales_user on app_sales(user_id, sell_date);
 """
 
 

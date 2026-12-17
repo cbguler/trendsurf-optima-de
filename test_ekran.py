@@ -384,7 +384,7 @@ ok(not any("data:image/webp;base64" in m.value for m in at.sidebar.markdown) and
 
 # Giris kapisi: giris yokken yalniz giris/kayit ekrani; kayit -> onay bekler -> onay -> giris -> cikis (gercek yerel veritabaniyla)
 import de_auth as A
-A._calistir(DSN, "drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
+A._calistir(DSN, "drop table if exists app_sales; drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
 os.environ["ADMIN_EPOSTA"] = "yonetici@ornek.de"
 for dil in ("tr", "de", "en"):
     at = _ORJ_FROM_FILE("app.py", default_timeout=60)
@@ -469,6 +469,52 @@ at.run()
 # duzeltme ve silme (tablo satiri AppTest ile secilemez: veri katmani ayni islevleri sayfa kodu cagirir)
 _sid = int(_l["id"].iloc[0])
 ok(_PF.guncelle(DSN, uid, _sid, 4, 40.0, dt.date.today(), "not") and _PF.listele(DSN, uid)["quantity"].iloc[0] == 4, "portfoyum: duzeltme veri katmaninda calisir")
+# Portfoyum 2. asama: Sat / Duzelt / Sil dugmeleri, satis formu (kismi satis, komisyon + vergi), gerceklesmis K/Z (muhasebe)
+at.session_state["dil"] = "tr"
+at.sidebar.radio[0].set_value("portfolio").run()
+ok(not at.exception and any(x.value == I.t("re_title", "tr") for x in at.subheader) and any(I.t("re_empty", "tr") in i.value for i in at.info), "portfoyum: satis yokken muhasebe bolumu bos durum mesajiyla gorunur")
+at.session_state["tbl_portfoy"] = {"selection": {"rows": [0], "columns": []}}; at.run()
+_tk = _cs["mnemonic"]
+_etk = {b.label for b in at.button}
+ok(I.t("pf_btn_sell", "tr", tkr=_tk) in _etk and I.t("pf_btn_edit", "tr", tkr=_tk) in _etk, "portfoyum: secili satirda Sat ve Duzelt dugmeleri (Sil onay penceresinde)")
+ok(not any(f.key == f"pf_duzelt_{_sid}" for f in at.get("form")) if hasattr(at, "get") else True, "portfoyum: duzeltme formu dugmeye basilana dek kapali")
+[b for b in at.button if b.label == I.t("pf_btn_edit", "tr", tkr=_tk)][0].click().run()
+ok(not at.exception and any(b.label == I.t("pf_cancel", "tr") for b in at.button) and any(b.label == I.t("pf_save", "tr") for b in at.button), "portfoyum: Duzelt dugmesi duzeltme formunu acar (Kaydet / Vazgec)")
+[b for b in at.button if b.label == I.t("pf_cancel", "tr")][0].click().run()
+ok(not any(b.label == I.t("pf_save", "tr") for b in at.button), "portfoyum: Vazgec formu kapatir")
+[b for b in at.button if b.label == I.t("pf_btn_sell", "tr", tkr=_tk)][0].click().run()
+ok(not at.exception and any(b.label == I.t("sell_confirm", "tr") for b in at.button), "portfoyum: Sat dugmesi satis formunu acar")
+at.text_input(key=f"sat_adet_{_sid}").set_value("99")
+[b for b in at.button if b.label == I.t("sell_confirm", "tr")][0].click().run()
+ok(any(I.t("sell_err_qty", "tr") in e.value for e in at.error) and _PF.satislar(DSN, uid).empty and abs(_PF.listele(DSN, uid)["quantity"].iloc[0] - 4) < 1e-9, "satis formu: eldekinden fazla miktar reddedilir, hicbir sey degismez")
+at.text_input(key=f"sat_adet_{_sid}").set_value("1,5"); at.text_input(key=f"sat_fiyat_{_sid}").set_value("60")
+at.text_input(key=f"sat_kom_{_sid}").set_value("1,5"); at.text_input(key=f"sat_ver_{_sid}").set_value("0,5"); at.run()
+_on = I.t("sell_preview", "tr", brut=I.sayi(30.0, 2, "tr"), fee=I.sayi(1.5, 2, "tr"), tax=I.sayi(0.5, 2, "tr"), net=I.sayi(28.0, 2, "tr"))
+ok(any(c.value == _on for c in at.caption), f"satis formu: onizleme brut 30, net 28 ({_on})")
+[b for b in at.button if b.label == I.t("sell_confirm", "tr")][0].click().run()
+_sv = _PF.satislar(DSN, uid)
+ok(not at.exception and len(_sv) == 1 and abs(_sv["net_pl"].iloc[0] - 28.0) < 1e-9 and abs(_sv["gross_pl"].iloc[0] - 30.0) < 1e-9 and abs(_PF.listele(DSN, uid)["quantity"].iloc[0] - 2.5) < 1e-9,
+   "satis: kismi satis kaydedildi, pozisyon 2,5 adede dustu")
+ok(any(I.t("sell_ok", "tr", net=I.sayi(28.0, 2, "tr")) in x.value for x in at.success), "satis: basari mesaji net K/Z ile")
+ok(any(x.value == I.t("re_title", "tr") for x in at.subheader), "muhasebe: Gerceklesmis K/Z bolumu satistan sonra gorunur (secimsiz de)")
+_mt = {m.label: m.value for m in at.metric}
+ok(_mt.get(I.t("re_net", "tr")) == I.sayi(28.0, 2, "tr") and _mt.get(I.t("re_fee", "tr")) == I.sayi(1.5, 2, "tr") and _mt.get(I.t("re_tax", "tr")) == I.sayi(0.5, 2, "tr") and _mt.get(I.t("re_count", "tr")) == "1", f"muhasebe: ozet metrikler ({ {k: _mt.get(k) for k in (I.t('re_net', 'tr'), I.t('re_count', 'tr'))} })")
+_sd = [d.value for d in at.dataframe if I.t("re_col_selldate", "tr") in d.value.columns]
+ok(len(_sd) == 1 and len(_sd[0]) == 1 and _sd[0][I.t("re_col_net", "tr")].iloc[0] == I.sayi(28.0, 2, "tr") and _sd[0][I.t("col_ticker", "tr")].iloc[0] == _tk, "muhasebe: islem gecmisinde satis satiri")
+_ay = [d.value for d in at.dataframe if I.t("re_col_month", "tr") in d.value.columns]; _yl = [d.value for d in at.dataframe if I.t("re_col_year", "tr") in d.value.columns]
+ok(len(_ay) == 1 and len(_ay[0]) == 1 and len(_yl) == 1 and _yl[0][I.t("re_col_net", "tr")].iloc[0] == I.sayi(28.0, 2, "tr"), "muhasebe: aylik ve yillik ozet")
+# satis kaydi silme: pozisyonu geri acarak
+at.session_state["tbl_satis"] = {"selection": {"rows": [0], "columns": []}}; at.run()
+_rid = int(_sv["id"].iloc[0])
+[b for b in at.button if b.key == f"re_del_reopen_{_rid}"][0].click().run()
+_ls = _PF.listele(DSN, uid)
+ok(not at.exception and _PF.satislar(DSN, uid).empty and abs(_ls["quantity"].sum() - 4.0) < 1e-9 and len(_ls) == 2, "muhasebe: satis silinip pozisyon geri acildi (toplam miktar 4'e dondu)")
+for _dil in ("de", "en", "tr"):
+    at.session_state["dil"] = _dil; _PF.sat(DSN, uid, int(_PF.listele(DSN, uid)["id"].iloc[0]), 0.5, 55.0, dt.date.today(), 0, 0); at.run()
+    ok(not at.exception and any(x.value == I.t("re_title", _dil) for x in at.subheader), f"muhasebe {_dil}: hatasiz acilir")
+for _s2 in _PF.satislar(DSN, uid)["id"]:
+    _PF.satis_sil(DSN, uid, int(_s2))
+at.session_state["tbl_portfoy"] = {"selection": {"rows": [], "columns": []}}; at.session_state["tbl_satis"] = {"selection": {"rows": [], "columns": []}}; at.session_state["dil"] = "tr"; at.run()
 # sayfa her dilde hatasiz acilir
 for _dil in ("de", "en", "tr"):
     at.session_state["dil"] = _dil; at.run()
@@ -568,6 +614,6 @@ at2.button(key="bayrak_dugme_en").click().run()
 ok(not at2.exception and at2.session_state["dil"] == "en" and at2.session_state["sayfa_sec"] == "home", "bayrak: Ingiliz bayragi dili Ingilizce yapar, sayfa korunur")
 at2.button(key="bayrak_dugme_de").click().run()
 ok(not at2.exception and at2.session_state["dil"] == "de", "bayrak: Alman bayragi dili Almanca yapar")
-A._calistir(DSN, "drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
+A._calistir(DSN, "drop table if exists app_sales; drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

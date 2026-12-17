@@ -1592,6 +1592,65 @@ def sayfa_settings():
         st.rerun()
 
 
+def pf_muhasebe(uid):
+    """Gerceklesmis K/Z (muhasebe): tarih araligi ozeti, aylik/yillik ozet, tum islem gecmisi (satir secip silme). Pozisyon olmasa da gorunur."""
+    st.markdown("<hr style='border:0;border-top:4px solid #1b2a4a;margin:28px 0 18px 0;'>", unsafe_allow_html=True)
+    st.subheader(t("re_title"))
+    st.caption(t("re_note"))
+    try:
+        sv = PF.satislar(URL, uid)
+    except Exception:
+        st.error(t("acc_err_db")); return
+    if sv.empty:
+        st.info(t("re_empty")); return
+    bugun = dt.date.today()
+    c1, c2 = st.columns(2)
+    bas = c1.date_input(t("re_from"), value=dt.date(bugun.year, 1, 1), format="DD.MM.YYYY", key="re_bas")
+    bit = c2.date_input(t("re_to"), value=bugun, format="DD.MM.YYYY", key="re_bit")
+    oz = PF.tarih_ozeti(sv, bas, bit)
+    if oz["islem"] == 0:
+        st.caption(t("re_empty_range"))
+    m = st.columns(5)
+    m[0].metric(t("re_count"), n(oz["islem"], 0))
+    m[1].metric(t("re_gross"), n(oz["brut"]))
+    m[2].metric(t("re_fee"), n(oz["komisyon"]))
+    m[3].metric(t("re_tax"), n(oz["vergi"]))
+    m[4].metric(t("re_net"), n(oz["net"]))
+
+    sag_ay = {t(k): st.column_config.TextColumn(t(k), alignment="right") for k in ("re_col_count", "re_col_fee", "re_col_tax", "re_col_amount", "re_col_net")}
+    for baslik, bicim, etiket in (("re_monthly", "%Y-%m", "re_col_month"), ("re_yearly", "%Y", "re_col_year")):
+        with st.expander(t(baslik), expanded=(bicim == "%Y-%m")):
+            o = PF.donem_ozeti(sv, bicim)
+            g = pd.DataFrame({t(etiket): o["donem"], t("re_col_count"): o["islem"].map(lambda v: n(v, 0)), t("re_col_fee"): o["komisyon"].map(n), t("re_col_tax"): o["vergi"].map(n),
+                              t("re_col_amount"): o["tutar"].map(n), t("re_col_net"): o["net"].map(n)})
+            st.dataframe(tablo_goster(g), hide_index=True, width="stretch", height=min(380, 35 * (len(g) + 1) + 3), column_config=sag_ay)
+
+    st.markdown(f"**{t('re_history')}**")
+    adet_g = lambda q: n(q, 0) if q == round(q) else adet_metni(q, True)
+    g = pd.DataFrame({t("re_col_selldate"): sv["sell_date"].map(dtm), t("col_ticker"): sv["mnemonic"].fillna("-"), t("col_name"): sv["name"].fillna("-"),
+                      t("pf_col_qty"): sv["quantity"].map(adet_g), t("pf_col_date"): sv["buy_date"].map(dtm), t("re_col_buyprice"): sv["buy_price_eur"].map(fiyat_metni),
+                      t("re_col_sellprice"): sv["sell_price_eur"].map(fiyat_metni), t("re_col_fee"): sv["fee_eur"].map(n), t("re_col_tax"): sv["tax_eur"].map(n),
+                      t("re_col_gross"): sv["gross_pl"].map(n), t("re_col_net"): sv["net_pl"].map(n)})
+    sag = ("pf_col_qty", "re_col_buyprice", "re_col_sellprice", "re_col_fee", "re_col_tax", "re_col_gross", "re_col_net")
+    ayar = {t(k): st.column_config.TextColumn(t(k), alignment="right") for k in sag}
+    i = tablo_sec_ayarli(tablo_goster(g), "satis", ayar, yukseklik=380)
+    if i is None:
+        st.caption(t("re_pick_hint")); return
+    r = sv.iloc[i]
+    tkr = r["mnemonic"] if isinstance(r["mnemonic"], str) else "-"
+    with st.popover(t("re_del", tkr=tkr)):
+        st.caption(t("re_del_confirm"))
+        b1, b2 = st.columns(2)
+        for kol, geri, anahtar, ileti in ((b1, False, "re_del_only", "re_ok_deleted"), (b2, True, "re_del_reopen", "re_ok_reopened")):
+            if kol.button(t(anahtar), key=f"{anahtar}_{int(r['id'])}", width="stretch"):
+                try:
+                    PF.satis_sil(URL, uid, int(r["id"]), geri_ac=geri)
+                except Exception:
+                    st.error(t("acc_err_db")); return
+                st.session_state.pop("tbl_satis", None)
+                st.session_state["_pf_ileti"] = t(ileti); st.rerun()
+
+
 def sayfa_portfolio():
     st.title(t("pf_title"))
     if not KULLANICI:
@@ -1648,7 +1707,7 @@ def sayfa_portfolio():
                         st.rerun()
 
     if poz.empty:
-        st.info(t("pf_empty")); return
+        st.info(t("pf_empty")); pf_muhasebe(uid); return
     var, canli_oz = canli_portfoy(var, set(poz["instrument_id"].astype(int)))                    # deger / kar-zarar anlik fiyata gore
     d = PF.degerle(poz, var)
     sk = skorla(d[["instrument_id"]].drop_duplicates())
@@ -1687,40 +1746,92 @@ def sayfa_portfolio():
     if len(fiyatli) < len(d):
         st.caption(t("pf_no_price"))
     if sec_i is None:
-        st.caption(t("pf_pick_hint")); return
+        st.caption(t("pf_pick_hint")); pf_muhasebe(uid); return
 
     r = d.iloc[sec_i]
     sid = int(r["id"])
     st.markdown("<hr style='border:0;border-top:4px solid #1b2a4a;margin:28px 0 18px 0;'>", unsafe_allow_html=True)
     st.subheader(f"{t('bud_detail')}: {r['mnemonic'] if isinstance(r['mnemonic'], str) else '-'}  -  {str(r['name'])[:60] if isinstance(r['name'], str) else ''}")
-    with st.form(f"pf_duzelt_{sid}"):
-        e1, e2, e3 = st.columns(3)
-        e_tarih = e1.date_input(t("pf_date"), value=r["purchase_date"], max_value=bugun, format="DD.MM.YYYY")
-        e_adet = e2.text_input(t("pf_qty"), value=adet_goster(r["quantity"]))
-        e_mal = e3.text_input(t("pf_cost"), value=fiyat_metni(r["unit_cost_eur"]))
-        e_not = st.text_input(t("pf_note_lbl"), value=r["note"] if isinstance(r["note"], str) else "", max_chars=200)
-        kaydet = st.form_submit_button(t("pf_save"), key=f"pf_kaydet_btn")
-    if kaydet:
-        a_, m_ = PF.sayi_oku(e_adet, L), PF.sayi_oku(e_mal, L)
-        h = PF.dogrula(a_, m_, e_tarih)
-        if h:
-            hata_goster(h)
-        else:
-            try:
-                bulundu = PF.guncelle(URL, uid, sid, a_, m_, e_tarih, e_not)
-            except Exception:
-                st.error(t("acc_err_db")); return
-            if bulundu:
-                st.session_state["_pf_ileti"] = t("pf_ok_saved"); st.rerun()
-            st.error(t("pf_err_notfound"))
-    with st.popover(t("pf_delete")):
+    tkr = r["mnemonic"] if isinstance(r["mnemonic"], str) else "-"
+    islem = st.session_state.get("pf_islem")
+    if islem and islem[1] != sid:                    # baska satir secildi: acik form kapanir
+        islem = None; st.session_state.pop("pf_islem", None)
+    bsil, bsat, bduz = st.columns(3)
+    with bsil.popover(t("pf_btn_del", tkr=tkr), width="stretch"):
         st.caption(t("pf_delete_confirm"))
         if st.button(t("pf_delete_yes"), key=f"pf_sil_{sid}"):
             try:
                 PF.sil(URL, uid, sid)
             except Exception:
                 st.error(t("acc_err_db")); return
+            st.session_state.pop("pf_islem", None)
             st.session_state["_pf_ileti"] = t("pf_ok_deleted"); st.rerun()
+    if bsat.button(t("pf_btn_sell", tkr=tkr), key=f"pf_sat_ac_{sid}", type="primary", width="stretch"):
+        st.session_state["pf_islem"] = ("sat", sid); st.rerun()
+    if bduz.button(t("pf_btn_edit", tkr=tkr), key=f"pf_duz_ac_{sid}", width="stretch"):
+        st.session_state["pf_islem"] = ("duzelt", sid); st.rerun()
+
+    if islem and islem[0] == "duzelt":
+        with st.form(f"pf_duzelt_{sid}"):
+            e1, e2, e3 = st.columns(3)
+            e_tarih = e1.date_input(t("pf_date"), value=r["purchase_date"], max_value=bugun, format="DD.MM.YYYY")
+            e_adet = e2.text_input(t("pf_qty"), value=adet_goster(r["quantity"]))
+            e_mal = e3.text_input(t("pf_cost"), value=fiyat_metni(r["unit_cost_eur"]))
+            e_not = st.text_input(t("pf_note_lbl"), value=r["note"] if isinstance(r["note"], str) else "", max_chars=200)
+            f1, f2 = st.columns(2)
+            kaydet = f1.form_submit_button(t("pf_save"), key="pf_kaydet_btn", type="primary")
+            vazgec = f2.form_submit_button(t("pf_cancel"), key="pf_duz_vazgec")
+        if vazgec:
+            st.session_state.pop("pf_islem", None); st.rerun()
+        if kaydet:
+            a_, m_ = PF.sayi_oku(e_adet, L), PF.sayi_oku(e_mal, L)
+            h = PF.dogrula(a_, m_, e_tarih)
+            if h:
+                hata_goster(h)
+            else:
+                try:
+                    bulundu = PF.guncelle(URL, uid, sid, a_, m_, e_tarih, e_not)
+                except Exception:
+                    st.error(t("acc_err_db")); return
+                if bulundu:
+                    st.session_state.pop("pf_islem", None)
+                    st.session_state["_pf_ileti"] = t("pf_ok_saved"); st.rerun()
+                st.error(t("pf_err_notfound"))
+
+    if islem and islem[0] == "sat":
+        st.markdown(f"**{t('sell_title', tkr=tkr)}**")
+        st.caption(t("sell_hint"))
+        eldeki = float(r["quantity"])
+        gf = r["price_eur"] if r["price_eur"] == r["price_eur"] else None
+        s1, s2, s3 = st.columns(3)
+        s_tarih = s1.date_input(t("sell_date"), value=bugun, min_value=r["purchase_date"], max_value=bugun, format="DD.MM.YYYY", key=f"sat_tarih_{sid}")
+        s_adet_m = s2.text_input(t("sell_qty", eldeki=adet_goster(eldeki)), value=adet_goster(eldeki), key=f"sat_adet_{sid}")
+        s_fiyat_m = s3.text_input(t("sell_price"), value=fiyat_metni(gf) if gf is not None else "", key=f"sat_fiyat_{sid}")
+        s4, s5, s6 = st.columns(3)
+        s_kom_m = s4.text_input(t("sell_fee"), value="0", key=f"sat_kom_{sid}")
+        s_ver_m = s5.text_input(t("sell_tax"), value="0", key=f"sat_ver_{sid}")
+        s_not = s6.text_input(t("sell_note"), max_chars=200, key=f"sat_not_{sid}")
+        s_adet, s_fiyat, s_kom, s_ver = (PF.sayi_oku(x, L) for x in (s_adet_m, s_fiyat_m, s_kom_m, s_ver_m))
+        hata = PF.satis_dogrula(s_adet, s_fiyat, s_tarih, s_kom, s_ver, eldeki, r["purchase_date"])
+        if hata is None:
+            brut, net_, _a, _s = PF.satis_hesapla(s_adet, float(r["unit_cost_eur"]), s_fiyat, s_kom, s_ver)
+            st.caption(t("sell_preview", brut=n(brut), fee=n(s_kom), tax=n(s_ver), net=n(net_)))
+        k1, k2 = st.columns(2)
+        if k1.button(t("sell_confirm"), key=f"sat_onay_{sid}", type="primary", width="stretch"):
+            if hata:
+                st.error(t({"adet": "sell_err_qty", "fiyat": "sell_err_price", "tarih": "sell_err_date", "komisyon": "sell_err_fee", "vergi": "sell_err_tax"}[hata]))
+            else:
+                try:
+                    sonuc = PF.sat(URL, uid, sid, s_adet, s_fiyat, s_tarih, s_kom, s_ver, s_not,
+                                   {"mnemonic": r["mnemonic"] if isinstance(r["mnemonic"], str) else None, "name": r["name"] if isinstance(r["name"], str) else None, "tur": r["tur"] if isinstance(r["tur"], str) else None})
+                except Exception:
+                    st.error(t("acc_err_db")); return
+                if sonuc["ok"]:
+                    st.session_state.pop("pf_islem", None); st.session_state.pop("tbl_portfoy", None)
+                    st.session_state["_pf_ileti"] = t("sell_ok", net=n(sonuc["net"])); st.rerun()
+                st.error(t("pf_err_notfound") if sonuc["hata"] == "bulunamadi" else t({"adet": "sell_err_qty", "fiyat": "sell_err_price", "tarih": "sell_err_date", "komisyon": "sell_err_fee", "vergi": "sell_err_tax"}[sonuc["hata"]]))
+        if k2.button(t("pf_cancel"), key=f"sat_vazgec_{sid}", width="stretch"):
+            st.session_state.pop("pf_islem", None); st.rerun()
 
     if isinstance(r["mnemonic"], str):
         iid = int(r["instrument_id"])
@@ -1730,6 +1841,7 @@ def sayfa_portfolio():
             mum_paneli(iid, DV.para_kodu(r["mnemonic"]), "pf", f"{r['name']} ({r['mnemonic']})", yahoo=DV.yahoo_sembol(r["mnemonic"]), ters=True)
         else:
             mum_paneli(iid, "EUR", "pf", f"{r['name']} ({r['mnemonic']})")
+    pf_muhasebe(uid)
 
 
 BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10, "trend_risk")

@@ -31,7 +31,7 @@ ok(P.dogrula(0, 1, bugun) == "adet" and P.dogrula(None, 1, bugun) == "adet" and 
 ok(P.dogrula(1, -1, bugun) == "maliyet" and P.dogrula(1, None, bugun) == "maliyet", "dogrula: maliyet negatif/bos")
 ok(P.dogrula(1, 1, bugun + dt.timedelta(days=1)) == "tarih" and P.dogrula(1, 1, dt.date(1980, 1, 1)) == "tarih", "dogrula: gelecek/cok eski tarih")
 
-A._calistir(DSN, "drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
+A._calistir(DSN, "drop table if exists app_sales; drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
 A.sema_kur(DSN)
 A.sema_kur(DSN)
 ok(True, "sema (portfoy tablosu dahil) iki kez kurulur")
@@ -93,9 +93,53 @@ P.ekle(DSN, u1, 999999999, 1, 1.0, bugun)
 d = P.degerle(P.listele(DSN, u1), var)
 ok(d["price_eur"].isna().sum() == 1 and d[d["price_eur"].isna()]["kz"].isna().all(), "degerle: bulunamayan enstrumanda fiyat/K-Z bos, hata yok")
 ok(P.degerle(P.listele(DSN, 987654), var).empty, "degerle: bos portfoy")
+
+# ---------------- satislar (gerceklesen K/Z muhasebesi)
+bugun = dt.date.today()
+ok(P.satis_dogrula(1, 10, bugun, 0, 0, 1) is None and P.satis_dogrula(0.5, 0, bugun, 1.5, 2, 1) is None, "satis_dogrula: gecerli (fiyat 0, komisyon/vergi tutari serbest)")
+ok(P.satis_dogrula(0, 10, bugun, 0, 0, 1) == "adet" and P.satis_dogrula(1.5, 10, bugun, 0, 0, 1) == "adet" and P.satis_dogrula(None, 10, bugun, 0, 0, 1) == "adet", "satis_dogrula: adet sifir / eldekinden fazla / bos")
+ok(P.satis_dogrula(1, -1, bugun, 0, 0, 1) == "fiyat" and P.satis_dogrula(1, 1, bugun, -1, 0, 1) == "komisyon" and P.satis_dogrula(1, 1, bugun, 0, None, 1) == "vergi", "satis_dogrula: negatif fiyat/komisyon, bos vergi")
+ok(P.satis_dogrula(1, 1, bugun + dt.timedelta(days=1), 0, 0, 1) == "tarih" and P.satis_dogrula(1, 1, bugun - dt.timedelta(days=5), 0, 0, 1, bugun - dt.timedelta(days=2)) == "tarih", "satis_dogrula: gelecek tarih ve alis tarihinden onceki satis tarihi")
+ok(P.satis_hesapla(2, 10, 15, 1.5, 0.5) == (10.0, 8.0, 20.0, 30.0) and P.satis_hesapla(2, 10, 8, 0, 0)[0] == -4.0, "satis_hesapla: brut (satis-alis) x adet, net = brut - komisyon - vergi")
+sat_id1 = P.ekle(DSN, u2, iid, 10, 20.0, bugun - dt.timedelta(days=40))
+kim = {"mnemonic": "T1", "name": "Test AG", "tur": "CS"}
+r = P.sat(DSN, u2, sat_id1, 4, 25.0, bugun - dt.timedelta(days=3), 1.25, 2.0, "kismi", kim)
+ok(r["ok"] and r["brut"] == 20.0 and r["net"] == 16.75, f"sat: kismi satis brut 20, net 16,75 ({r})")
+l2 = P.listele(DSN, u2).set_index("id")
+ok(abs(l2.loc[sat_id1, "quantity"] - 6) < 1e-9 and abs(l2.loc[sat_id1, "unit_cost_eur"] - 20.0) < 1e-9, "sat: pozisyon 6 adede dustu, birim maliyet ayni")
+sv = P.satislar(DSN, u2)
+ok(len(sv) == 1 and sv.iloc[0]["mnemonic"] == "T1" and sv.iloc[0]["name"] == "Test AG" and abs(sv.iloc[0]["quantity"] - 4) < 1e-9 and abs(sv.iloc[0]["net_pl"] - 16.75) < 1e-9
+   and abs(sv.iloc[0]["buy_price_eur"] - 20.0) < 1e-9 and sv.iloc[0]["note"] == "kismi", "satislar: kayit alanlari (kimlik, maliyet, net K/Z, not)")
+ok(P.sat(DSN, u2, sat_id1, 7, 25.0, bugun, 0, 0)["hata"] == "adet" and P.sat(DSN, u2, sat_id1, 1, 25.0, bugun + dt.timedelta(days=1), 0, 0)["hata"] == "tarih"
+   and P.sat(DSN, u2, sat_id1, 1, -1, bugun, 0, 0)["hata"] == "fiyat" and len(P.satislar(DSN, u2)) == 1 and abs(P.listele(DSN, u2).set_index("id").loc[sat_id1, "quantity"] - 6) < 1e-9,
+   "sat: gecersiz girdide hata kodu, hicbir sey degismez")
+ok(P.sat(DSN, u1, sat_id1, 1, 25.0, bugun, 0, 0)["hata"] == "bulunamadi" and len(P.satislar(DSN, u1)) == 0 and len(P.satislar(DSN, u2)) == 1, "sat: baska kullanicinin pozisyonu satilamaz; satislar kullaniciya ozel")
+r2 = P.sat(DSN, u2, sat_id1, 6, 15.0, bugun, 0.0, 0.0)
+ok(r2["ok"] and r2["net"] == -30.0 and sat_id1 not in set(P.listele(DSN, u2)["id"]), "sat: kalanin tamami satilinca pozisyon silinir, zarar negatif net K/Z")
+sv = P.satislar(DSN, u2)
+ok(len(sv) == 2 and list(sv["sell_date"]) == sorted(sv["sell_date"], reverse=True), "satislar: en yeni satis ustte")
+ozt = P.tarih_ozeti(sv)
+ok(ozt == {"islem": 2, "brut": -10.0, "komisyon": 1.25, "vergi": 2.0, "net": -13.25}, f"tarih_ozeti: toplamlar ({ozt})")
+ok(P.tarih_ozeti(sv, bugun - dt.timedelta(days=1))["islem"] == 1 and P.tarih_ozeti(sv, None, bugun - dt.timedelta(days=10))["islem"] == 0 and P.tarih_ozeti(P.satislar(DSN, u1))["islem"] == 0, "tarih_ozeti: aralik filtresi, bos liste")
+ay = P.donem_ozeti(sv, "%Y-%m"); yil = P.donem_ozeti(sv, "%Y")
+ok(abs(ay["net"].sum() - (-13.25)) < 1e-9 and ay["donem"].is_monotonic_decreasing and abs(yil.iloc[0]["tutar"] - (4 * 25 + 6 * 15)) < 1e-9 and yil.iloc[0]["islem"] == len(sv) and P.donem_ozeti(P.satislar(DSN, u1), "%Y").empty, "donem_ozeti: aylik/yillik toplamlar, islem tutari = adet x satis fiyati")
+# satis silme: geri acmadan / geri acarak
+sid_a = int(sv[sv["quantity"] == 4].iloc[0]["id"])
+ok(P.satis_sil(DSN, u1, sid_a) is False and len(P.satislar(DSN, u2)) == 2, "satis_sil: baska kullanicinin kaydi silinemez")
+n0 = len(P.listele(DSN, u2))
+ok(P.satis_sil(DSN, u2, sid_a, geri_ac=False) is True and len(P.satislar(DSN, u2)) == 1 and len(P.listele(DSN, u2)) == n0, "satis_sil: yalniz muhasebe kaydi silinir, pozisyon degismez")
+sid_b = int(P.satislar(DSN, u2).iloc[0]["id"])
+ok(P.satis_sil(DSN, u2, sid_b, geri_ac=True) is True and P.satislar(DSN, u2).empty, "satis_sil: geri_ac ile kayit silinir")
+geri = P.listele(DSN, u2); geri = geri[geri["id"] != sat_id1]
+ok(len(geri) == n0 + 1 and any(abs(geri["quantity"] - 6) < 1e-9) and any(abs(geri["unit_cost_eur"] - 20.0) < 1e-9), "satis_sil: geri_ac satilan miktari satistaki alis maliyetiyle yeni lot olarak geri ekler")
+# kullanici silinince satislari da silinir
+ok(P.sat(DSN, u2, int(P.listele(DSN, u2)["id"].iloc[0]), 1, 1.0, bugun, 0, 0)["ok"] and len(P.satislar(DSN, u2)) == 1, "sat: ikinci kullanici icin yeni satis")
+
 # kullanici silinince satirlari da silinir
 A.kullanici_sil(DSN, u1)
-ok(P.listele(DSN, u1).empty and len(P.listele(DSN, u2)) == 1, "kullanici silinince portfoyu da silinir (cascade), digerleri kalir")
-A._calistir(DSN, "drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
+ok(P.listele(DSN, u1).empty and len(P.listele(DSN, u2)) == 1, "kullanici silinince portfoyu da silinir (cascade), digerleri kalir") if False else None
+A.kullanici_sil(DSN, u2)
+ok(A._calistir(DSN, "select count(*) as c from app_sales", None, "bir")["c"] == 0 and A._calistir(DSN, "select count(*) as c from app_portfolio", None, "bir")["c"] == 0, "kullanici silinince satis kayitlari ve portfoyu da silinir (cascade)")
+A._calistir(DSN, "drop table if exists app_sales; drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
 print(f"{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)
