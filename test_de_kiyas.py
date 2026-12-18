@@ -86,6 +86,14 @@ tw4, _ = HG.zaman_agirlikli_getiri(lot4, ser, fiy, d0)
 ok(abs(tw4.iloc[-1] - 10.0) < 1e-9 and len(lot4) == 1 and lot4[0]["satis"] is not None, "TWR: kapanan islem de getiriye dahil (satis sonrasi nakitte kalir)")
 fiy_yok = HG.zaman_agirlikli_getiri(lot, ser, {}, d0)
 ok(fiy_yok[1]["fiyatsiz"] == [7] and abs(fiy_yok[0].iloc[-1]) < 1e-9, "TWR: fiyati olmayan varlik alis fiyatinda sabit, 'fiyatsiz' listesinde")
+# alis fiyati kapanistan farkliysa cizgi ilk gun 0'dan baslar; sonraki alim da sicratmaz
+fiy_f = {7: pd.Series(np.where(d0 >= T("2026-10-05"), 110.0, 105.0), index=d0)}
+acik_f = pd.DataFrame({"instrument_id": [7], "quantity": [10.0], "unit_cost_eur": [100.0], "purchase_date": [dt.date(2026, 10, 1)]})
+twf, bf = HG.zaman_agirlikli_getiri(HG.lotlar(acik_f, pd.DataFrame()), pd.DataFrame(), fiy_f, d0)
+ok(abs(twf.iloc[0]) < 1e-9 and abs(twf.iloc[-1] - (110.0 / 105.0 - 1) * 100.0) < 1e-9, f"TWR: alis fiyati kapanistan farkliysa ilk gun 0, getiri kapanistan olculur ({twf.iloc[0]:.4f}, {twf.iloc[-1]:.4f})")
+acik_f2 = pd.DataFrame({"instrument_id": [7, 7], "quantity": [10.0, 10.0], "unit_cost_eur": [100.0, 90.0], "purchase_date": [dt.date(2026, 10, 1), dt.date(2026, 10, 3)]})
+twf2, _ = HG.zaman_agirlikli_getiri(HG.lotlar(acik_f2, pd.DataFrame()), pd.DataFrame(), fiy_f, d0)
+ok(abs(twf2.loc["2026-10-03"] - twf2.loc["2026-10-02"]) < 1e-9 and abs(twf2.iloc[-1] - (110.0 / 105.0 - 1) * 100.0) < 1e-9, "TWR: sonraki alis fiyat farki cizgiyi sicratmaz")
 ok(HG.kiyas_baslangici(dt.date(2024, 5, 1), dt.date(2025, 1, 1)) == T("2025-01-01") and HG.kiyas_baslangici(dt.date(2026, 5, 1), dt.date(2025, 1, 1)) == T("2026-05-01") and HG.lotlar(None, None) == [], "kiyas_baslangici: arsiv basindan once alis -> arsiv basi")
 
 # veritabani destekli

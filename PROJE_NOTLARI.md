@@ -788,3 +788,9 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - Acik nokta: MSCI World ve Xetra-Gold ISIN'lerinin gercek enstruman evreninde bulunup bulunmadigi dogrulanmadi (yoksa eksik olcut olarak gorunur).
 - Testler: test_de_kiyas.py 33, test_ekran.py 370 (kiyas bolumu icin sentetik bench_rates ile 9 kontrol).
 - Siradaki: (3) Enflasyona Karsi Performans, (4) Pozisyon Bazli Getiri Karsilastirmasi.
+
+## fix-kiyas-baslangic (18 Aralik 2026)
+- Sorun: Getiri Kiyaslamasi'nda portfoy cizgisi ilk gun 0'dan baslamiyordu (BTC ornegi: girilen alis fiyati 73.433 EUR, alis gunu kapanisi daha dusuk -> ilk gun yaklasik -%5), olcutler ise 0'dan basliyordu.
+- Cozum (`de_hesap_getirisi.zaman_agirlikli_getiri`): alis gunu, girilen alis fiyati ile o gunun kapanisi arasindaki fark getiri sayilmaz (alim olcutlerdeki gibi o gunun kapanisindan yapilmis kabul edilir). Tum cizgiler baslangic gununun kapanisindan 0 ile baslar; sonraki alimlar da cizgiyi sicratmaz. Gercek maliyete gore K/Z tabloda kalir; aciklama `kk_intro` metninde.
+- Testler: test_de_kiyas.py 35, test_ekran.py 370.
+- Not: Portfoyum sayfasinda gorulen "CookieManager bileseni yuklenemedi" uyarisi bu degisiklikten bagimsiz (de_giris.py, faz oncesinden beri); yerelde yeniden uretilemedi, Bahri'ye soruldu.
