@@ -29,6 +29,7 @@ import teknik_gosterge as TG
 import yahoo_ohlc as YO
 import doviz_yukle as DV
 import de_portfoy as PF
+import de_kiyas as KI
 
 st.set_page_config(page_title="TrendSurf Optima - DE", page_icon="favicon.png", layout="wide", initial_sidebar_state="expanded")
 st.markdown(T.CSS, unsafe_allow_html=True)
@@ -1723,7 +1724,101 @@ def pf_sermaye(uid, acik_maliyet, acik_deger):
                 st.session_state["_pf_ileti"] = t("cap_ok_deleted"); st.rerun()
 
 
+KK_RENK = {"portfoy": "#1d4ed8", "dax": "#111827", "msci": "#0f766e", "altin": "#d4af37", "eurusd": "#15803d", "mevduat": "#a21caf", "estr": "#b91c1c", "bund2y": "#4338ca", "enflasyon": "#dc2626"}
+KK_DESEN = {"portfoy": "solid", "dax": "dash", "msci": "dashdot", "altin": "solid", "eurusd": "dot", "mevduat": "dashdot", "estr": "longdashdot", "bund2y": "longdash", "enflasyon": "solid"}
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def c_kiyas(u, acik, satis, sermaye, bugun):
+    """Getiri kiyaslamasi hesabi (5 dk onbellekli). DAX (Yahoo) alinamazsa o olcut 'eksik' sayilir."""
+    dax = None
+    try:
+        o = c_ohlc("^GDAXI")
+        dax = pd.Series(o["close"].astype(float).values, index=pd.to_datetime(o["d"]))
+    except Exception:
+        dax = None
+    bas = dt.date(2024, 12, 15)
+    return KI.kiyas_hazirla(u, acik, satis, sermaye, KI.olcut_fiyatlari(u, bas, dax), KI.oran_arsivi(u), pd.Timestamp(bugun))
+
+
+def pf_kiyas(uid):
+    """Getiri Kiyaslamasi: portfoyun zaman agirlikli getirisi ile DAX, MSCI World, altin, EUR/USD, mevduat, EUR-STR, 2y Bund ve enflasyon. Pozisyon olmasa da satis gecmisi varsa gorunur."""
+    st.markdown("<hr style='border:0;border-top:4px solid #1b2a4a;margin:28px 0 18px 0;'>", unsafe_allow_html=True)
+    st.subheader(t("kk_title"))
+    try:
+        acik, satis, sermaye = PF.listele(URL, uid), PF.satislar(URL, uid), PF.sermaye_listele(URL, uid)
+    except Exception:
+        st.error(t("acc_err_db")); return
+    if acik.empty and satis.empty:
+        st.info(t("kk_empty")); return
+    with st.spinner(t("kk_loading")):
+        try:
+            r = c_kiyas(URL, acik, satis, sermaye, dt.date.today().isoformat())
+        except Exception:
+            st.error(t("acc_err_db")); return
+    if not r:
+        st.info(t("kk_nodata")); return
+    ad = lambda k: t("kk_n_" + k)
+    bilgi = r["bilgi"]
+    st.caption(t("kk_intro", bas=dtm(r["baslangic"]), portfoy=ad("portfoy")))
+    if r["ilk_alis"] < r["baslangic"]:
+        st.caption(t("kk_opening", ilk=dtm(r["ilk_alis"]), bas=dtm(r["baslangic"])))
+    if bilgi.get("ortuk_para_yatirma", 0) > 0.5:
+        st.caption(t("kk_implied", tutar=n(bilgi["ortuk_para_yatirma"])))
+    if bilgi.get("fiyatsiz"):
+        vv = c_portfoy_varliklar(URL)
+        isim = {int(i): (m if isinstance(m, str) else str(i)) for i, m in zip(vv["instrument_id"], vv["mnemonic"])}
+        st.caption(t("kk_noprice", liste=", ".join(sorted(isim.get(i, str(i)) for i in bilgi["fiyatsiz"]))))
+    if r["eksik"]:
+        st.caption(t("kk_missing", liste=", ".join(ad(k) for k in r["eksik"])))
+    fig = go.Figure()
+    _son = {k: float(s_.dropna().iloc[-1]) for k, s_ in r["seriler"].items() if s_.notna().any()}
+    _vals = [v for s_ in r["seriler"].values() for v in s_.dropna().values] or [0.0]
+    _aralik = max(max(_vals) - min(_vals), 1.0)
+    _etiket, _son_y = {}, None
+    for k in sorted(_son, key=_son.get):  # uc etiketleri birbirine binmesin diye en az bosluk birakilir
+        y = _son[k] if _son_y is None else max(_son[k], _son_y + 0.045 * _aralik)
+        _etiket[k], _son_y = y, y
+    for k, s_ in r["seriler"].items():
+        s_ = s_.dropna()
+        if s_.empty:
+            continue
+        sev, birim, ond = r["seviye"].get(k, (None, "", 2))
+        metin = [(" | " + I.sayi(float(sev.get(x)), ond, L) + " " + birim) if sev is not None and sev.get(x) == sev.get(x) else "" for x in s_.index]
+        fig.add_trace(go.Scatter(x=s_.index, y=s_.values, mode="lines", name=ad(k), text=metin,
+                                 line=dict(width=4 if k in ("portfoy", "enflasyon") else 2.5, color=KK_RENK[k], dash=KK_DESEN[k]),
+                                 hovertemplate="<b>" + ad(k) + "</b>: %{y:.2f}%<br>%{x|%d.%m.%Y}%{text}<extra></extra>"))
+        fig.add_annotation(x=s_.index[-1], y=_etiket[k], text=" " + ad(k), showarrow=False, xanchor="left", font=dict(size=11, color=KK_RENK[k]))
+    fig.add_hline(y=0, line_width=1, line_color="rgba(120,120,120,0.4)")
+    fig.update_layout(template="plotly_white", height=440, margin=dict(l=10, r=150, t=10, b=10), hovermode="closest",
+                      legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+                      yaxis=dict(title=t("kk_axis"), ticksuffix="%", gridcolor="rgba(120,120,120,0.15)", zeroline=False), xaxis=dict(gridcolor="rgba(120,120,120,0.08)"),
+                      plot_bgcolor="white", paper_bgcolor="white", font=dict(size=13), separators=",." if L != "en" else ".,")
+    st.plotly_chart(fig, width="stretch", key="fig_kiyas")
+    ozet = " · ".join(f"{ad(k)}: {n(float(s_.dropna().iloc[-1]))}%" for k, s_ in r["seriler"].items() if s_.notna().any())
+    st.caption(t("kk_total", liste=ozet))
+    aylik = KI.aylik_degisim(r["seriler"])
+    if not aylik.empty:
+        with st.expander(t("kk_monthly")):
+            sutun = [k for k in r["seriler"] if k in aylik.columns]
+            g = pd.DataFrame({t("kk_month"): aylik.index, **{ad(k): aylik[k].map(lambda v: "-" if v != v else n(v)) for k in sutun}})
+            st.dataframe(tablo_goster(g), hide_index=True, width="stretch", height=min(380, 35 * (len(g) + 1) + 3),
+                         column_config={ad(k): st.column_config.TextColumn(ad(k), alignment="right") for k in sutun})
+    with st.expander(t("kk_src_title")):
+        st.caption(t("kk_src"))
+        for k, son in r["faiz_son"].items():
+            if son < dt.date.today() - dt.timedelta(days=KI.FAIZ_TOLERANS_GUN):
+                st.caption(t("kk_src_end", ad=ad(k), tarih=dtm(son)))
+        en = r["enflasyon"]
+        if en:
+            if en["varsayim"]:
+                st.caption(t("kk_src_infl", son=en["son_kayit"].strftime("%m.%Y"), basi=dtm(en["varsayim_basi"]), oran=n(en["oran"])))
+            else:
+                st.caption(t("kk_src_infl_real", son=en["son_kayit"].strftime("%m.%Y")))
+
+
 def pf_alt_bolumler(uid, acik_maliyet, acik_deger):
+    pf_kiyas(uid)
     pf_sermaye(uid, acik_maliyet, acik_deger)
     pf_muhasebe(uid)
 

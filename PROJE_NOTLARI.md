@@ -779,3 +779,12 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - VERI BOSLUGU: HICP yalniz 2025-12'ye kadar yayinli gorunuyor (Eurostat ve ECB ayni); hesap Ekim 2026'da basliyor. Bahri'nin karari: enflasyon icin SON BILINEN YILLIK ORAN sabit varsayilir ve grafikte 'varsayim' notuyla gosterilir. Faiz serilerinde (mevduat, EUR-STR) son kayittan sonrasi icin SABITLEME YOK: yalniz gercek veri, cizgi veri bitince biter.
 - Sonraki adimlar: (2) uygulama tarafi: fiyat kiyaslari (DAX, EUNL.DE, altin, EUR/USD) icin Yahoo/DB okuma + hesap duzeyinde zaman agirlikli getiri (TV `hesap_getirisi.py` DE uyarlamasi: app_portfolio + app_sales + app_capital) ve Getiri Kiyaslamasi grafigi/tablosu; (3) Enflasyona Karsi Performans; (4) Pozisyon Bazli Getiri Karsilastirmasi.
 - Test: test_kiyas_izle 9/9 (yerel DB ile; CI'da 7/7).
+
+## faz10-kiyas-grafik (18 Aralik 2026) - Getiri Kiyaslamasi, 2. adim: portfoy ve olcutler grafigi
+- Yeni modul `de_hesap_getirisi.py`: TV'deki zaman agirlikli getiri hesabinin DE uyarlamasi (acik pozisyon + satis kayitlari + sermaye hareketleri; para yatirma/cekme ve yeni alim getiriyi sicratmaz; alim gununde yetmeyen nakit "ortuk para yatirma" sayilir ve ekranda bildirilir).
+- Yeni modul `de_kiyas.py`: olcut serileri (DAX = Yahoo ^GDAXI, MSCI World = IE00B4L5Y983, altin = DE000A0S9GB0 [Xetra-Gold], EUR/USD = ECB kuru, vadeli mevduat / EUR-STR / 2y Bund = `bench_rates` arsivinden basit faiz birikimi, enflasyon = HICP). Karsilastirma baslangici: ilk alis, ama arsiv 2025-01-01'den basladigi icin ondan onceye gidilmez (not gosterilir).
+- Kararlar (Bahri): enflasyonda son bilinen yillik oran sabit VARSAYILIR ve grafigin altinda belirtilir; faiz serilerinde (mevduat, EUR-STR, Bund) yalniz gercek veri, veri bittigi yerde cizgi biter, ileri tasima yok.
+- Arayuz: Portfoyum sayfasinda `pf_kiyas` (sira: Kiyaslama, Sermaye ve Nakit, Muhasebe). Kumulatif getiri cizgi grafigi (farkli renk/desen, uc etiketleri birbirine binmez), baslangictan bugune toplam degisim satiri, aylik degisim tablosu, "Kaynaklar ve varsayimlar" acilir bolumu. Verisi bulunamayan olcutler (ornegin gercek veritabaninda MSCI World / Xetra-Gold yoksa) grafikte yer almaz ve ustte listelenir.
+- Acik nokta: MSCI World ve Xetra-Gold ISIN'lerinin gercek enstruman evreninde bulunup bulunmadigi dogrulanmadi (yoksa eksik olcut olarak gorunur).
+- Testler: test_de_kiyas.py 33, test_ekran.py 370 (kiyas bolumu icin sentetik bench_rates ile 9 kontrol).
+- Siradaki: (3) Enflasyona Karsi Performans, (4) Pozisyon Bazli Getiri Karsilastirmasi.

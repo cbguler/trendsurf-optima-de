@@ -1,0 +1,111 @@
+"""de_kiyas / de_hesap_getirisi testi: saf hesaplar + (EKRAN_TEST_DSN varsa) veritabani destekli kiyas_hazirla."""
+import datetime as dt
+import os
+
+import numpy as np
+import pandas as pd
+
+import de_hesap_getirisi as HG
+import de_kiyas as K
+
+S = []
+
+
+def ok(k, ad):
+    S.append(bool(k))
+    print(("TAMAM " if k else "HATA  ") + ad)
+
+
+T = pd.Timestamp
+g10 = K.gun_araligi(dt.date(2026, 10, 1), dt.date(2026, 10, 11))
+ok(len(g10) == 11 and g10[0] == T("2026-10-01"), "gun_araligi: takvim gunleri, uclar dahil")
+
+# fiyat_getirisi
+s = pd.Series([100.0, 110.0, 121.0], index=pd.to_datetime(["2026-10-01", "2026-10-05", "2026-10-09"]))
+kum, sev = K.fiyat_getirisi(s, g10)
+ok(abs(kum.iloc[0]) < 1e-9 and abs(kum.loc["2026-10-05"] - 10.0) < 1e-9 and abs(kum.iloc[-1] - 21.0) < 1e-9 and abs(kum.loc["2026-10-03"]) < 1e-9, "fiyat_getirisi: baz ilk gun, hafta sonu/bos gun onceki kapanisla")
+s2 = pd.Series([100.0, 110.0], index=pd.to_datetime(["2026-09-25", "2026-10-06"]))
+kum2, _ = K.fiyat_getirisi(s2, g10)
+ok(abs(kum2.iloc[0]) < 1e-9 and abs(kum2.iloc[-1] - 10.0) < 1e-9, "fiyat_getirisi: baz = baslangictan onceki son kapanis")
+s3 = pd.Series([100.0, 110.0], index=pd.to_datetime(["2026-10-04", "2026-10-06"]))
+kum3, _ = K.fiyat_getirisi(s3, g10)
+ok(kum3.iloc[:3].isna().all() and abs(kum3.loc["2026-10-04"]) < 1e-9, "fiyat_getirisi: veri sonradan basliyorsa cizgi o gunden baslar (geriye doldurma yok)")
+ok(K.fiyat_getirisi(None, g10) is None and K.fiyat_getirisi(pd.Series([1.0]), g10) is None, "fiyat_getirisi: veri yok -> None")
+
+# faiz_birikim: gunluk
+kay = [(dt.date(2026, 10, 1), 3.65), (dt.date(2026, 10, 2), 3.65)]
+f, oran = K.faiz_birikim(kay, g10)
+ok(abs(f.iloc[0]) < 1e-12 and abs(f.loc["2026-10-02"] - 0.01) < 1e-9, "faiz_birikim: %3,65 yillik = gunde %0,01 basit")
+ok(f.loc["2026-10-07"] == f.loc["2026-10-07"] and np.isnan(f.loc["2026-10-08"]), "faiz_birikim: son gozlemden en fazla 5 gun ileri tasinir, sonrasi cizgi yok (sabitleme yok)")
+fa, _ = K.faiz_birikim([(dt.date(2026, 10, 1), 3.65)], K.gun_araligi(dt.date(2026, 10, 28), dt.date(2026, 11, 3)), aylik=True)
+ok(fa.loc["2026-10-31"] == fa.loc["2026-10-31"] and np.isnan(fa.loc["2026-11-01"]) and abs(fa.loc["2026-10-31"] - 0.03) < 1e-9, "faiz_birikim: aylik seri gozlem ayinin gunlerine uygulanir, sonraki ay cizgi yok")
+ok(K.faiz_birikim([], g10) is None and K.faiz_birikim([(dt.date(2020, 1, 1), 2.0)], g10) is None, "faiz_birikim: veri yok / cok eski -> None")
+fk, _ = K.faiz_birikim([(dt.date(2026, 10, 1), 2.0), (dt.date(2026, 10, 6), 4.0)], g10)
+ok(abs(fk.loc["2026-10-06"] - ((4 * 2.0 + 4.0) / 365)) < 1e-9, "faiz_birikim: her gun o gunun oraniyla birikir (oran degisince degisen oranla)")
+
+# enflasyon
+hicp = [(dt.date(2025, m, 1), 100.0 * (1.02 ** (m / 12.0))) for m in range(1, 13)]
+ok(K.hicp_yillik_oran(hicp)[1] == "annualized" and abs(K.hicp_yillik_oran(hicp)[0] - 2.0) < 0.02, "hicp_yillik_oran: 12 aydan az veride yillandirilmis")
+hicp13 = hicp + [(dt.date(2026, 1, 1), 100.0 * 1.02 ** (13 / 12.0))]
+ok(K.hicp_yillik_oran(hicp13)[1] == "yoy" and abs(K.hicp_yillik_oran(hicp13)[0] - 2.0) < 0.01, "hicp_yillik_oran: 12 ay onceki varsa yillik degisim")
+ok(K.hicp_yillik_oran([(dt.date(2025, 1, 1), 100.0)]) is None, "hicp_yillik_oran: veri yetmezse None")
+gz = K.gun_araligi(dt.date(2026, 10, 1), dt.date(2027, 3, 31))
+e, n = K.enflasyon_serisi(hicp, gz)
+ok(n["varsayim"] and n["son_kayit"] == dt.date(2025, 12, 1) and abs(n["oran"] - 2.0) < 0.02 and n["varsayim_basi"] == dt.date(2026, 10, 1), f"enflasyon: gozlem sonrasi varsayim notu ({n})")
+ok(abs(e.iloc[0]) < 1e-9 and abs(e.iloc[-1] - ((1.02 ** (181 / 365.0)) - 1) * 100) < 0.02 and e.is_monotonic_increasing, "enflasyon: baslangic 0, sabit yillik oranla gunluk birikir")
+gi = K.gun_araligi(dt.date(2025, 3, 1), dt.date(2025, 6, 1))
+ei, ni = K.enflasyon_serisi(hicp, gi)
+ok(not ni["varsayim"] and abs(ei.iloc[-1] - ((hicp[5][1] / hicp[2][1]) - 1) * 100) < 1e-6, "enflasyon: gozlem araliginda varsayim yok, endeks degisimi")
+
+# aylik degisim
+gz2 = K.gun_araligi(dt.date(2026, 10, 1), dt.date(2026, 12, 31))
+cum = pd.Series((1.001 ** np.arange(len(gz2)) - 1) * 100.0, index=gz2)
+ad = K.aylik_degisim({"x": cum})
+ok(list(ad.index) == ["2026-12", "2026-11", "2026-10"], "aylik_degisim: yeni ay ustte")
+carp = np.prod(1 + ad["x"] / 100.0)
+ok(abs(carp - (1 + cum.iloc[-1] / 100.0)) < 1e-9, "aylik_degisim: aylar carpilinca toplam getiri")
+ok(K.aylik_degisim({}).empty, "aylik_degisim: bos")
+
+# zaman agirlikli getiri: para yatirma getiriyi sicratmaz
+d0 = pd.date_range("2026-10-01", "2026-10-10")
+fiy = {7: pd.Series(np.where(d0 >= T("2026-10-05"), 110.0, 100.0), index=d0)}
+acik = pd.DataFrame({"instrument_id": [7], "quantity": [10.0], "unit_cost_eur": [100.0], "purchase_date": [dt.date(2026, 10, 1)]})
+ser = pd.DataFrame({"tip": ["DEPOSIT"], "amount_eur": [1000.0], "tx_date": [dt.date(2026, 10, 1)], "note": [None]})
+lot = HG.lotlar(acik, pd.DataFrame())
+tw, b = HG.zaman_agirlikli_getiri(lot, ser, fiy, d0)
+ok(abs(tw.iloc[-1] - 10.0) < 1e-9 and abs(tw.iloc[0]) < 1e-9, f"TWR: %10 fiyat artisi = %10 getiri ({tw.iloc[-1]:.4f})")
+ser2 = pd.concat([ser, pd.DataFrame({"tip": ["DEPOSIT"], "amount_eur": [5000.0], "tx_date": [dt.date(2026, 10, 7)], "note": [None]})])
+tw2, b2 = HG.zaman_agirlikli_getiri(lot, ser2, fiy, d0)
+ok(abs(tw2.iloc[-1] - 10.0) < 1e-9, "TWR: sonradan para yatirma getiriyi degistirmez")
+ok(b["ortuk_para_yatirma"] == 0 and b["fiyatsiz"] == [], "TWR: nakit yeterliyken ortuk para yatirma yok")
+tw3, b3 = HG.zaman_agirlikli_getiri(lot, pd.DataFrame(), fiy, d0)
+ok(abs(tw3.iloc[-1] - 10.0) < 1e-9 and abs(b3["ortuk_para_yatirma"] - 1000.0) < 1e-6, "TWR: kayitsiz para = ortuk para yatirma, getiri ayni")
+satis = pd.DataFrame({"instrument_id": [7], "quantity": [10.0], "buy_price_eur": [100.0], "buy_date": [dt.date(2026, 10, 1)], "sell_price_eur": [110.0], "sell_date": [dt.date(2026, 10, 7)], "fee_eur": [0.0], "tax_eur": [0.0]})
+lot4 = HG.lotlar(pd.DataFrame(), satis)
+tw4, _ = HG.zaman_agirlikli_getiri(lot4, ser, fiy, d0)
+ok(abs(tw4.iloc[-1] - 10.0) < 1e-9 and len(lot4) == 1 and lot4[0]["satis"] is not None, "TWR: kapanan islem de getiriye dahil (satis sonrasi nakitte kalir)")
+fiy_yok = HG.zaman_agirlikli_getiri(lot, ser, {}, d0)
+ok(fiy_yok[1]["fiyatsiz"] == [7] and abs(fiy_yok[0].iloc[-1]) < 1e-9, "TWR: fiyati olmayan varlik alis fiyatinda sabit, 'fiyatsiz' listesinde")
+ok(HG.kiyas_baslangici(dt.date(2024, 5, 1), dt.date(2025, 1, 1)) == T("2025-01-01") and HG.kiyas_baslangici(dt.date(2026, 5, 1), dt.date(2025, 1, 1)) == T("2026-05-01") and HG.lotlar(None, None) == [], "kiyas_baslangici: arsiv basindan once alis -> arsiv basi")
+
+# veritabani destekli
+DSN = os.environ.get("EKRAN_TEST_DSN", "")
+if DSN:
+    import de_veri as V
+    ids = V._sorgu(DSN, "select instrument_id from instruments where listed and instrument_type = 'CS' limit 2")["instrument_id"].tolist()
+    gec = K.fiyat_gecmisi_eur(DSN, ids, dt.date.today() - dt.timedelta(days=400))
+    ok(len(gec) == len(ids) and all(len(s_) > 20 for s_ in gec.values()) and all((s_ > 0).all() for s_ in gec.values()), "fiyat_gecmisi_eur: demo veride EUR kapanis serileri")
+    ok(K.fiyat_gecmisi_eur(DSN, [], dt.date.today()) == {} and K.fiyat_gecmisi_eur(DSN, [-5], dt.date.today()) == {}, "fiyat_gecmisi_eur: bos / bilinmeyen kimlik")
+    ok(K.oran_arsivi("postgresql://postgres:x@localhost:1/yok") == {}, "oran_arsivi: erisilemezse bos sozluk (kiyas faiz/enflasyonsuz sunulur)")
+    bas = dt.date.today() - dt.timedelta(days=60)
+    acik = pd.DataFrame({"instrument_id": [ids[0], ids[1]], "quantity": [5.0, 3.0], "unit_cost_eur": [float(gec[ids[0]].iloc[-60]), float(gec[ids[1]].iloc[-30])],
+                         "purchase_date": [bas, dt.date.today() - dt.timedelta(days=30)]})
+    dax = pd.Series(np.linspace(100, 110, 100), index=pd.date_range(end=pd.Timestamp.today().normalize(), periods=100))
+    arsiv = {"ESTR": [(dt.date.today() - dt.timedelta(days=i), 2.4) for i in range(80, -1, -1)], "HICP_DE": hicp}
+    r = K.kiyas_hazirla(DSN, acik, pd.DataFrame(), pd.DataFrame(), {"dax": dax}, arsiv)
+    ok(r is not None and r["baslangic"] == max(bas, K.ARSIV_BASLANGIC) and {"portfoy", "dax", "estr", "enflasyon"} <= set(r["seriler"]), f"kiyas_hazirla: seriler {sorted(r['seriler'])}")
+    ok({"msci", "altin", "mevduat", "bund2y"} <= set(r["eksik"]) or "msci" in r["seriler"], f"kiyas_hazirla: eksik olculer isimle bildirilir ({r['eksik']})")
+    ok(r["enflasyon"] is not None and r["enflasyon"]["varsayim"] and len(r["seriler"]["portfoy"]) == 61 and abs(r["seriler"]["dax"].iloc[-1] - (110 / float(dax.loc[pd.Timestamp(bas)]) - 1) * 100) < 1e-6, "kiyas_hazirla: portfoy ve DAX ayni gun araligi, DAX baz = baslangic kapanisi")
+    ok(K.kiyas_hazirla(DSN, pd.DataFrame(), pd.DataFrame(), pd.DataFrame()) is None, "kiyas_hazirla: lot yoksa None")
+print(f"{sum(S)}/{len(S)} TAMAM")
+raise SystemExit(0 if all(S) else 1)

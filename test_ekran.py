@@ -436,7 +436,7 @@ at.text_input(key="pf_adet").set_value("10,5"); at.text_input(key=f"pf_maliyet_{
 _l = _PF.listele(DSN, uid)
 ok(not at.exception and len(_l) == 1 and abs(_l["quantity"].iloc[0] - 10.5) < 1e-9 and abs(_l["unit_cost_eur"].iloc[0] - 50.0) < 1e-9, "portfoyum: pozisyon eklendi (10,5 adet, 50 EUR)")
 ok(any(I.t("pf_ok_added", "tr") in x.value for x in at.success), "portfoyum: ekleme basari mesaji")
-_tb = [d.value for d in at.dataframe]
+_tb = [d.value for d in at.dataframe if I.t("col_ticker", "tr") in d.value.columns and I.t("kk_month", "tr") not in d.value.columns]
 ok(len(_tb) == 1 and len(_tb[0]) == 1 and _tb[0][I.t("col_ticker", "tr")].iloc[0] == _cs["mnemonic"], "portfoyum: tabloda eklenen varlik")
 _cols = list(_tb[0].columns)
 ok(_cols[-3:] == [I.t("bud_col_opt", "tr"), I.t("bud_col_trs", "tr"), I.t("col_signal", "tr")] and I.t("pf_col_pl", "tr") in _cols, f"portfoyum: sutunlar: {_cols}")
@@ -576,6 +576,41 @@ at.session_state["dil"] = "tr"; at.run()
 for _dil in ("de", "en", "tr"):
     at.session_state["dil"] = _dil; at.run()
     ok(not at.exception and any(x.value == I.t("pf_title", _dil) for x in at.title), f"portfoyum {_dil}: hatasiz acilir")
+# Getiri Kiyaslamasi: sentetik oran arsiviyle bolum, grafik, ozet, aylik tablo, varsayim notu
+import math as _m
+A._calistir(DSN, "create table if not exists bench_rates (series text not null, d date not null, value numeric(18,6) not null, updated_at timestamptz not null default now(), primary key (series, d))")
+A._calistir(DSN, "delete from bench_rates")
+_ks = []
+_d0 = dt.date(2025, 1, 1)
+while _d0 <= dt.date.today() - dt.timedelta(days=2):
+    if _d0.weekday() < 5:
+        _ks.append(("ESTR", _d0, 2.0 + 0.4 * _m.sin(_d0.toordinal() / 90)))
+        _ks.append(("BUND2Y", _d0, 2.2))
+    _d0 += dt.timedelta(days=1)
+for _y in (2025, 2026):
+    for _mo in range(1, 13):
+        _dd = dt.date(_y, _mo, 1)
+        if _dd <= dt.date(2026, 10, 1):
+            _ks.append(("MEVDUAT_DE", _dd, 2.3)); _ks.append(("HICP_DE", _dd, 120 + ((_y - 2025) * 12 + _mo) * 0.2))
+_cn = A._baglan(DSN); _cu = _cn.cursor()
+_cu.executemany("insert into bench_rates (series, d, value) values (%s,%s,%s)", _ks); _cn.commit(); _cn.close()
+_PF.ekle(DSN, uid, _iid, 5, 40, dt.date(2025, 6, 2)); _kk_eski = int(_PF.listele(DSN, uid)["id"].max())  # eski tarihli alis: pencere uzun olsun
+at.session_state["dil"] = "tr"; at.run()
+ok(not at.exception and any(x.value == I.t("kk_title", "tr") for x in at.subheader), f"kiyas: bolum gorunur {[str(e.value)[:80] for e in at.exception]}")
+_cap = " || ".join(c.value for c in at.caption)
+ok(I.t("kk_n_portfoy", "tr") in _cap and "%" in _cap and I.t("kk_total", "tr", liste="").split("—")[0].strip() in _cap, "kiyas: baslangictan bugune toplam degisim ozeti")
+ok(len(at.get("plotly_chart")) >= 1, "kiyas: grafik cizildi")
+_ay2 = [d.value for d in at.dataframe if I.t("kk_month", "tr") in d.value.columns]
+ok(len(_ay2) == 1 and len(_ay2[0]) >= 1 and I.t("kk_n_portfoy", "tr") in _ay2[0].columns and I.t("kk_n_estr", "tr") in _ay2[0].columns, "kiyas: aylik degisim tablosu")
+ok(any("HICP" in c.value and "VARSAYILDI" in c.value for c in at.caption), "kiyas: enflasyon varsayim notu (son HICP 10.2026, sonrasi varsayim)")
+for _dil in ("de", "en", "tr"):
+    at.session_state["dil"] = _dil; at.run()
+    ok(not at.exception and any(x.value == I.t("kk_title", _dil) for x in at.subheader), f"kiyas {_dil}: hatasiz acilir")
+A._calistir(DSN, "delete from bench_rates")
+at.session_state["dil"] = "tr"; at.run()
+ok(not at.exception and any(x.value == I.t("kk_title", "tr") for x in at.subheader) and len(at.get("plotly_chart")) >= 1, "kiyas: arsiv bos olsa da (yalniz portfoy) hatasiz")
+_PF.sil(DSN, uid, _kk_eski)
+at.run()
 # Ana Sayfa: yukselen/dusen tablolari anlik fiyata gore (fiyat sutunu), not gorunur; skorlar gunluk kapanista kalir
 at.sidebar.radio[0].set_value("home").run()
 _hh = V.hisseler(DSN).set_index("mnemonic")
