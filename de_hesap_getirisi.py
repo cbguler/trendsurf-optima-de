@@ -201,14 +201,6 @@ def zaman_agirlikli_getiri(lot_listesi, sermaye_rows, fiyatlar: dict, gun_aralig
         dis = _gun_islemleri(g)
         v = _deger(g)
         baz = (onceki_v or 0.0) + dis          # disaridan giren para gun BASINDA hesaba girer
-        # Alis gunu: girilen alis fiyati ile o gunun kapanisi arasindaki fark getiri sayilmaz; alim, olcutlerdeki gibi
-        # o gunun kapanisindan yapilmis kabul edilir (cizgi ilk gun 0'dan baslar, yeni alim cizgiyi sicratmaz).
-        # Gercek maliyete gore kar/zarar tablodadir.
-        for l in alimlar.get(g, []):
-            sr = hizali.get(l["ticker"])
-            kp = sr.get(g) if sr is not None else None
-            if kp is not None and kp == kp and kp > 0:
-                baz += l["adet"] * (float(kp) - l["alis_fiyati"])
         if baz > 1e-6:
             carpan *= v / baz
         kum.append((carpan - 1.0) * 100.0)

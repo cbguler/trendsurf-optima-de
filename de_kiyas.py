@@ -1,4 +1,5 @@
-"""Getiri Kiyaslamasi (Portfoyum): portfoyun hesap duzeyinde zaman agirlikli getirisi ile piyasa/faiz/enflasyon olcutlerinin GUNLUK kumulatif getirisi.
+"""Getiri Kiyaslamasi (Portfoyum): portfoyun hesap duzeyinde zaman agirlikli getirisi ile piyasa/faiz/enflasyon olcutlerinin, her gun icin BIR AY ONCESINE GORE yuzde degisimi
+(kullanici karari 18 Aralik 2026: hicbir cizgi baslangic tarihinden sifirlanmaz; ornegin EUR/USD icin 29 Eylul -> 29 Ekim degisimi).
 Streamlit'e bagimli degildir. Olculer (kullanici karari, 17-18 Aralik 2026): DAX, MSCI World (EUR), altin (EUR), EUR/USD, EUR-STR (repo karsiligi),
 vadeli mevduat (Almanya hanehalki), 2 yillik Bund, HICP enflasyonu. Kural: yalniz gercek veri; faiz serilerinde veri bitince cizgi biter (sabitleme yok);
 enflasyonda son bilinen yillik oran sabit varsayilir ve notla gosterilir (kullanici karari)."""
@@ -171,19 +172,29 @@ def enflasyon_serisi(kayit, gunler):
     return kum, not_
 
 
+def bir_ay_oncesine_gore(kum, gunler, toplamsal=False):
+    """Kumulatif % serisi (genis aralikta, NaN'li) -> `gunler` icin 'bir ay once (takvim ayi) ile bugun arasindaki degisim' (%).
+    Carpimsal: (1+k_t)/(1+k_onceki)-1 (fiyat, portfoy, enflasyon); toplamsal: k_t - k_onceki (basit faiz birikimi). Bir ay oncesi ya da bugun verisiz ise NaN."""
+    g = pd.DatetimeIndex(gunler).normalize()
+    onceki = g - pd.DateOffset(months=1)
+    k_t = kum.reindex(g).astype(float).values
+    k_o = kum.reindex(onceki).astype(float).values
+    if toplamsal:
+        d = k_t - k_o
+    else:
+        d = ((1.0 + k_t / 100.0) / (1.0 + k_o / 100.0) - 1.0) * 100.0
+    return pd.Series(d, index=g)
+
+
 def aylik_degisim(seriler):
-    """{ad: kumulatif % Series (NaN'li)} -> DataFrame(index 'YYYY-MM' yeni ustte, kolon ad): her takvim ayi icin ay sonu / onceki ay sonu - 1 (%); ilk ay icin baz baslangic (kum=0).
-    Seri o ayda hic degere sahip degilse hucre NaN."""
+    """{ad: 'bir ay oncesine gore degisim %' Series} -> DataFrame(index 'YYYY-MM' yeni ustte, kolon ad): her takvim ayinin son gecerli degeri
+    (devam eden ay icin bugune kadarki son deger). Seri o ayda hic degere sahip degilse hucre NaN."""
     ayklar = {}
     for ad, s in seriler.items():
         s = s.dropna()
         if s.empty:
             continue
-        seviye = 1.0 + s / 100.0
-        ay_son = seviye.groupby(s.index.to_period("M")).last()
-        onceki = ay_son.shift(1)
-        onceki.iloc[0] = 1.0                                    # ilk gozlem ayi: baz = baslangic (kumulatif 0)
-        ayklar[ad] = (ay_son / onceki - 1.0) * 100.0
+        ayklar[ad] = s.groupby(s.index.to_period("M")).last()
     if not ayklar:
         return pd.DataFrame()
     d = pd.DataFrame(ayklar)
@@ -194,8 +205,8 @@ def aylik_degisim(seriler):
 # ------------------------------------------------------------------ butun kiyas
 def kiyas_hazirla(url, acik, satislar, sermaye, olcutler=None, arsiv=None, bugun=None):
     """Portfoy (zaman agirlikli getiri) + olculer. Dondurur dict ya da None (gecerli lot yoksa):
-    {'baslangic': date, 'seriler': {anahtar: kumulatif % Series}, 'seviye': {anahtar: (Series, birim, ondalik)}, 'bilgi': hesap_getirisi bilgi, 'enflasyon': not ya da None,
-     'eksik': [olcut anahtarlari], 'faiz_notlari': {anahtar: son gozlem date}}.
+    {'baslangic': date, 'seriler': {anahtar: 'bir ay oncesine gore degisim %' Series (gunler uzerinde)}, 'seviye': {anahtar: (Series, birim, ondalik)},
+     'bilgi': hesap_getirisi bilgi, 'enflasyon': not ya da None, 'eksik': [olcut anahtarlari], 'faiz_son': {anahtar: son gozlem date}}.
     olcutler: {dax/msci/altin/eurusd: Series}; arsiv: oran_arsivi ciktisi. Ag/DB yoksa verilenlerle calisir."""
     bugun = pd.Timestamp(bugun or dt.date.today()).normalize()
     lotlar = HG.lotlar(acik, satislar)
@@ -203,31 +214,36 @@ def kiyas_hazirla(url, acik, satislar, sermaye, olcutler=None, arsiv=None, bugun
     if ilk_alis is None:
         return None
     baslangic = HG.kiyas_baslangici(ilk_alis, ARSIV_BASLANGIC)
-    gunler = gun_araligi(baslangic, bugun)
-    fiyatlar = fiyat_gecmisi_eur(url, {l["ticker"] for l in lotlar}, (baslangic - pd.Timedelta(days=10)).date())
-    pgetiri, bilgi = HG.zaman_agirlikli_getiri(lotlar, sermaye, fiyatlar, gunler)
-    seriler = {"portfoy": pgetiri}
+    gunler = gun_araligi(baslangic, bugun)                                   # gosterilen aralik
+    genis = gun_araligi(pd.Timestamp(baslangic) - pd.DateOffset(months=1), bugun)   # bir ay geriye bakis icin
+    fiyatlar = fiyat_gecmisi_eur(url, {l["ticker"] for l in lotlar}, (genis[0] - pd.Timedelta(days=10)).date())
+    pgetiri, bilgi = HG.zaman_agirlikli_getiri(lotlar, sermaye, fiyatlar, genis)
+    bilgi["deger"] = bilgi["deger"].reindex(gunler)
+    seriler = {"portfoy": bir_ay_oncesine_gore(pgetiri, gunler)}
     seviye = {"portfoy": (bilgi["deger"], "EUR", 2)}
     eksik, faiz_son = [], {}
     for anahtar in ("dax", "msci", "altin", "eurusd"):
-        r = fiyat_getirisi((olcutler or {}).get(anahtar), gunler)
+        r = fiyat_getirisi((olcutler or {}).get(anahtar), genis)
         if r is None:
             eksik.append(anahtar); continue
-        seriler[anahtar] = r[0]
-        seviye[anahtar] = (r[1], {"dax": "puan", "msci": "EUR", "altin": "EUR", "eurusd": "USD/EUR"}[anahtar], 2)
+        seriler[anahtar] = bir_ay_oncesine_gore(r[0], gunler)
+        seviye[anahtar] = (r[1].reindex(gunler), {"dax": "puan", "msci": "EUR", "altin": "EUR", "eurusd": "USD/EUR"}[anahtar], 2)
     arsiv = arsiv or {}
     for anahtar, seri, aylik in (("mevduat", "MEVDUAT_DE", True), ("estr", "ESTR", False), ("bund2y", "BUND2Y", False)):
-        r = faiz_birikim(arsiv.get(seri), gunler, aylik=aylik)
+        r = faiz_birikim(arsiv.get(seri), genis, aylik=aylik)
         if r is None:
             eksik.append(anahtar); continue
-        seriler[anahtar] = r[0]
-        seviye[anahtar] = (r[1], "% yillik", 2)
-        faiz_son[anahtar] = r[0].last_valid_index().date()
-    enf = enflasyon_serisi(arsiv.get("HICP_DE"), gunler)
+        seri_ay = bir_ay_oncesine_gore(r[0], gunler, toplamsal=True)
+        if seri_ay.notna().sum() == 0:
+            eksik.append(anahtar); continue
+        seriler[anahtar] = seri_ay
+        seviye[anahtar] = (r[1].reindex(gunler), "% yillik", 2)
+        faiz_son[anahtar] = seri_ay.last_valid_index().date()
+    enf = enflasyon_serisi(arsiv.get("HICP_DE"), genis)
     enf_not = None
     if enf is None:
         eksik.append("enflasyon")
     else:
-        seriler["enflasyon"] = enf[0]; enf_not = enf[1]
+        seriler["enflasyon"] = bir_ay_oncesine_gore(enf[0], gunler); enf_not = enf[1]
     return {"baslangic": pd.Timestamp(baslangic).date(), "ilk_alis": pd.Timestamp(ilk_alis).date(), "seriler": seriler, "seviye": seviye, "bilgi": bilgi,
             "enflasyon": enf_not, "eksik": eksik, "faiz_son": faiz_son}

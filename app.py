@@ -1737,7 +1737,7 @@ def c_kiyas(u, acik, satis, sermaye, bugun):
         dax = pd.Series(o["close"].astype(float).values, index=pd.to_datetime(o["d"]))
     except Exception:
         dax = None
-    bas = dt.date(2024, 12, 15)
+    bas = dt.date(2024, 11, 15)
     return KI.kiyas_hazirla(u, acik, satis, sermaye, KI.olcut_fiyatlari(u, bas, dax), KI.oran_arsivi(u), pd.Timestamp(bugun))
 
 
@@ -1795,7 +1795,15 @@ def pf_kiyas(uid):
                       yaxis=dict(title=t("kk_axis"), ticksuffix="%", gridcolor="rgba(120,120,120,0.15)", zeroline=False), xaxis=dict(gridcolor="rgba(120,120,120,0.08)"),
                       plot_bgcolor="white", paper_bgcolor="white", font=dict(size=13), separators=",." if L != "en" else ".,")
     st.plotly_chart(fig, width="stretch", key="fig_kiyas")
-    ozet = " · ".join(f"{ad(k)}: {n(float(s_.dropna().iloc[-1]))}%" for k, s_ in r["seriler"].items() if s_.notna().any())
+    _bugun = pd.Timestamp(dt.date.today())
+    _parca = []
+    for k, s_ in r["seriler"].items():
+        sd = s_.dropna()
+        if sd.empty:
+            continue
+        _son_g = sd.index[-1]
+        _parca.append(f"{ad(k)}: {n(float(sd.iloc[-1]))}%" + ("" if (_bugun - _son_g).days <= KI.FAIZ_TOLERANS_GUN else f" ({dtm(_son_g.date())})"))
+    ozet = " · ".join(_parca)
     st.caption(t("kk_total", liste=ozet))
     aylik = KI.aylik_degisim(r["seriler"])
     if not aylik.empty:

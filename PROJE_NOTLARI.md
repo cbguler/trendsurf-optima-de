@@ -794,3 +794,11 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - Cozum (`de_hesap_getirisi.zaman_agirlikli_getiri`): alis gunu, girilen alis fiyati ile o gunun kapanisi arasindaki fark getiri sayilmaz (alim olcutlerdeki gibi o gunun kapanisindan yapilmis kabul edilir). Tum cizgiler baslangic gununun kapanisindan 0 ile baslar; sonraki alimlar da cizgiyi sicratmaz. Gercek maliyete gore K/Z tabloda kalir; aciklama `kk_intro` metninde.
 - Testler: test_de_kiyas.py 35, test_ekran.py 370.
 - Not: Portfoyum sayfasinda gorulen "CookieManager bileseni yuklenemedi" uyarisi bu degisiklikten bagimsiz (de_giris.py, faz oncesinden beri); yerelde yeniden uretilemedi, Bahri'ye soruldu.
+
+## kiyas-aylik-degisim (18 Aralik 2026) - Getiri Kiyaslamasi mantigi degisti (Bahri'nin karari)
+- Eski mantik (baslangictan birikimli getiri, 0'dan baslama) KALDIRILDI. Yeni mantik: her cizgi, o gunku degerin BIR AY (takvim ayi) ONCESINE GORE yuzde degisimidir (ornek: EUR/USD 29 Eylul -> 29 Ekim). Hicbir cizgi baslangic tarihinden sifirlanmaz; grafik ilk alis gunu baslar ama degerler bir ay oncesine bakarak hesaplanir.
+- Hesap (`de_kiyas.kiyas_hazirla`): seriler `genis` aralikta (baslangic - 1 ay) kumulatif hesaplanir, `bir_ay_oncesine_gore` ile gosterim araligina cevrilir (carpimsal: fiyat/portfoy/enflasyon; toplamsal: faiz birikimi). Bir ay oncesi ya da gun verisizse NaN (uydurma/ileri tasima yok).
+- Portfoy: zaman agirlikli getiri; ilk alistan beri bir ay gecmediyse degisim ilk alis MALIYETINE gore (tablodaki K/Z ile ayni baz; alis fiyati ile kapanis farki dahil, onceki "fark getiri sayilmaz" duzeltmesi geri alindi). Bilinen davranis: ilk alis gunundeki fark, bir ay dolunca pencereden cikar ve portfoy cizgisinde bir basamak olusur.
+- Faiz serileri: bir aylik donemde birikmis basit faiz (oran x gun / 365). Veri bir aylik donemin tamami icin yoksa o gun NaN. Aylik mevduat verisi geride kaldigi icin cizgi veri tarihinde biter; ozet satirinda tarihiyle gosterilir.
+- Enflasyon: HICP gozlem sonrasi son bilinen yillik oran sabit varsayilir (not "Kaynaklar ve varsayimlar"da). Aylik tablo: her ayin son degeri.
+- Testler: test_de_kiyas.py 40, test_ekran.py 370.
