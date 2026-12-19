@@ -814,3 +814,11 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - `db_sorgu.py` + `.github/workflows/db_sorgu.yml` + `test_db_sorgu.py` (+ sorgu/README.md): `sorgu-**` dallarina push'ta `sorgu/*.sql` dosyalarini Neon'a SALT OKUNUR oturumla calistirir, sonucu Actions gunlugune yazar (`gh run view --repo cbguler/trendsurf-optima-de --log`). Kullanim: `sorgu-<ad>` dali ac, `sorgu/<ad>.sql` ekle, push et; dal isi bitince atilir, sorgu dosyalari main'e alinmaz.
 - Korumalar: yalniz select/with/explain/show; `app_users`, `app_sessions`, `pw_hash`, `token_hash`, password/secret/api_key gecen deyimler reddedilir; baglanti dizesi (ve kullanici/sifre/host parcalari) cikti ve hata metninden ayiklanir; en fazla 200 satir; 60 sn zaman asimi. Baglanti dizesi yalniz GitHub secret `NEON_DB_URL`.
 - Testler: test_db_sorgu.py 17 (yerel DB ile) / 14 (DB'siz).
+
+## hicp-bbk (19 Aralik 2026) - HICP arsivinin Aralik 2025'te bitmesi: neden ve cozum
+- Teshis (GitHub Actions): ECB ICP (M.DE.N.000000.4.INX) ve Eurostat prc_hicp_midx/manr Almanya serilerinin SON gozlemi Aralik 2025 (Eurostat veri seti guncelleme tarihi 06.02.2026); yani eksik arsivimiz degil, kaynaklar. Bundesbank BBDP1.M.DE.N.HVPI.C.A00000.I.A (ayni HICP, mevsimsellikten arindirilmamis, 2025=100) Kasim 2026'ya kadar guncel.
+- Uyum kontrolu: 2025'in 12 ayinda ECB/Bundesbank orani 1,3186-1,3196 (sabit, yalniz yuvarlama farki); Bundesbank 2025 ortalamasi 99,999. Ayni seri, farkli taban.
+- Cozum (`kiyas_izle.hicp_zincirle` / `hicp_uzat`): ECB'nin son gozleminden sonraki aylar, son 12 ortak ayin ECB/Bundesbank oraniyla ECB tabanina cevrilerek HICP_DE'ye eklenir. Oran tutarsizsa (sapma > %0,2) ya da ortak ay < 6 ise UZATILMAZ. Yardimci seri HICP_DE_BBK veritabanina yazilmaz. ECB ileride 2026 aylarini yayinlarsa o aylarin degeri ECB'den gelir (upsert ustune yazar).
+- Gercek kaynaklarla rapor modunda dogrulandi: HICP_DE 23 gozlem, 2025-01..2026-11, 11 ay uzatma, oran 1.31918. Bundesbank'in 2026 yillik oranlari ~%2,0-3,3.
+- Arsivin veritabanina yazilmasi icin "Kiyas Izle" workflow'u main'de yaz=true ile bir kez calistirilmalidir (zamanlanmis gunluk calisma 06:17 UTC'de de yazar).
+- Testler: test_kiyas_izle.py 15 (zincirleme dahil).
