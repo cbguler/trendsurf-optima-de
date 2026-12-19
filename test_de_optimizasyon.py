@@ -165,5 +165,75 @@ _fx = [r for r in s["secilenler"] if r["cat"] == "Döviz"]
 ok(len(_fx) == 1 and not _fx[0]["kesirli"] and isinstance(_fx[0]["miktar"], int) and _fx[0]["miktar"] >= 1, f"doviz secildi, tam adet, hacimsiz oldugu halde likidite suzgecine takilmadi: {_fx and (_fx[0]['miktar'], _fx[0]['gercek'])}")
 ok(len(O.havuz(evren([satir("USDEUR", "Döviz", 0.8, ret3m=2, vol=6, ciro=None), satir("HIS", "Hisse", 50, ciro=None)]), "Döviz", GUN)) == 1
    and len(O.havuz(evren([satir("HIS", "Hisse", 50, ciro=None)]), "Hisse", GUN)) == 0, "likidite suzgeci yalniz doviz icin muaf")
+
+# ---- klasik yontemler (Maksimum Sharpe, Risk paritesi, Minimum varyans, Esit agirlik) ve Saf Optima
+import numpy as _np
+import de_simulasyon as _SM
+ok(_SM.agirliklar is O.agirliklar and _SM._sinirla is O._sinirla, "klasik yontemlerin agirlik hesabi simulasyonla ortak (ayni fonksiyon)")
+ok(O.VARSAYILAN_STRATEJI == "maks_sharpe" and O.STRATEJILER[0] == "maks_sharpe" and len(O.STRATEJILER) == 8 and set(O.KLASIK) <= set(O.STRATEJILER), "urun varsayilani: Maksimum Sharpe (listenin ilki), sekiz yontem")
+ok(O.optimize(dsk, 10000.0, agirl, 10, GUN)["strateji"] == "trend_risk", "motor varsayilani (strateji verilmezse) eski davranis: trend_risk")
+_rng = _np.random.default_rng(7)
+_kl = []
+for _i in range(12):
+    _kl.append(satir(f"K{_i}", "Hisse", 20 + _i, ret3m=25 - _i, vol=15 + _i))
+_kl += [satir("KE1", "ETF", 50, ret3m=9, vol=12), satir("KC1", "Kripto", 400.0, ret3m=18, vol=60)]
+_dk = evren(_kl)
+_havuz = O.klasik_havuz(_dk, 1000.0, 5, GUN)
+_ids = [int(x) for x in _havuz["instrument_id"]]
+_sig = {i: (0.004 + 0.012 * (k % 4)) for k, i in enumerate(_ids)}
+_gun_say = 90
+_P = pd.DataFrame({i: 50 * _np.exp(_np.cumsum(_rng.normal(0.0004, _sig[i], _gun_say))) for i in _ids}, index=pd.bdate_range("2026-08-03", periods=_gun_say))
+_fn = lambda ids: _P[list(ids)]
+_cag = []
+def _fn_say(ids):
+    _cag.append(list(ids)); return _fn(ids)
+for _y in O.KLASIK:
+    _r = O.optimize(_dk, 1000.0, agirl, 5, GUN, _y, gecmis_fn=_fn_say)
+    _w = [r["agirlik"] for r in _r["secilenler"]]
+    _top = sum(r["gercek"] for r in _r["secilenler"]) + _r["kalan_butce"]
+    ok(_r["strateji"] == _y and 1 <= len(_r["secilenler"]) <= 5 and sum(_w) <= 1.0 + 1e-9 and max(_w) <= 0.40 + 1e-6 and _top <= 1000.0 + 0.011, f"{_y}: en cok 5 varlik, agirlik toplami <= 1, tek varlik <= %40, butceyi asmaz ({len(_w)}, {sum(_w):.3f}, {max(_w):.2f})")
+    _r2 = O.optimize(_dk, 1000.0, agirl, 5, GUN, _y, gecmis_fn=_fn)
+    ok([(x["ticker"], x["miktar"]) for x in _r["secilenler"]] == [(x["ticker"], x["miktar"]) for x in _r2["secilenler"]], f"{_y}: ayni girdi ayni sonuc")
+    ok(all(isinstance(x["miktar"], int) or x["kesirli"] for x in _r["secilenler"]) and all(x["agirlik"] > 0 for x in _r["secilenler"]), f"{_y}: tam adet (kripto kesirli), agirliklar pozitif")
+ok(_cag and all(set(c) <= set(_ids) for c in _cag), "klasik yontemler fiyat gecmisini yalniz aday havuzu icin ister")
+_rs = {y: O.optimize(_dk, 1000.0, agirl, 5, GUN, y, gecmis_fn=_fn) for y in O.KLASIK}
+_w_es = [r["agirlik"] for r in _rs["esit_agirlik"]["secilenler"]]
+ok(max(_w_es) - min(_w_es) < 1e-9, "esit_agirlik: agirliklar esit")
+ok(max(r["agirlik"] for r in _rs["maks_sharpe"]["secilenler"]) - min(r["agirlik"] for r in _rs["maks_sharpe"]["secilenler"]) > 0.01, "maks_sharpe: agirliklar esit degil (kovaryansa gore)")
+# risk paritesi ve min varyans: dusuk oynakliktaki varlik, yuksek oynakliktakinden agir (sentetik)
+_i1, _i2 = _ids[0], _ids[1]
+_G = _np.column_stack([_rng.normal(0, 0.004, 80), _rng.normal(0, 0.02, 80), _rng.normal(0, 0.01, 80)])
+_wrp = O.agirliklar("risk_paritesi", _G, _np.array([0.1, 0.1, 0.1])); _wmv = O.agirliklar("min_varyans", _G, _np.array([0.1, 0.1, 0.1]))
+ok(_wrp[0] > _wrp[2] > _wrp[1] and abs(_wrp.sum() - 1) < 1e-9 and _wmv[0] > _wmv[1] and abs(_wmv.sum() - 1) < 1e-9, f"risk paritesi / min varyans: oynaklik azaldikca agirlik artar ({_wrp.round(2)}, {_wmv.round(2)})")
+_wms = O.agirliklar("maks_sharpe", _G, _np.array([0.5, 0.01, 0.01]))
+ok(_wms[0] >= max(_wms[1], _wms[2]) and _wms.max() <= 0.40 + 1e-6 and abs(_wms.sum() - 1) < 1e-9, f"maks_sharpe: en yuksek beklenen getiri/risk en agir ve tavan %40 ({_wms.round(2)})")
+_yok = O.optimize(_dk, 1000.0, agirl, 5, GUN, "maks_sharpe")
+ok(_yok["secilenler"] and any("geçmişi yetersiz" in u for u in _yok["uyarilar"]) and max(r["agirlik"] for r in _yok["secilenler"]) - min(r["agirlik"] for r in _yok["secilenler"]) < 1e-9, "fiyat gecmisi yoksa esit agirlik + uyari")
+_kisa = O.optimize(_dk, 1000.0, agirl, 5, GUN, "maks_sharpe", gecmis_fn=lambda ids: _P[list(ids)].head(10))
+ok(any("geçmişi yetersiz" in u for u in _kisa["uyarilar"]), "fiyat gecmisi 20 gunden kisaysa esit agirlik + uyari")
+def _hata(ids):
+    raise RuntimeError("db yok")
+ok(any("geçmişi yetersiz" in u for u in O.optimize(_dk, 1000.0, agirl, 5, GUN, "min_varyans", gecmis_fn=_hata)["uyarilar"]), "fiyat gecmisi okunamazsa cokmez, esit agirlik + uyari")
+ok(O.optimize(evren([]), 1000.0, agirl, 5, GUN, "maks_sharpe", gecmis_fn=_fn)["secilenler"] == [] and O.optimize(_dk, 0, agirl, 5, GUN, "maks_sharpe", gecmis_fn=_fn)["secilenler"] == [], "klasik: bos evren ve butce 0 -> bos sonuc")
+# saf optima
+_os = evren([dict(satir(f"S{i}", ["Hisse", "ETF", "Hisse", "Tahvil", "Kripto", "Hisse", "ETF"][i], 30 + i, ret3m=10), Skor=70.0 + i) for i in range(7)])
+_ro = O.optimize(_os, 1000.0, agirl, 3, GUN, "optima_skor")
+ok(_ro["strateji"] == "optima_skor" and len(_ro["secilenler"]) == 3 and [r["ticker"] for r in _ro["secilenler"]] == ["S6", "S5", "S4"], f"optima_skor: kategori kisitsiz en yuksek 3 skor ({[r['ticker'] for r in _ro['secilenler']]})")
+
+# ---- gercek veri tabani (varsa): fiyat gecmisi okuyucu ve uctan uca Maksimum Sharpe
+_dsn = os.environ.get("TEST_DSN", "")
+if _dsn:
+    import de_opt_veri as _OV
+    _ev = O.evren_hazirla(_OV.evren_oku(_dsn))
+    _gun = O.en_yeni_gun(_ev)
+    _g = O.klasik_havuz(_ev, 2000.0, 5, _gun)
+    _gi = [int(x) for x in _g["instrument_id"]]
+    _H = _OV.fiyat_gecmisi_oku(_dsn, _gi)
+    ok(len(_gi) >= 5 and not _H.empty and set(_H.columns) <= set(_gi) and (_H.index.weekday < 5).all() and _H.shape[0] >= 61, f"fiyat_gecmisi_oku: aday havuzu icin {_H.shape} (hafta ici, >= 61 gun)")
+    ok(_OV.fiyat_gecmisi_oku(_dsn, []).empty, "fiyat_gecmisi_oku: bos kimlik listesi bos doner")
+    _gercek = O.optimize(_ev, 2000.0, O.RISK_AGIRLIK["Orta"], 5, _gun, "maks_sharpe", gecmis_fn=lambda ids: _OV.fiyat_gecmisi_oku(_dsn, ids))
+    _wg = [r["agirlik"] for r in _gercek["secilenler"]]
+    ok(len(_gercek["secilenler"]) >= 1 and not _gercek["uyarilar"] and max(_wg) <= 0.40 + 1e-6 and sum(r["gercek"] for r in _gercek["secilenler"]) <= 2000.0 + 0.011,
+       f"uctan uca maks_sharpe (gercek gecmis): {len(_wg)} varlik, uyari yok, tavan %40 saglandi, butce asilmadi")
 print(f"{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

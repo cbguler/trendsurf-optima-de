@@ -12,8 +12,10 @@ Kurallar (Turkiye ile ayni, Almanya'ya uyarlama Bahri'nin 11.12.2026 onaylariyla
   * Artan bakiye tam adetli varliklara birer lot eklenerek dagitilir.
 Likidite suzgeci (benim onerim, Bahri onayina tabi): son 20 gunluk ortalama gunluk ciro >= MIN_CIRO_EUR (doviz haric: hacim verisi yoktur).
   * Doviz (13.12.2026): XXX/EUR (1 birim XXX'in avro fiyati, veritabaninda zaten EUR), TAM ADET XXX. Pay: DOVIZ_PAYI."""
+import math
 import time
 
+import numpy as np
 import pandas as pd
 
 import de_kategori as K
@@ -23,8 +25,14 @@ KESIRLI = {"Kripto"}
 MIN_CIRO_EUR = 10_000.0
 MAX_VERI_YASI_GUN = 7
 SAT_ESIK = 0.98
-STRATEJILER = ("trend_risk", "kuresel", "kategori_guvenceli")
-VARSAYILAN_STRATEJI = "trend_risk"
+# Yontemler (19.12.2026 simulasyon ve saglamlik calismasinin 8 yontemi; ayrinti: PROJE_NOTLARI.md). KLASIK: kategori kisitsiz Trend-Risk havuzundan agirlik hesaplayanlar.
+KLASIK = ("maks_sharpe", "risk_paritesi", "min_varyans", "esit_agirlik")
+STRATEJILER = ("maks_sharpe", "risk_paritesi", "min_varyans", "kuresel", "kategori_guvenceli", "trend_risk", "esit_agirlik", "optima_skor")   # sira = saglamlik calismasindaki genel sira (en verimliden)
+VARSAYILAN_STRATEJI = "maks_sharpe"      # URUN varsayilani: saglamlik calismasinda en iyi ortalama sira (1,8 / 8). Degistirmek icin tek satir.
+MOTOR_VARSAYILANI = "trend_risk"         # optimize() cagrisinda strateji verilmezse ya da gecersizse (eski davranis; kullanici varsayilani degil)
+AGIRLIK_TAVAN = 0.40                     # klasik yontemlerde tek varligin azami agirligi
+HAVUZ = 20                               # klasik yontemlerin aday havuzu: Trend-Risk siralamasinin ilk HAVUZ'u (en az max_assets)
+KOV_PENCERE = 60                         # kovaryans icin gunluk getiri penceresi (islem gunu)
 MIN_SKOR = 60.0          # kuresel / kategori_guvenceli: Optima skoru alt siniri (Turkiye ile ayni)
 TREND_GRUP_MIN = 5       # kategori ortanca Ret3M icin en az uye sayisi (Turkiye ile ayni)
 
@@ -384,10 +392,168 @@ def _optimize_skor(d_evren: pd.DataFrame, butce: float, risk_agirlik: dict, max_
     return sonuc
 
 
-def optimize(d_evren: pd.DataFrame, butce: float, risk_agirlik: dict, max_assets: int, en_yeni_gun=None, strateji: str = VARSAYILAN_STRATEJI) -> dict:
-    """Strateji dagitici: 'trend_risk' (varsayilan), 'kuresel' (Optimal Dagilim), 'kategori_guvenceli' (Kategorik Dagilim). Gecersiz ad varsayilana duser."""
+# ---------------------------------------------------------------- klasik yontemler: Maksimum Sharpe, Risk paritesi, Minimum varyans, Esit agirlik (+ Saf Optima)
+# 19.12.2026 simulasyonundaki yontemlerle AYNI hesap (de_simulasyon bunlari buradan kullanir). Kategori / risk profili payi bu yontemlerde YOKTUR:
+# aday havuzu tum kategorilerden (SAT degil, fiyat > SMA60, Ret3M > 0, likit) risk basina getiriye gore siralanir; agirliklar kovaryans ve beklenen getiriden gelir.
+def _sinirla(w, tavan=AGIRLIK_TAVAN):
+    w = np.clip(np.asarray(w, float), 0, None)
+    if w.sum() <= 0:
+        return np.full(len(w), 1.0 / len(w))
+    w = w / w.sum()
+    for _ in range(20):
+        fazla = np.clip(w - tavan, 0, None)
+        if fazla.sum() < 1e-12:
+            break
+        w = np.minimum(w, tavan)
+        acik = w < tavan - 1e-12
+        if not acik.any():
+            break
+        w[acik] += fazla.sum() * w[acik] / w[acik].sum()
+    return w / w.sum()
+
+
+def agirliklar(yontem, getiri, mu):
+    """getiri: (gun x n) gunluk log getiriler, mu: n beklenen getiri (yillik). Dondurur n agirlik (toplam 1, tavan AGIRLIK_TAVAN)."""
+    n = getiri.shape[1]
+    if yontem == "esit_agirlik" or n < 2:
+        return np.full(n, 1.0 / n)
+    cov = np.cov(getiri, rowvar=False) * 252
+    cov = np.atleast_2d(cov) + np.eye(n) * 1e-10
+    tavan = max(AGIRLIK_TAVAN, 1.0 / n + 1e-9)
+    if yontem == "risk_paritesi":
+        w = 1.0 / np.sqrt(np.clip(np.diag(cov), 1e-12, None))
+        w /= w.sum()
+        for _ in range(200):
+            rc = w * (cov @ w)
+            w = w * (rc.mean() / np.clip(rc, 1e-18, None)) ** 0.5
+            w /= w.sum()
+        return _sinirla(w, tavan)
+    from scipy.optimize import minimize
+    w0 = np.full(n, 1.0 / n)
+    sinirlar = [(0.0, tavan)] * n
+    kisit = [{"type": "eq", "fun": lambda w: w.sum() - 1.0}]
+    if yontem == "min_varyans":
+        r = minimize(lambda w: w @ cov @ w, w0, method="SLSQP", bounds=sinirlar, constraints=kisit, options={"maxiter": 200})
+    else:   # maks_sharpe
+        r = minimize(lambda w: -(mu @ w) / math.sqrt(max(w @ cov @ w, 1e-12)), w0, method="SLSQP", bounds=sinirlar, constraints=kisit, options={"maxiter": 200})
+    return _sinirla(r.x if r.success else w0, tavan)
+
+
+def klasik_havuz(d_evren: pd.DataFrame, butce: float, max_assets: int, en_yeni_gun=None) -> pd.DataFrame:
+    """Klasik yontemlerin adaylari: tum kategorilerin Trend-Risk havuzlari birlestirilir (payina dusen tutardan pahali tam adetli varlik atlanir), _m azalan, ilk max(HAVUZ, max_assets)."""
+    if d_evren is None or d_evren.empty:
+        return pd.DataFrame()
+    per = float(butce) / max(int(max_assets), 1)
+    parcalar = [havuz(d_evren, c, en_yeni_gun) for c in KATEGORILER]
+    parcalar = [p for p in parcalar if not p.empty]
+    if not parcalar:
+        return pd.DataFrame()
+    h = pd.concat(parcalar)
+    h = h[[(k in KESIRLI) or ((_sayi(f) or 0) <= per) for k, f in zip(h["Kategori"], h["Son_Fiyat"])]]
+    return h.sort_values(["_m", "Ticker"], ascending=[False, True], kind="mergesort").head(max(HAVUZ, int(max_assets)))
+
+
+def _tutardan_satirlar(secim, butce):
+    """secim: [(kategori, satir, agirlik)] -> tutar = agirlik x butce; tam adetli varlikta alt tam adet (0 adet cikan satir atilir), kripto kesirli. tr_puan satirdaki _tr."""
+    rows = []
+    for cat, row, w in secim:
+        fiyat = float(row["Son_Fiyat"])
+        tutar = float(w) * float(butce)
+        kesirli = cat in KESIRLI
+        if kesirli:
+            miktar, gercek = round(tutar / fiyat, 8), round(tutar, 2)
+        else:
+            miktar = int(tutar / fiyat)
+            gercek = round(miktar * fiyat, 2)
+        if miktar <= 0:
+            continue
+        rows.append({"cat": cat, "ticker": row["Ticker"], "ad": str(row.get("Ad", row["Ticker"])), "skor": _sayi(row.get("Skor")),
+                     "fiyat": fiyat, "miktar": miktar, "gercek": gercek, "kesirli": kesirli, "rsi": _sayi(row.get("RSI")),
+                     "ret1m": _sayi(row.get("Ret1M")), "ret3m": _sayi(row.get("Ret3M")), "sinyal": row.get("sinyal"),
+                     "tr_puan": _sayi(row.get("_tr")), "yedek_nakit": False, "instrument_id": row.get("instrument_id"), "agirlik": float(w)})
+    return rows
+
+
+def _optimize_klasik(d_evren, butce, max_assets, en_yeni_gun, strateji, gecmis_fn=None) -> dict:
+    """Klasik yontem dagilimi. gecmis_fn(instrument_id listesi) -> (tarih x instrument_id) kapanis DataFrame'i (son >= 61 islem gunu); yoksa/yetersizse esit agirlik + uyari."""
+    sonuc = {"secilenler": [], "yer_sayilari": {}, "havuz_sayilari": {}, "elenen": [], "karsilanamayan": [], "nakit_yedek": 0,
+             "kalan_butce": float(butce or 0), "uyarilar": [], "strateji": strateji, "trend_elenen": {}, "sat_elenen": {}}
+    if max_assets <= 0 or not butce or butce <= 0:
+        return sonuc
+    h = klasik_havuz(d_evren, butce, max_assets, en_yeni_gun)
+    if h.empty:
+        return sonuc
+    sonuc["havuz_sayilari"] = {c: int((h["Kategori"] == c).sum()) for c in KATEGORILER}
+    ids = [int(x) for x in h["instrument_id"]]
+    w, sira = None, None
+    if strateji != "esit_agirlik" and gecmis_fn is not None and len(h) >= 2:
+        try:
+            fiyat = gecmis_fn(ids)
+        except Exception:
+            fiyat = None
+        if fiyat is not None and not fiyat.empty:
+            fiyat = fiyat.reindex(columns=ids).tail(KOV_PENCERE + 1)
+            getiri = np.log(fiyat.astype(float)).diff().iloc[1:]
+            iyi = [j for j in range(len(ids)) if getiri.iloc[:, j].notna().all() and len(getiri) >= 20]
+            if len(iyi) >= 2:
+                h = h.iloc[iyi]
+                getiri = getiri.iloc[:, iyi]
+                mu = (h["Ret3M"].astype(float).values / 100.0) * 4.0
+                w = agirliklar(strateji, getiri.values, mu)
+    if w is None:
+        if strateji != "esit_agirlik":
+            sonuc["uyarilar"].append("Fiyat geçmişi yetersiz: eşit ağırlık kullanıldı.")
+        w = np.full(len(h), 1.0 / len(h))
+    sira = np.argsort(-w, kind="mergesort")[:max_assets]
+    w5 = _sinirla(w[sira], max(AGIRLIK_TAVAN, 1.0 / len(sira) + 1e-9))
+    secim = [(h["Kategori"].iloc[k], h.iloc[k], float(x)) for k, x in zip(sira, w5)]
+    rows = _tutardan_satirlar(secim, butce)
+    rows.sort(key=lambda r: (-r["agirlik"], r["ticker"]))
+    kalan = round(float(butce) - sum(r["gercek"] for r in rows), 2)
+    sonuc["kalan_butce"] = max(_artan_bakiye(rows, kalan), 0.0)
+    sonuc["secilenler"] = rows
+    return sonuc
+
+
+def _optimize_optima_skor(d_evren, butce, max_assets, en_yeni_gun) -> dict:
+    """Saf Optima Skoru: kategori kisitsiz, skoru en yuksek max_assets varlik (kategori havuzu suzgecleri uygulanir), esit pay."""
+    sonuc = {"secilenler": [], "yer_sayilari": {}, "havuz_sayilari": {}, "elenen": [], "karsilanamayan": [], "nakit_yedek": 0,
+             "kalan_butce": float(butce or 0), "uyarilar": [], "strateji": "optima_skor", "trend_elenen": {}, "sat_elenen": {}}
+    if max_assets <= 0 or not butce or butce <= 0:
+        return sonuc
+    if d_evren is None or d_evren.empty:
+        return sonuc
+    per = float(butce) / max_assets
+    ort = kategori_ortancalari(d_evren)
+    parcalar = [skor_havuzu(d_evren, c, en_yeni_gun, ort) for c in KATEGORILER]
+    parcalar = [p for p in parcalar if not p.empty]
+    if not parcalar:
+        return sonuc
+    h = pd.concat(parcalar).sort_values(["_skor", "Ticker"], ascending=[False, True], kind="mergesort")
+    secim = []
+    for _, r in h.iterrows():
+        if r["Kategori"] not in KESIRLI and (_sayi(r["Son_Fiyat"]) or 0) > per:
+            continue
+        secim.append((r["Kategori"], r, 1.0 / max_assets))
+        if len(secim) >= max_assets:
+            break
+    rows = _tutardan_satirlar(secim, butce)
+    rows.sort(key=lambda r: (-(r["skor"] or 0), r["ticker"]))
+    kalan = round(float(butce) - sum(r["gercek"] for r in rows), 2)
+    sonuc["kalan_butce"] = max(_artan_bakiye(rows, kalan), 0.0)
+    sonuc["secilenler"] = rows
+    return sonuc
+
+
+def optimize(d_evren: pd.DataFrame, butce: float, risk_agirlik: dict, max_assets: int, en_yeni_gun=None, strateji: str = MOTOR_VARSAYILANI, gecmis_fn=None) -> dict:
+    """Strateji dagitici. Kategori/risk paylı: 'trend_risk' (motor varsayilani), 'kuresel' (Optimal Dagilim), 'kategori_guvenceli' (Kategorik Dagilim).
+    Kategori kisitsiz (risk profili payi KULLANILMAZ): 'maks_sharpe', 'risk_paritesi', 'min_varyans', 'esit_agirlik' (fiyat gecmisi icin gecmis_fn) ve 'optima_skor'. Gecersiz ad MOTOR_VARSAYILANI'na duser."""
     if strateji not in STRATEJILER:
-        strateji = VARSAYILAN_STRATEJI
+        strateji = MOTOR_VARSAYILANI
     if strateji == "trend_risk":
         return _optimize_trend_risk(d_evren, butce, risk_agirlik, max_assets, en_yeni_gun)
+    if strateji in KLASIK:
+        return _optimize_klasik(d_evren, butce, max_assets, en_yeni_gun, strateji, gecmis_fn)
+    if strateji == "optima_skor":
+        return _optimize_optima_skor(d_evren, butce, max_assets, en_yeni_gun)
     return _optimize_skor(d_evren, butce, risk_agirlik, max_assets, en_yeni_gun, strateji)

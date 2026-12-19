@@ -70,6 +70,15 @@ for dil in ("tr", "de", "en"):
     at = AppTest.from_file("app.py", default_timeout=60)
     at.session_state["dil"] = dil
     at.run()
+    vt = [d.value for d in at.dataframe]
+    vtab = vt[0] if vt else None
+    agir_et = {"tr": "Ağırlık %", "de": "Gewicht %", "en": "Weight %"}[dil]
+    ok(not at.exception and vtab is not None and len(vtab) > 0 and agir_et in vtab.columns and len(vtab) <= 5, f"butce varsayilan (Maksimum Sharpe) {dil}: tablo ve agirlik sutunu")
+    if vtab is not None and agir_et in vtab.columns:
+        _w = vtab[agir_et].map(lambda v: float(str(v).replace(",", ".") if dil != "en" else str(v)))
+        ok(float(_w.sum()) <= 100.01 and float(_w.max()) <= 40.01, f"butce varsayilan {dil}: agirliklar toplami <= 100 ve tek varlik <= %40 ({_w.sum():.1f} / {_w.max():.1f})")
+    ok(any(I.t("strat_no_risk", dil) == c.value for c in at.caption), f"butce varsayilan {dil}: risk profili kullanilmaz notu")
+    at.radio(key="strateji_v").set_value("trend_risk").run()
     basliklar = [x.value for x in at.subheader]
     tablolar = [d.value for d in at.dataframe]
     bt = next((d for d in tablolar if "Trend" in " ".join(map(str, d.columns))), None)
@@ -207,13 +216,13 @@ for dil in ("tr", "de", "en"):
     at.session_state["dil"] = dil
     at.run()
     rad = [r for r in at.sidebar.radio if r.key == "strateji_v"]
-    ok(len(rad) == 1 and len(rad[0].options) == 3, f"strateji radyosu {dil}: 3 secenek")
+    ok(len(rad) == 1 and len(rad[0].options) == 8 and rad[0].value == "maks_sharpe", f"strateji radyosu {dil}: 8 secenek, varsayilan Maksimum Sharpe")
     sonuc = {}
-    for k in ("trend_risk", "kuresel", "kategori_guvenceli"):
+    for k in ("trend_risk", "kuresel", "kategori_guvenceli", "maks_sharpe", "risk_paritesi", "min_varyans", "esit_agirlik", "optima_skor"):
         rad[0].set_value(k).run()
         tb = [d.value for d in at.dataframe]
         sonuc[k] = (not at.exception, len(tb) >= 1 and len(tb[0]) > 0, [c for c in tb[0].columns] if tb else [])
-    ok(all(v[0] and v[1] for v in sonuc.values()), f"strateji {dil}: uc stratejide de tablo olusur, hata yok")
+    ok(all(v[0] and v[1] for v in sonuc.values()), f"strateji {dil}: sekiz stratejide de tablo olusur, hata yok")
     ok(any("Trend-Risk" in c or "Trend-Risiko" in c for c in sonuc["trend_risk"][2]) and not any("Trend-Risk" in c or "Trend-Risiko" in c for c in sonuc["kuresel"][2] + sonuc["kategori_guvenceli"][2]),
        f"strateji {dil}: Trend-Risk sutunu yalniz Trend-Risk stratejisinde")
 
@@ -708,6 +717,12 @@ at2.text_input(key="giris_eposta").set_value("yeni@ornek.de"); at2.text_input(ke
 ok(not at2.exception and at2.session_state["dil"] == "de", "giris: kayitli dil tercihi uygulanir")
 at2.sidebar.radio[0].set_value("home").run()
 ok(not at2.exception and at2.radio(key="strateji_v").value == "kuresel", "giris: kayitli varsayilan strateji ana sayfada secili")
+# kayitli tercihi olmayan kullanici (veritabaninda eski varsayilan 'trend_risk') urun varsayilanini, tercih kaydedenler kendi stratejisini gorur
+for _kayit, _beklenen in ((False, "maks_sharpe"), (True, "trend_risk")):
+    _at = AppTest.from_file("app.py", default_timeout=60)
+    _at.session_state["kullanici"] = dict(_TEST_KUL, strategy="trend_risk", ayar={"tercih_kayitli": True} if _kayit else {})
+    _at.run()
+    ok(not _at.exception and _at.radio(key="strateji_v").value == _beklenen, f"varsayilan strateji: tercih_kayitli={_kayit} -> {_beklenen}")
 # Bayrak dugmeleri: sira Alman, Ingiliz, Turk; tiklanan bayragin dili secilir
 ok([b.key for b in at2.button if (b.key or "").startswith("bayrak_dugme_")] == ["bayrak_dugme_de", "bayrak_dugme_en", "bayrak_dugme_tr"], "bayrak: uc dugme, sira Alman-Ingiliz-Turk")
 at2.button(key="bayrak_dugme_tr").click().run()

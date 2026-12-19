@@ -28,3 +28,37 @@ def evren_oku(url) -> pd.DataFrame:
         return pd.DataFrame(cur.fetchall(), columns=[c[0] for c in cur.description])
     finally:
         conn.close()
+
+
+def fiyat_gecmisi_oku(url, ids, takvim_gun=150) -> pd.DataFrame:
+    """Klasik yontemlerin kovaryans hesabi icin kapanis gecmisi (YALNIZ OKUR): (tarih x instrument_id) DataFrame, son `takvim_gun` takvim gunu.
+    Bolunme duzeltmesi simulasyondakiyle ayni (corporate_actions 'split'; seri duzeltilmemisse bolunme oncesi fiyatlar oranla carpilir).
+    Takvim: hafta ici gunler; kripto disindaki enstrumanlarin en az %25'i fiyat girmis olmali (resmi tatiller elenir; esik burada CAGRILAN kume uzerindedir), bosluklar ileri doldurulur."""
+    import psycopg2
+    ids = [int(i) for i in ids]
+    if not ids:
+        return pd.DataFrame()
+    conn = psycopg2.connect(url, connect_timeout=20)
+    try:
+        conn.set_session(readonly=True, autocommit=True)
+        cur = conn.cursor()
+        cur.execute("select instrument_id, d, close::float8 from prices where instrument_id = any(%s) and d >= current_date - %s and close > 0 order by d", (ids, int(takvim_gun)))
+        fiyat = pd.DataFrame(cur.fetchall(), columns=["instrument_id", "d", "close"])
+        cur.execute("select instrument_id, d, numerator::float8, denominator::float8 from corporate_actions where kind = 'split' and d >= current_date - %s and instrument_id = any(%s)", (int(takvim_gun), ids))
+        bolunme = [(int(a), b, c, d_) for a, b, c, d_ in cur.fetchall()]
+        cur.execute("select instrument_id from instruments where instrument_type = 'CRYPTO' and instrument_id = any(%s)", (ids,))
+        kripto = {int(r[0]) for r in cur.fetchall()}
+    finally:
+        conn.close()
+    if fiyat.empty:
+        return pd.DataFrame()
+    if bolunme:
+        from de_simulasyon import bolunme_duzelt
+        fiyat, _ = bolunme_duzelt(fiyat, bolunme)
+    fiyat["d"] = pd.to_datetime(fiyat["d"])
+    P = fiyat.pivot_table(index="d", columns="instrument_id", values="close", aggfunc="last")
+    kripto_disi = [c for c in P.columns if c not in kripto]
+    sayi = P[kripto_disi].notna().sum(axis=1) if kripto_disi else P.notna().sum(axis=1)
+    esit = 0.25 * (len(kripto_disi) or len(P.columns))
+    P = P[(P.index.weekday < 5) & (sayi.reindex(P.index).values >= esit)]
+    return P.ffill()

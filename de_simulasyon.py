@@ -33,9 +33,9 @@ ANLIK_TAKAS = {"Kripto", "Döviz"}
 MIN_NAKIT = 10.0                 # bundan az kullanilabilir nakitle alim denenmez (toz)
 VERI_YASI = O.MAX_VERI_YASI_GUN
 HAFTALIK = 5                     # skor kac islem gunude bir hesaplanir
-HAVUZ = 20                       # klasik yontemler: Trend-Risk havuzunun buyuklugu
-AGIRLIK_TAVAN = 0.40
-KOV_PENCERE = 60
+HAVUZ = O.HAVUZ                 # klasik yontemler: Trend-Risk havuzunun buyuklugu
+AGIRLIK_TAVAN = O.AGIRLIK_TAVAN
+KOV_PENCERE = O.KOV_PENCERE
 
 YONTEMLER = {
     "trend_risk": "Trend-Risk (uygulamadaki strateji)",
@@ -248,48 +248,8 @@ def trend_havuzu(d, equity, ref):
     return h.sort_values(["_m", "Ticker"], ascending=[False, True], kind="mergesort").head(HAVUZ)
 
 
-def _sinirla(w, tavan=AGIRLIK_TAVAN):
-    w = np.clip(np.asarray(w, float), 0, None)
-    if w.sum() <= 0:
-        return np.full(len(w), 1.0 / len(w))
-    w = w / w.sum()
-    for _ in range(20):
-        fazla = np.clip(w - tavan, 0, None)
-        if fazla.sum() < 1e-12:
-            break
-        w = np.minimum(w, tavan)
-        acik = w < tavan - 1e-12
-        if not acik.any():
-            break
-        w[acik] += fazla.sum() * w[acik] / w[acik].sum()
-    return w / w.sum()
-
-
-def agirliklar(yontem, getiri, mu):
-    """getiri: (gun x n) gunluk log getiriler, mu: n beklenen getiri (yillik). Dondurur n agirlik (toplam 1, tavan AGIRLIK_TAVAN)."""
-    n = getiri.shape[1]
-    if yontem == "esit_agirlik" or n < 2:
-        return np.full(n, 1.0 / n)
-    cov = np.cov(getiri, rowvar=False) * 252
-    cov = np.atleast_2d(cov) + np.eye(n) * 1e-10
-    tavan = max(AGIRLIK_TAVAN, 1.0 / n + 1e-9)
-    if yontem == "risk_paritesi":
-        w = 1.0 / np.sqrt(np.clip(np.diag(cov), 1e-12, None))
-        w /= w.sum()
-        for _ in range(200):
-            rc = w * (cov @ w)
-            w = w * (rc.mean() / np.clip(rc, 1e-18, None)) ** 0.5
-            w /= w.sum()
-        return _sinirla(w, tavan)
-    from scipy.optimize import minimize
-    w0 = np.full(n, 1.0 / n)
-    sinirlar = [(0.0, tavan)] * n
-    kisit = [{"type": "eq", "fun": lambda w: w.sum() - 1.0}]
-    if yontem == "min_varyans":
-        r = minimize(lambda w: w @ cov @ w, w0, method="SLSQP", bounds=sinirlar, constraints=kisit, options={"maxiter": 200})
-    else:   # maks_sharpe
-        r = minimize(lambda w: -(mu @ w) / math.sqrt(max(w @ cov @ w, 1e-12)), w0, method="SLSQP", bounds=sinirlar, constraints=kisit, options={"maxiter": 200})
-    return _sinirla(r.x if r.success else w0, tavan)
+_sinirla = O._sinirla            # klasik yontemlerin agirlik hesabi canli uygulamayla ortaktir (de_optimizasyon)
+agirliklar = O.agirliklar
 
 
 def _hedef_klasik(v, d, equity, yontem, ref, i):

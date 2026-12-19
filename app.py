@@ -114,6 +114,10 @@ def c_opt_evren(u):
     """Butce optimizasyonu evreni (kategorili) ve evrenin en yeni fiyat gunu."""
     d = O.evren_hazirla(OV.evren_oku(u))
     return d, O.en_yeni_gun(d)
+@st.cache_data(ttl=1800, show_spinner=False)
+def c_opt_gecmis(u, ids):
+    """Klasik yontemlerin kovaryansi icin kapanis gecmisi (tarih x instrument_id)."""
+    return OV.fiyat_gecmisi_oku(u, list(ids))
 @st.cache_data(ttl=600, show_spinner=False)
 def c_fiyat(u, i, gun): return V.fiyat_gecmisi(u, i, gun)
 @st.cache_data(ttl=1800, show_spinner=False)
@@ -208,6 +212,14 @@ except Exception:
 
 
 # ---------------------------------------------------------------- butce girisleri (kenar cubugu, yalniz Ana Sayfa)
+def etkin_strateji():
+    """Kullanicinin KAYDETTIGI strateji tercihi (Ayarlar'dan), yoksa urun varsayilani (en verimli yontem: O.VARSAYILAN_STRATEJI)."""
+    k = (KULLANICI or {}).get("strategy")
+    if k in O.STRATEJILER and bool(((KULLANICI or {}).get("ayar") or {}).get("tercih_kayitli")):
+        return k
+    return O.VARSAYILAN_STRATEJI
+
+
 def butce_girisleri():
     """Butce, risk ve varlik sayisi girisleri; (butce, risk, max_varlik) dondurur. Butce bos/gecersizse 0."""
     with st.sidebar:
@@ -225,10 +237,14 @@ def butce_girisleri():
         risk = st.select_slider(t("bud_risk"), options=list(O.RISK_AGIRLIK), value="Orta", format_func=lambda k: t("risk_" + k), key="bud_risk_v")
         max_varlik = st.slider(t("bud_max"), min_value=2, max_value=30, value=5, step=1, help=t("bud_max_help"), key="bud_max_v")
         st.markdown(f"**{t('strat_title')}**")
-        if "strateji_v" not in st.session_state and KULLANICI and KULLANICI.get("strategy") in O.STRATEJILER:
-            st.session_state["strateji_v"] = KULLANICI["strategy"]       # kayitli varsayilan strateji
-        strateji = st.radio("strateji", list(O.STRATEJILER), format_func=lambda k: t("strat_" + k), label_visibility="collapsed", key="strateji_v")
-        st.caption(t("strat_side_note"))
+        if "strateji_v" not in st.session_state:
+            st.session_state["strateji_v"] = etkin_strateji()            # kayitli tercih ya da urun varsayilani
+        strateji = st.radio("strateji", list(O.STRATEJILER), format_func=lambda k: t("strat_" + k) + (t("strat_default_tag") if k == O.VARSAYILAN_STRATEJI else ""),
+                            captions=[t("strat_cap_" + k) for k in O.STRATEJILER], label_visibility="collapsed", key="strateji_v")
+        with st.expander(t("strat_help_title")):
+            for k in O.STRATEJILER:
+                st.markdown(t("bud_note" if k == "trend_risk" else "bud_note_" + k))
+            st.markdown(t("strat_study"))
     return butce, risk, max_varlik, strateji
 
 
@@ -280,8 +296,13 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
     st.caption(t("bud_note" if strateji == "trend_risk" else "bud_note_" + strateji))
     with st.spinner(t("loading")):
         d, gun = c_opt_evren(URL)
-    s = O.optimize(d, float(butce), O.RISK_AGIRLIK[risk], max_varlik, gun, strateji)
+    s = O.optimize(d, float(butce), O.RISK_AGIRLIK[risk], max_varlik, gun, strateji, gecmis_fn=lambda ids: c_opt_gecmis(URL, tuple(sorted(ids))))
     rows = s["secilenler"]
+    if strateji in O.KLASIK or strateji == "optima_skor":
+        st.caption(t("strat_no_risk"))
+    for u_ in s.get("uyarilar", []):
+        if strateji in O.KLASIK:
+            st.caption(u_)
     if not rows:
         st.warning(t("no_data"))
         return None
@@ -301,7 +322,11 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
     })
     if strateji != "trend_risk":      # Trend-Risk puani yalniz Trend-Risk stratejisinde (Turkiye ile ayni)
         tablo = tablo.drop(columns=[t("bud_col_trs")])
-    sag = tuple(k for k in ("bud_col_r3", "bud_col_r1", "bud_col_opt", "bud_col_trs", "bud_col_qty", "bud_col_price", "bud_col_amt") if strateji == "trend_risk" or k != "bud_col_trs")
+    agirlikli = strateji in O.KLASIK     # klasik yontemlerde hedef agirlik sutunu
+    if agirlikli:
+        tablo.insert(tablo.columns.get_loc(t("bud_col_qty")), t("bud_col_w"), [n(r["agirlik"] * 100, 1) for r in rows])
+    sag = tuple(k for k in ("bud_col_r3", "bud_col_r1", "bud_col_opt", "bud_col_trs", "bud_col_w", "bud_col_qty", "bud_col_price", "bud_col_amt")
+                if (strateji == "trend_risk" or k != "bud_col_trs") and (agirlikli or k != "bud_col_w"))
     kolon_ayar = {t(k): st.column_config.TextColumn(t(k), width="small", alignment="right") for k in sag}
     kolon_ayar["RSI"] = st.column_config.TextColumn("RSI", width="small", alignment="right")
     kolon_ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), width="small", alignment="center")
@@ -1578,8 +1603,8 @@ def sayfa_settings():
     with st.form("ayar_tercih"):
         dil_sec = st.selectbox(t("set_pref_lang"), list(I.DILLER), index=list(I.DILLER).index(KULLANICI["lang"] if kayitli and KULLANICI["lang"] in I.DILLER else L),
                                format_func=lambda k: I.DIL_ADI[k], key="ayar_dil")
-        st_sec = st.selectbox(t("set_pref_strat"), list(O.STRATEJILER), index=list(O.STRATEJILER).index(KULLANICI["strategy"]) if KULLANICI.get("strategy") in O.STRATEJILER else 0,
-                              format_func=lambda k: t("strat_" + k), key="ayar_strateji")
+        st_sec = st.selectbox(t("set_pref_strat"), list(O.STRATEJILER), index=list(O.STRATEJILER).index(etkin_strateji()),
+                              format_func=lambda k: t("strat_" + k) + (t("strat_default_tag") if k == O.VARSAYILAN_STRATEJI else ""), key="ayar_strateji")
         tercih_gonder = st.form_submit_button(t("set_save"), key="ayar_tercih_btn")
     if tercih_gonder:
         try:
