@@ -160,7 +160,9 @@ if DSN:
         ok("En büyük düşüş" in rap and "Muhasebe modülü doğrulaması" in rap and "Referans" in rap and rap.count("| ") > 30, f"rapor {etiket}: bolumler ve tablolar")
         donem[etiket] = ("deneme", son)
     oz = SC.ozet_raporu(donem)
-    ok("Genel sıralama" in oz and "Birincilik" in oz, "ozet rapor: genel siralama")
+    ok("Genel sıralama" in oz and "Birincilik" in oz and "Medyan" in oz, "ozet rapor: genel siralama, medyan")
+    oz2 = SC.ozet_raporu({k: (a_, b_, SM.olcutler(SM.referans_al_tut(v, dt.date(2024, 3, 1), dt.date(2024, 4, 15), int(meta["instrument_id"].iloc[0])), [])) for k, (a_, b_) in donem.items()})
+    ok("Referans: MSCI World" in oz2, "ozet rapor: referans satiri")
     ok(rap.index("## 1.") < rap.index("## 2.") < rap.index("## 3.") < rap.index("## 5."), "rapor: bolum sirasi")
     sirali = [float(l.split("|")[4].strip().replace("%", "").replace(".", "").replace(",", ".")) for l in rap.split("## 2.")[0].split("\n") if l.startswith("| ") and l.split("|")[1].strip().isdigit()]
     ok(sirali == sorted(sirali, reverse=True) and len(sirali) == 3, f"rapor: yontemler getiriye gore en verimliden en verimsize ({sirali})")

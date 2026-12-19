@@ -133,30 +133,38 @@ def donem_raporu(etiket, ad, bas, bit, sonuc, ref, v):
 
 
 def ozet_raporu(tum):
-    """tum: {etiket: (ad, sonuc)} -> markdown."""
+    """tum: {etiket: (ad, sonuc) ya da (ad, sonuc, referans_olcut)} -> markdown."""
     yontemler = list(SM.YONTEMLER)
     m = ["# Simülasyon özeti: 6 dönem boyunca yöntem karşılaştırması", "",
          "Her dönem 1.000 EUR ile başlar; Orta risk, en fazla 5 varlık; zirveden %2 düşünce sat; takas 2 iş günü (kripto/döviz aynı gün); komisyon ve vergi yok.", ""]
     etiketler = list(tum)
+    sonuc = {e: tum[e][1] for e in etiketler}
+    ref = {e: (tum[e][2] if len(tum[e]) > 2 else None) for e in etiketler}
     ort = {}
     for y in yontemler:
-        g = [tum[e][1][y][2]["getiri"] for e in etiketler if y in tum[e][1]]
-        d = [tum[e][1][y][2]["mdd"] for e in etiketler if y in tum[e][1]]
-        sira = []
-        for e in etiketler:
-            if y in tum[e][1]:
-                s = sorted(tum[e][1], key=lambda z: -tum[e][1][z][2]["getiri"])
-                sira.append(s.index(y) + 1)
-        ort[y] = (np.mean(g) if g else np.nan, np.mean(d) if d else np.nan, np.mean(sira) if sira else np.nan, sum(1 for x in sira if x == 1), g)
+        g = [sonuc[e][y][2]["getiri"] for e in etiketler if y in sonuc[e]]
+        d = [sonuc[e][y][2]["mdd"] for e in etiketler if y in sonuc[e]]
+        sira = [sorted(sonuc[e], key=lambda z: -sonuc[e][z][2]["getiri"]).index(y) + 1 for e in etiketler if y in sonuc[e]]
+        ort[y] = {"ort": np.mean(g) if g else np.nan, "med": float(np.median(g)) if g else np.nan, "poz": sum(1 for x in g if x > 0), "n": len(g),
+                  "mdd": np.mean(d) if d else np.nan, "sira": np.mean(sira) if sira else np.nan, "bir": sum(1 for x in sira if x == 1)}
     m += ["## Dönem getirileri (%)", ""]
-    m.append(tablo(["Yöntem"] + etiketler + ["Ortalama", "Ortalama sıra", "Birincilik"], [[SM.YONTEMLER[y]] + [(tr(tum[e][1][y][2]["getiri"]) if y in tum[e][1] else "-") for e in etiketler]
-                                                                           + [tr(ort[y][0]), tr(ort[y][2]), ort[y][3]] for y in sorted(yontemler, key=lambda z: ort[z][2])]))
+    satirlar = [[SM.YONTEMLER[y]] + [(tr(sonuc[e][y][2]["getiri"]) if y in sonuc[e] else "-") for e in etiketler]
+                + [tr(ort[y]["ort"]), tr(ort[y]["med"]), f"{ort[y]['poz']}/{ort[y]['n']}", tr(ort[y]["sira"]), ort[y]["bir"]] for y in sorted(yontemler, key=lambda z: ort[z]["sira"])]
+    if any(ref.values()):
+        rg = [ref[e]["getiri"] for e in etiketler if ref[e]]
+        satirlar.append(["Referans: MSCI World ETF al-tut (yöntem değil)"] + [(tr(ref[e]["getiri"]) if ref[e] else "-") for e in etiketler]
+                        + [tr(np.mean(rg)), tr(float(np.median(rg))), f"{sum(1 for x in rg if x > 0)}/{len(rg)}", "-", "-"])
+    m.append(tablo(["Yöntem"] + etiketler + ["Ortalama", "Medyan", "Pozitif dönem", "Ortalama sıra", "Birincilik"], satirlar))
     m += ["## En büyük düşüş (%)", ""]
-    m.append(tablo(["Yöntem"] + etiketler + ["Ortalama"], [[SM.YONTEMLER[y]] + [(tr(tum[e][1][y][2]["mdd"]) if y in tum[e][1] else "-") for e in etiketler] + [tr(ort[y][1])] for y in sorted(yontemler, key=lambda z: -ort[z][1])]))
-    m += ["## Genel sıralama (ortalama getiri sırasına göre, en verimliden en verimsize)", ""]
-    m.append(tablo(["Sıra", "Yöntem", "Ortalama getiri", "Ortalama sıra", "Ortalama en büyük düşüş", "Birincilik"],
-                   [[k, SM.YONTEMLER[y], tr(ort[y][0]) + "%", tr(ort[y][2]), tr(ort[y][1]) + "%", ort[y][3]] for k, y in enumerate(sorted(yontemler, key=lambda z: ort[z][2]), 1)]))
-    m.append("Dönem ayrıntıları ve varsayımlar için her dönemin kendi raporuna bakın.\n")
+    satirlar = [[SM.YONTEMLER[y]] + [(tr(sonuc[e][y][2]["mdd"]) if y in sonuc[e] else "-") for e in etiketler] + [tr(ort[y]["mdd"])] for y in sorted(yontemler, key=lambda z: -ort[z]["mdd"])]
+    if any(ref.values()):
+        satirlar.append(["Referans: MSCI World ETF al-tut (yöntem değil)"] + [(tr(ref[e]["mdd"]) if ref[e] else "-") for e in etiketler] + [tr(np.mean([ref[e]["mdd"] for e in etiketler if ref[e]]))])
+    m.append(tablo(["Yöntem"] + etiketler + ["Ortalama"], satirlar))
+    m += ["## Genel sıralama (ortalama dönem sırasına göre, en verimliden en verimsize)", ""]
+    m.append(tablo(["Sıra", "Yöntem", "Ortalama getiri", "Medyan getiri", "Ortalama dönem sırası", "Ortalama en büyük düşüş", "Birincilik"],
+                   [[k, SM.YONTEMLER[y], tr(ort[y]["ort"]) + "%", tr(ort[y]["med"]) + "%", tr(ort[y]["sira"]), tr(ort[y]["mdd"]) + "%", ort[y]["bir"]]
+                    for k, y in enumerate(sorted(yontemler, key=lambda z: ort[z]["sira"]), 1)]))
+    m.append("Ortalama getiri tek bir dönemdeki büyük bir işlemden çok etkilenebilir; medyan ve pozitif dönem sayısı bunu dengelemek için eklendi. Dönem ayrıntıları ve varsayımlar için her dönemin kendi raporuna bakın.\n")
     return "\n".join(m)
 
 
@@ -200,7 +208,7 @@ def main():
         with open(os.path.join(CIKTI, f"rapor_{etiket}.md"), "w", encoding="utf-8") as f:
             f.write(rapor)
         print("\n" + rapor, flush=True)
-        tum[etiket] = (ad, sonuc)
+        tum[etiket] = (ad, sonuc, ro)
     if tum:
         oz = ozet_raporu(tum)
         with open(os.path.join(CIKTI, "ozet.md"), "w", encoding="utf-8") as f:

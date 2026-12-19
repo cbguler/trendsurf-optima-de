@@ -822,3 +822,14 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - Gercek kaynaklarla rapor modunda dogrulandi: HICP_DE 23 gozlem, 2025-01..2026-11, 11 ay uzatma, oran 1.31918. Bundesbank'in 2026 yillik oranlari ~%2,0-3,3.
 - Arsivin veritabanina yazilmasi icin "Kiyas Izle" workflow'u main'de yaz=true ile bir kez calistirilmalidir (zamanlanmis gunluk calisma 06:17 UTC'de de yazar).
 - Testler: test_kiyas_izle.py 15 (zincirleme dahil).
+
+## simulasyon-6donem (19 Aralik 2026) - 6 donemlik optimizasyon yontemi simulasyonu
+- Soru: Almanya piyasalarinda hangi optimizasyon yontemi daha az riskli ve daha karli? Donemler: 2024/2025/2026 icin ilk 6 ay ve son 6 ay (6 donem); her donem ayri rapor + genel ozet.
+- Kurallar: baslangic 1.000 EUR; her gun degerlendirme; alinan varlik, alimdan beri zirvesinden %2 dusunce o gunun kapanisindan satilir; satis bedeli takas gunu sonra nakde doner (hisse/ETF/ETC/tahvil 2 is gunu, kripto ve doviz ayni gun); yeni alim paralel yapilabilir; Orta risk, en fazla 5 varlik; komisyon ve vergi YOK (sonraki adim).
+- Muhasebe: tum alim, satim ve para yatirma Portfoyum modulunden (PF.ekle / PF.sat / PF.sermaye_ekle) gecici ayri veritabanina islenir; `tutarlilik` muhasebe nakit + acik pozisyon ile simulasyon toplamini karsilastirir. Gercek calismada 48 kosunun tamaminda fark 0,00 EUR.
+- Yontemler (8): uygulamadaki 3 strateji (trend_risk, kuresel, kategori_guvenceli) + saf Optima skoru + klasik 4 yontem (esit agirlik, minimum varyans, risk paritesi, maksimum Sharpe). Klasik yontemlerin parametreleri (20'lik havuz, %40 tavan, beklenen getiri = 3 aylik getiri x 4, 60 gunluk kovaryans) simulasyon icin secilmistir, uygulamada kullanilmaz.
+- Veri: gercek Neon verisi, salt okunur; fiyatlar indirme aninda bolunmeye gore duzeltilmis, temettu duzeltmesiz. 70 bolunmeden 4'u duzeltilmemisti, `bolunme_duzelt` ile duzeltildi. Skor yalniz fiyat/hacim bazli, haftada bir hesaplanir (temel veri yok). Referans: MSCI World ETF'ini ilk gun alip tutmak.
+- Calistirma: `simulasyon-**` dallarina push'ta `.github/workflows/simulasyon.yml` (test + 48 kosu, ~17 dk); cikti artifact `simulasyon-rapor` (rapor_<donem>.md, ozet.md).
+- Sinirlar: ayni gun kapanis fiyatindan islem; sadece guncel listeli evren (hayatta kalma yanliligi); 6 aylik tek ornekler; asiri sonuclar birkac dusuk likit kucuk hisse/kripto isleminden geliyor (DFTK, INIT, BEZ, SOH1 gercek fiyat hareketi olarak dogrulandi); komisyon/vergi/spread yok; Portfoyum modulu takasi modellemez (satis islem gununde kayitlanir, simulasyon nakdi takas gunune kadar bekletir).
+- Sonuc ozeti (ortalama 6 donem): ortalama dusus en dusuk maks. Sharpe/risk paritesi/min. varyans (-2,3 ila -3,2%), en yuksek esit agirlik (-13,8%) ve saf Optima (-12,1%). MSCI World al-tut donem getirisi ortalama ~7,6%; hicbir yontem 2024-H1, 2024-H2, 2025-H2'de onu gecemedi.
+- sorgu-* dallari (sorgu-kapsam, sorgu-splits, sorgu-sinama) birlestirilmez; yalniz teshis icindi.
