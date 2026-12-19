@@ -124,6 +124,7 @@ ok(any("stSidebar\"]:hover" in m.value for m in at.markdown), "ilk etkilesimden 
 for dil in ("tr", "de", "en"):
     at = AppTest.from_file("app.py", default_timeout=60)
     at.session_state["dil"] = dil
+    at.session_state["_strateji_sec"] = "trend_risk"      # varlik sayfalari ana sayfada secilen yontemin sutununu gosterir; bu blok Trend-Risk sutununu dener
     at.run()
     at.sidebar.radio[0].set_value("metals").run()
     tb = [d.value for d in at.dataframe]
@@ -242,6 +243,7 @@ for dil in ("tr", "de", "en"):
         npay = ilk[I.t("divp_col_npay", dil)].iloc[0] if len(ilk) else None
         ok(int(npay) == 4, f"temettu {dil}: ceyreklik odeyen hissede 12 ayda 4 odeme (bulunan: {npay})")
 at = AppTest.from_file("app.py", default_timeout=60)
+at.session_state["_strateji_sec"] = "trend_risk"      # varlik sayfalari secili yontemin sutununu gosterir; bu blok Trend-Risk sutununu dener
 at.run()
 at.sidebar.radio[0].set_value("dividends").run()
 ok(not at.exception and len(at.multiselect) == 0 and len(at.number_input) == 0, "temettu: tur ve en az verim filtreleri yok")
@@ -254,6 +256,7 @@ _kol = list(at.dataframe[0].value.columns)
 ok(I.t("col_currency", "tr") not in _kol and I.t("col_type", "tr") not in _kol and I.t("col_rate", "tr") in _kol and I.t("divp_col_last", "tr") == "Önceki Gün" and "12A" not in " ".join(_kol), "temettu: para birimi/tur sutunu yok, Fiyat €, kisa basliklar")
 # gelecek temettu (dividend_calendar): Gelecek Gun sutunu, en yakin hak edis gunu en ustte, gecmis tarih gelecek sayilmaz
 at = AppTest.from_file("app.py", default_timeout=60)
+at.session_state["_strateji_sec"] = "trend_risk"      # varlik sayfalari secili yontemin sutununu gosterir; bu blok Trend-Risk sutununu dener
 at.run()
 at.sidebar.radio[0].set_value("dividends").run()
 _v = at.dataframe[0].value
@@ -432,6 +435,7 @@ def _ft(at_, k):
         if r_:
             return r_.group(1)
     return None
+at.session_state["_strateji_sec"] = "trend_risk"
 at.sidebar.radio[0].set_value("portfolio").run()
 ok(not at.exception and any(x.value == I.t("pf_title", "tr") for x in at.title) and any(I.t("pf_empty", "tr") in i.value for i in at.info), "portfoyum: bos portfoy mesaji")
 _var = _PF.varliklar(DSN)
@@ -731,6 +735,36 @@ at2.button(key="bayrak_dugme_en").click().run()
 ok(not at2.exception and at2.session_state["dil"] == "en" and at2.session_state["sayfa_sec"] == "home", "bayrak: Ingiliz bayragi dili Ingilizce yapar, sayfa korunur")
 at2.button(key="bayrak_dugme_de").click().run()
 ok(not at2.exception and at2.session_state["dil"] == "de", "bayrak: Alman bayragi dili Almanca yapar")
+# Varlik sayfalari ana sayfada secilen yontemi kullanir: Trend-Risk sutunu yerine yontemin sutunu; secim yalniz ana sayfada
+import de_optimizasyon as _O
+import de_opt_veri as _OV
+at = AppTest.from_file("app.py", default_timeout=90)
+at.run()
+at.radio(key="strateji_v").set_value("risk_paritesi").run()
+ok(not at.exception and at.session_state["_strateji_sec"] == "risk_paritesi", "yontem: ana sayfada secim kaydedilir")
+for _sy in ("stocks", "funds", "metals", "crypto", "fx", "dividends"):
+    at.sidebar.radio[0].set_value(_sy).run()
+    _c = list(at.dataframe[0].value.columns) if len(at.dataframe) else []
+    ok(not at.exception and I.t("ycol_risk_paritesi", "tr") in _c and I.t("bud_col_trs", "tr") not in _c and not any(r.key == "strateji_v" for r in at.sidebar.radio), f"yontem {_sy}: Risk Paritesi sutunu var, Trend-Risk yok, strateji radyosu yok")
+at.sidebar.radio[0].set_value("home").run()
+ok(at.radio(key="strateji_v").value == "risk_paritesi", "yontem: ana sayfaya donunce secim korunur")
+for _k in ("kuresel", "optima_skor", "trend_risk", "maks_sharpe"):
+    at.radio(key="strateji_v").set_value(_k).run()
+    at.sidebar.radio[0].set_value("funds").run()
+    _c = list(at.dataframe[0].value.columns)
+    _bek = I.t("bud_col_trs", "tr") if _k == "trend_risk" else I.t("ycol_" + _k, "tr")
+    ok(not at.exception and _bek in _c, f"yontem funds: {_k} -> sutun '{_bek}'")
+    at.sidebar.radio[0].set_value("home").run()
+# haritalar: klasik yontemde agirliklar toplami <= %100, skor yontemlerinde degerler 60-100
+_ev, _gn = _O.evren_hazirla(_OV.evren_oku(DSN)), None
+_gn = _O.en_yeni_gun(_ev)
+_h = _O.yontem_haritasi(_ev, 5000.0, 6, _gn, "esit_agirlik", _O.RISK_AGIRLIK["Orta"], gecmis_fn=lambda ids: _OV.fiyat_gecmisi_oku(DSN, list(ids)))
+ok(len(_h) > 0 and sum(_h.values()) <= 100.5 and all(0 < v <= 100 for v in _h.values()), f"yontem_haritasi esit_agirlik: {len(_h)} varlik, toplam %{sum(_h.values()):.1f}")
+_h = _O.yontem_haritasi(_ev, 5000.0, 6, _gn, "optima_skor", _O.RISK_AGIRLIK["Orta"])
+ok(all(60 <= v <= 100 for v in _h.values()), f"yontem_haritasi optima_skor: {len(_h)} varlik, skorlar 60-100")
+ok(_O.yontem_haritasi(_ev, 5000.0, 6, _gn, "trend_risk", _O.RISK_AGIRLIK["Orta"]) == {}, "yontem_haritasi trend_risk: bos (sayfalar kendi puanini kullanir)")
+ok(all(I.t(k, d) for k in ["ycol_" + x for x in _O.STRATEJILER if x != "trend_risk"] + ["yhelp_agirlik", "yhelp_skor", "ynote_agirlik", "ynote_skor", "yno_note"] for d in ("tr", "de", "en")), "yontem: tum yeni metinler 3 dilde")
+
 A._calistir(DSN, "drop table if exists app_capital; drop table if exists app_sales; drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

@@ -118,6 +118,11 @@ def c_opt_evren(u):
 def c_opt_gecmis(u, ids):
     """Klasik yontemlerin kovaryansi icin kapanis gecmisi (tarih x instrument_id)."""
     return OV.fiyat_gecmisi_oku(u, list(ids))
+@st.cache_data(ttl=900, show_spinner=False)
+def c_yontem_harita(u, strateji, butce, risk, max_varlik):
+    """Varlik sayfalarindaki yontem sutunu: {instrument_id: deger} (ana sayfa ayarlarina gore)."""
+    d, gun = c_opt_evren(u)
+    return O.yontem_haritasi(d, float(butce), int(max_varlik), gun, strateji, O.RISK_AGIRLIK[risk], gecmis_fn=lambda ids: c_opt_gecmis(u, tuple(sorted(ids))))
 @st.cache_data(ttl=600, show_spinner=False)
 def c_fiyat(u, i, gun): return V.fiyat_gecmisi(u, i, gun)
 @st.cache_data(ttl=1800, show_spinner=False)
@@ -195,7 +200,12 @@ if st.session_state.get("_kenar_ilk_gecti", False):
 st.session_state["_kenar_ilk_gecti"] = True
 
 
-def t(k, **kw): return I.t(k, L, **kw)
+def t(k, **kw):
+    """Cevirmen. Ana sayfada secilen yontem Trend-Risk degilse varlik sayfalarindaki 'Trend-Risk' sutunu ve ilgili metinler yontemin kendi sutunuyla degisir."""
+    s = st.session_state.get("_strateji_sec")
+    if s and s != "trend_risk" and k in ("bud_col_trs", "divp_h_trs", "no_al_note"):
+        k = {"bud_col_trs": "ycol_" + s, "divp_h_trs": "yhelp_agirlik" if s in O.KLASIK else "yhelp_skor", "no_al_note": "yno_note"}[k]
+    return I.t(k, L, **kw)
 def n(x, d=2): return I.sayi(x, d, L)
 def pc(x, d=2): return I.yuzde(x, d, L)
 def dtm(x): return I.tarih(x, L)
@@ -238,13 +248,15 @@ def butce_girisleri():
         max_varlik = st.slider(t("bud_max"), min_value=2, max_value=30, value=5, step=1, help=t("bud_max_help"), key="bud_max_v")
         st.markdown(f"**{t('strat_title')}**")
         if "strateji_v" not in st.session_state:
-            st.session_state["strateji_v"] = etkin_strateji()            # kayitli tercih ya da urun varsayilani
+            st.session_state["strateji_v"] = st.session_state.get("_strateji_sec") or etkin_strateji()      # onceki secim, yoksa kayitli tercih ya da urun varsayilani
         strateji = st.radio("strateji", list(O.STRATEJILER), format_func=lambda k: t("strat_" + k) + (t("strat_default_tag") if k == O.VARSAYILAN_STRATEJI else ""),
                             captions=[t("strat_cap_" + k) for k in O.STRATEJILER], label_visibility="collapsed", key="strateji_v")
         with st.expander(t("strat_help_title")):
             for k in O.STRATEJILER:
                 st.markdown(t("bud_note" if k == "trend_risk" else "bud_note_" + k))
             st.markdown(t("strat_study"))
+    st.session_state["_strateji_sec"] = strateji                       # varlik sayfalari bu yontemi kullanir (sayfa degisince radyo durumu silinir, bu anahtar kalir)
+    st.session_state["_ana_ayar"] = (butce, risk, max_varlik)
     return butce, risk, max_varlik, strateji
 
 
@@ -831,6 +843,29 @@ def tr_ekle(d, grup=None, uygun=None):
     parcalar = [d.index] if grup is None else [g.index for _, g in d.groupby(grup)]
     for ix in parcalar:
         d.loc[ix, "tr_puan"] = O.trend_risk_puani(pd.to_numeric(d.loc[ix, "ret3m"], errors="coerce"), pd.to_numeric(d.loc[ix, "vol"], errors="coerce"), uygun=al.loc[ix])
+    return yontem_uygula(d)
+
+
+def yontem_haritasi():
+    """Ana sayfada secili yontemin {instrument_id: deger} haritasi; Trend-Risk seciliyse ya da hesaplanamazsa bos (sayfa kendi Trend-Risk puanini kullanir)."""
+    s = st.session_state.get("_strateji_sec") or O.VARSAYILAN_STRATEJI
+    if s == "trend_risk":
+        return {}
+    b, r, m = st.session_state.get("_ana_ayar", (500, "Orta", 5))
+    try:
+        return c_yontem_harita(URL, s, int(b), r, int(m))
+    except Exception:
+        return {}
+
+
+def yontem_uygula(d):
+    """Trend-Risk disinda bir yontem secildiyse 'tr_puan' sutunu yontemin degerleriyle degistirilir (yoksa NaN)."""
+    s = st.session_state.get("_strateji_sec") or O.VARSAYILAN_STRATEJI
+    if s == "trend_risk" or "instrument_id" not in d.columns:
+        return d
+    h = yontem_haritasi()
+    d = d.copy()
+    d["tr_puan"] = pd.to_numeric(d["instrument_id"].map(lambda i: h.get(int(i)) if pd.notna(i) else None), errors="coerce")
     return d
 
 
@@ -843,6 +878,10 @@ def ortak_sutunlar(d, fiyat):
     """Tum varlik sayfalarinin ortak orta bolumu (sirasi sabit): Fiyat €, 1G %, 1A %, 3A %, RSI, Optima, Trend-Risk, Sinyal.
     Sutunlar SAYISALDIR (baslika tiklayinca dogru siralanir); gosterim bicimi `ortak_bicim` ile Styler'a verilir."""
     sayi = lambda k: pd.to_numeric(d[k], errors="coerce")
+    sec = st.session_state.get("_strateji_sec") or O.VARSAYILAN_STRATEJI
+    if sec != "trend_risk":
+        b, _r, m = st.session_state.get("_ana_ayar", (500, "Orta", 5))
+        st.caption(t("ynote_agirlik" if sec in O.KLASIK else "ynote_skor", kol=t("bud_col_trs"), yontem=t("strat_" + sec), butce=n(b, 0), n=m))
     return {t("col_rate"): sayi(fiyat), t("col_d1"): sayi("d1"), t("bud_col_r1"): sayi("ret1m"), t("bud_col_r3"): sayi("ret3m"), "RSI": sayi("rsi"),
             t("bud_col_opt"): sayi("skor"), t("bud_col_trs"): sayi("tr_puan"), t("col_signal"): d["sinyal"].map(sinyal_etiket)}
 
@@ -1613,6 +1652,7 @@ def sayfa_settings():
             st.error(t("acc_err_db")); return
         GIR.kullanici_yenile()
         st.session_state["strateji_v"] = st_sec
+        st.session_state["_strateji_sec"] = st_sec
         st.session_state["_dil_bekle"] = dil_sec
         st.session_state["_ayar_ileti"] = I.t("set_pref_ok", dil_sec)
         st.rerun()
@@ -2085,6 +2125,7 @@ def sayfa_portfolio():
         hv = O.havuz(evren, kat, gun)
         tr_puan.update(dict(zip(hv["instrument_id"], hv["_tr"])))
     d["tr_puan"] = d["instrument_id"].map(tr_puan)
+    d = yontem_uygula(d)                                                                         # ana sayfada Trend-Risk disinda bir yontem secildiyse sutun onun degerleriyle degisir
 
     st.subheader(t("pf_table"))
     canli_notu(canli_oz, "portfoy")
@@ -2244,6 +2285,7 @@ def sayfa_portfolio():
     pf_alt_bolumler(uid, float(d["maliyet"].sum()), deger_t)
 
 
+st.session_state.setdefault("_strateji_sec", etkin_strateji())                               # varlik sayfalari ana sayfada secilen yontemi kullanir
 BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10, "trend_risk")
 {"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "ipo": sayfa_ipo, "news": sayfa_news, "fx": sayfa_fx, "settings": sayfa_settings, "portfolio": sayfa_portfolio, "admin": sayfa_admin}[sayfa]()
 

@@ -545,6 +545,25 @@ def _optimize_optima_skor(d_evren, butce, max_assets, en_yeni_gun) -> dict:
     return sonuc
 
 
+def yontem_haritasi(d_evren: pd.DataFrame, butce: float, max_assets: int, en_yeni_gun, strateji: str, risk_agirlik: dict, gecmis_fn=None) -> dict:
+    """Varlik sayfalarindaki yontem sutunu icin {instrument_id: deger}. Klasik yontemler (maks_sharpe, risk_paritesi, min_varyans, esit_agirlik): ana sayfadaki oneride secilen varliklarin
+    agirligi (%); kuresel / kategori_guvenceli / optima_skor: yontemin aday kurallarini gecen varliklarin Optima skoru; trend_risk (ve gecersiz ad): bos sozluk (sayfalar kendi Trend-Risk puanini kullanir)."""
+    if strateji in KLASIK:
+        s = optimize(d_evren, butce, risk_agirlik, max_assets, en_yeni_gun, strateji, gecmis_fn=gecmis_fn)
+        return {int(r["instrument_id"]): round(float(r["agirlik"]) * 100.0, 1) for r in s["secilenler"] if r.get("instrument_id") is not None}
+    if strateji in ("kuresel", "kategori_guvenceli", "optima_skor"):
+        if d_evren is None or d_evren.empty:
+            return {}
+        ort = kategori_ortancalari(d_evren)
+        harita = {}
+        for c in KATEGORILER:
+            h = skor_havuzu(d_evren, c, en_yeni_gun, ort)
+            if not h.empty:
+                harita.update({int(i): float(v) for i, v in zip(h["instrument_id"], h["_skor"]) if v == v})
+        return harita
+    return {}
+
+
 def optimize(d_evren: pd.DataFrame, butce: float, risk_agirlik: dict, max_assets: int, en_yeni_gun=None, strateji: str = MOTOR_VARSAYILANI, gecmis_fn=None) -> dict:
     """Strateji dagitici. Kategori/risk paylı: 'trend_risk' (motor varsayilani), 'kuresel' (Optimal Dagilim), 'kategori_guvenceli' (Kategorik Dagilim).
     Kategori kisitsiz (risk profili payi KULLANILMAZ): 'maks_sharpe', 'risk_paritesi', 'min_varyans', 'esit_agirlik' (fiyat gecmisi icin gecmis_fn) ve 'optima_skor'. Gecersiz ad MOTOR_VARSAYILANI'na duser."""
