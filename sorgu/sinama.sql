@@ -1,0 +1,5 @@
+select i.instrument_id, i.mnemonic, i.name, i.instrument_type, i.currency from instruments i where i.mnemonic in ('DFTK','INIT','BEZ','SOH1','IPOK') and i.listed order by 2;
+select i.mnemonic, p.d, p.close, p.volume from prices p join instruments i on i.instrument_id = p.instrument_id where i.mnemonic = 'DFTK' and i.listed and p.d between date '2026-02-09' and date '2026-02-24' order by p.d;
+select i.mnemonic, p.d, p.close, p.volume from prices p join instruments i on i.instrument_id = p.instrument_id where i.mnemonic = 'INIT' and i.listed and p.d between date '2026-10-15' and date '2026-11-03' order by p.d;
+select i.mnemonic, p.d, p.close, p.volume from prices p join instruments i on i.instrument_id = p.instrument_id where i.mnemonic = 'BEZ' and i.listed and p.d between date '2026-09-10' and date '2026-10-02' order by p.d;
+select i.mnemonic, p.d, p.close, p.volume from prices p join instruments i on i.instrument_id = p.instrument_id where i.mnemonic = 'SOH1' and i.listed and p.d between date '2026-04-09' and date '2026-05-04' order by p.d;
