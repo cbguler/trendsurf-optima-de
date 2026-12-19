@@ -41,7 +41,7 @@ def tarih(d):
 def veri_oku():
     import psycopg2
     conn = psycopg2.connect(URL, connect_timeout=30)
-    conn.set_session(readonly=True, autocommit=True)
+    conn.set_session(readonly=True, autocommit=False)   # salt okunur islem; isimli imlec islem icinde calisir
     cur = conn.cursor()
     cur.execute("""select i.instrument_id, i.mnemonic, i.name, i.isin, i.instrument_type, i.product_group_desc, i.currency,
                           (case when i.instrument_type = 'CS' then coalesce(v.reliable, false) else true end) as guvenilir
