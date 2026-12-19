@@ -22,7 +22,7 @@ order by i.instrument_type, i.name
 """
 
 LISTE_SQL = """
-select id, instrument_id, quantity::float8 as quantity, unit_cost_eur::float8 as unit_cost_eur, purchase_date, note, created_at
+select id, instrument_id, quantity::float8 as quantity, unit_cost_eur::float8 as unit_cost_eur, fee_eur::float8 as fee_eur, purchase_date, note, created_at
 from app_portfolio where user_id = %s order by purchase_date, id
 """
 
@@ -63,9 +63,11 @@ def sayi_oku(metin, dil="tr"):
     return float(v) if v.is_finite() else None
 
 
-def dogrula(adet, maliyet, tarih, bugun=None):
-    """None = gecerli; aksi halde hata kodu: 'adet', 'maliyet', 'tarih'."""
+def dogrula(adet, maliyet, tarih, bugun=None, komisyon=0.0):
+    """None = gecerli; aksi halde hata kodu: 'adet', 'maliyet', 'tarih', 'komisyon' (alim komisyonu, EUR; negatif olamaz)."""
     bugun = bugun or dt.date.today()
+    if komisyon is None or not 0 <= komisyon <= 1e15:
+        return "komisyon"
     if adet is None or not adet > 0 or adet > 1e15:
         return "adet"
     if maliyet is None or maliyet < 0 or maliyet > 1e15:
@@ -86,23 +88,23 @@ def listele(url, kullanici_id) -> pd.DataFrame:
         conn.close()
 
 
-def ekle(url, kullanici_id, instrument_id, adet, maliyet, tarih, not_=""):
-    """Dondurur: yeni satir kimligi; gecersiz girdide ValueError('adet'|'maliyet'|'tarih')."""
-    h = dogrula(adet, maliyet, tarih)
+def ekle(url, kullanici_id, instrument_id, adet, maliyet, tarih, not_="", komisyon=0.0):
+    """Dondurur: yeni satir kimligi; gecersiz girdide ValueError('adet'|'maliyet'|'tarih'|'komisyon'). komisyon: bu alim icin odenen GERCEK komisyon (EUR, varsayilan 0); maliyete ve nakde dahildir."""
+    h = dogrula(adet, maliyet, tarih, komisyon=komisyon)
     if h:
         raise ValueError(h)
-    r = A._calistir(url, "insert into app_portfolio (user_id, instrument_id, quantity, unit_cost_eur, purchase_date, note) values (%s, %s, %s, %s, %s, %s) returning id",
-                    (int(kullanici_id), int(instrument_id), adet, maliyet, tarih, (not_ or "").strip()[:200] or None), "bir")
+    r = A._calistir(url, "insert into app_portfolio (user_id, instrument_id, quantity, unit_cost_eur, fee_eur, purchase_date, note) values (%s, %s, %s, %s, %s, %s, %s) returning id",
+                    (int(kullanici_id), int(instrument_id), adet, maliyet, round(float(komisyon), 2), tarih, (not_ or "").strip()[:200] or None), "bir")
     return r["id"]
 
 
-def guncelle(url, kullanici_id, satir_id, adet, maliyet, tarih, not_=""):
-    """True: guncellendi; False: bu kullanicinin boyle bir satiri yok."""
-    h = dogrula(adet, maliyet, tarih)
+def guncelle(url, kullanici_id, satir_id, adet, maliyet, tarih, not_="", komisyon=None):
+    """True: guncellendi; False: bu kullanicinin boyle bir satiri yok. komisyon None: mevcut alim komisyonu korunur."""
+    h = dogrula(adet, maliyet, tarih, komisyon=0.0 if komisyon is None else komisyon)
     if h:
         raise ValueError(h)
-    r = A._calistir(url, "update app_portfolio set quantity = %s, unit_cost_eur = %s, purchase_date = %s, note = %s where id = %s and user_id = %s returning id",
-                    (adet, maliyet, tarih, (not_ or "").strip()[:200] or None, int(satir_id), int(kullanici_id)), "bir")
+    r = A._calistir(url, "update app_portfolio set quantity = %s, unit_cost_eur = %s, purchase_date = %s, note = %s, fee_eur = coalesce(%s, fee_eur) where id = %s and user_id = %s returning id",
+                    (adet, maliyet, tarih, (not_ or "").strip()[:200] or None, None if komisyon is None else round(float(komisyon), 2), int(satir_id), int(kullanici_id)), "bir")
     return r is not None
 
 
@@ -112,12 +114,12 @@ def sil(url, kullanici_id, satir_id):
 
 
 def degerle(poz: pd.DataFrame, var: pd.DataFrame) -> pd.DataFrame:
-    """Pozisyonlara guncel fiyat ve tutarlar ekler: maliyet = adet x birim maliyet, deger = adet x guncel EUR fiyat, kz = deger - maliyet, kz_pct.
+    """Pozisyonlara guncel fiyat ve tutarlar ekler: maliyet = adet x birim maliyet + alim komisyonu, deger = adet x guncel EUR fiyat, kz = deger - maliyet, kz_pct.
     Fiyati bulunamayan (listeden cikmis) enstrumanda guncel/deger/kz NaN kalir."""
     if poz.empty:
         return poz.assign(mnemonic=None, name=None, tur=None, currency=None, price_eur=None, fiyat_tarihi=None, maliyet=None, deger=None, kz=None, kz_pct=None)
     d = poz.merge(var[["instrument_id", "mnemonic", "name", "tur", "currency", "price_eur", "fiyat_tarihi"]], on="instrument_id", how="left")
-    d["maliyet"] = d["quantity"] * d["unit_cost_eur"]
+    d["maliyet"] = d["quantity"] * d["unit_cost_eur"] + (d["fee_eur"].fillna(0.0) if "fee_eur" in d.columns else 0.0)      # maliyet = adet x birim maliyet + alim komisyonu
     d["deger"] = d["quantity"] * d["price_eur"]
     d["kz"] = d["deger"] - d["maliyet"]
     d["kz_pct"] = (d["deger"] / d["maliyet"].where(d["maliyet"] > 0) - 1) * 100
@@ -127,9 +129,9 @@ def degerle(poz: pd.DataFrame, var: pd.DataFrame) -> pd.DataFrame:
 # ---------------------------------------------------------------- satislar (gerceklesen K/Z muhasebesi)
 # Turkiye'deki gibi: satis kalici bir kayittir (app_sales); acik pozisyon (lot) kismen/tamamen azalir. Komisyon ve vergi ORAN degil, araci kurumun
 # dekontundaki GERCEK EUR tutaridir (kullanici girer; varsayilan 0). Net K/Z = (satis fiyati - alis maliyeti) x adet - komisyon - vergi.
-SATIS_SUTUNLAR = ["id", "instrument_id", "mnemonic", "name", "tur", "quantity", "buy_price_eur", "buy_date", "sell_price_eur", "sell_date", "fee_eur", "tax_eur", "gross_pl", "net_pl", "note"]
+SATIS_SUTUNLAR = ["id", "instrument_id", "mnemonic", "name", "tur", "quantity", "buy_price_eur", "buy_date", "sell_price_eur", "sell_date", "fee_eur", "tax_eur", "buy_fee_eur", "gross_pl", "net_pl", "note"]
 SATIS_SQL = ("select id, instrument_id, mnemonic, name, tur, quantity::float8, buy_price_eur::float8, buy_date, sell_price_eur::float8, sell_date, "
-             "fee_eur::float8, tax_eur::float8, gross_pl::float8, net_pl::float8, note from app_sales where user_id = %s order by sell_date desc, id desc")
+             "fee_eur::float8, tax_eur::float8, buy_fee_eur::float8, gross_pl::float8, net_pl::float8, note from app_sales where user_id = %s order by sell_date desc, id desc")
 
 
 def satis_dogrula(adet, fiyat, tarih, komisyon, vergi, eldeki, alis_tarihi=None, bugun=None):
@@ -148,42 +150,53 @@ def satis_dogrula(adet, fiyat, tarih, komisyon, vergi, eldeki, alis_tarihi=None,
     return None
 
 
-def satis_hesapla(adet, alis, satis, komisyon, vergi):
-    """(brut, net, alis_tutari, satis_tutari): brut = (satis - alis) x adet; net = brut - komisyon - vergi (2 ondalik)."""
+def satis_hesapla(adet, alis, satis, komisyon, vergi, alis_komisyon=0.0):
+    """(brut, net, alis_tutari, satis_tutari): brut = (satis - alis) x adet; net = brut - alis komisyonu payi - satis komisyonu - vergi (2 ondalik)."""
     alis_t, satis_t = adet * alis, adet * satis
     brut = satis_t - alis_t
-    return round(brut, 2), round(brut - komisyon - vergi, 2), round(alis_t, 2), round(satis_t, 2)
+    return round(brut, 2), round(brut - alis_komisyon - komisyon - vergi, 2), round(alis_t, 2), round(satis_t, 2)
+
+
+def alis_komisyon_payi(lot_komisyon, adet, eldeki):
+    """Lotun alim komisyonundan satilan miktara dusen pay (2 ondalik): tam satista hepsi, kismi satista adet/eldeki orani; toplam komisyon korunur."""
+    lot_komisyon = float(lot_komisyon or 0.0)
+    if lot_komisyon <= 0:
+        return 0.0
+    if adet >= eldeki * (1 - 1e-9):
+        return round(lot_komisyon, 2)
+    return min(round(lot_komisyon * adet / eldeki, 2), round(lot_komisyon, 2))
 
 
 def sat(url, kullanici_id, satir_id, adet, fiyat, tarih, komisyon=0.0, vergi=0.0, not_="", kimlik=None):
     """Bir pozisyondan (kismen/tamamen) satis yapar: tek islemde satis kaydi eklenir, pozisyon azaltilir ya da (hepsi satildiysa) silinir.
     `kimlik`: {'mnemonic','name','tur'} (enstruman listeden cikarsa bile kayit okunabilsin diye saklanir).
-    Dondurur {'ok': True, 'brut', 'net', 'sale_id'} ya da {'ok': False, 'hata': kod} (kodlar: bulunamadi, adet, fiyat, tarih, komisyon, vergi)."""
+    komisyon / vergi: SATIS komisyonu ve vergisi (EUR); lotun alim komisyonundan satilan paya dusen kisim otomatik eklenir (net K/Z ve nakit buna gore). Dondurur {'ok': True, 'brut', 'net', 'sale_id'} ya da {'ok': False, 'hata': kod} (kodlar: bulunamadi, adet, fiyat, tarih, komisyon, vergi)."""
     conn = A._baglan(url)
     try:
         cur = conn.cursor()
-        cur.execute("select instrument_id, quantity::float8, unit_cost_eur::float8, purchase_date from app_portfolio where id = %s and user_id = %s for update",
+        cur.execute("select instrument_id, quantity::float8, unit_cost_eur::float8, purchase_date, fee_eur::float8 from app_portfolio where id = %s and user_id = %s for update",
                     (int(satir_id), int(kullanici_id)))
         r = cur.fetchone()
         if not r:
             conn.rollback(); return {"ok": False, "hata": "bulunamadi"}
-        iid, eldeki, maliyet, alis_t = r
+        iid, eldeki, maliyet, alis_t, lot_kom = r
         h = satis_dogrula(adet, fiyat, tarih, komisyon, vergi, eldeki, alis_t)
         if h:
             conn.rollback(); return {"ok": False, "hata": h}
         adet = min(adet, eldeki)
-        brut, net, _a, _s = satis_hesapla(adet, maliyet, fiyat, komisyon, vergi)
+        alis_kom = alis_komisyon_payi(lot_kom, adet, eldeki)
+        brut, net, _a, _s = satis_hesapla(adet, maliyet, fiyat, komisyon, vergi, alis_kom)
         kimlik = kimlik or {}
-        cur.execute("insert into app_sales (user_id, instrument_id, mnemonic, name, tur, quantity, buy_price_eur, buy_date, sell_price_eur, sell_date, fee_eur, tax_eur, gross_pl, net_pl, note) "
-                    "values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id",
+        cur.execute("insert into app_sales (user_id, instrument_id, mnemonic, name, tur, quantity, buy_price_eur, buy_date, sell_price_eur, sell_date, fee_eur, tax_eur, buy_fee_eur, gross_pl, net_pl, note) "
+                    "values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id",
                     (int(kullanici_id), iid, kimlik.get("mnemonic"), kimlik.get("name"), kimlik.get("tur"), adet, maliyet, alis_t, fiyat, tarih,
-                     round(komisyon, 2), round(vergi, 2), brut, net, (not_ or "").strip()[:200] or None))
+                     round(komisyon, 2), round(vergi, 2), alis_kom, brut, net, (not_ or "").strip()[:200] or None))
         sale_id = cur.fetchone()[0]
         kalan = round(eldeki - adet, 10)
         if kalan <= 1e-9:
             cur.execute("delete from app_portfolio where id = %s and user_id = %s", (int(satir_id), int(kullanici_id)))
         else:
-            cur.execute("update app_portfolio set quantity = %s where id = %s and user_id = %s", (kalan, int(satir_id), int(kullanici_id)))
+            cur.execute("update app_portfolio set quantity = %s, fee_eur = %s where id = %s and user_id = %s", (kalan, round(float(lot_kom or 0.0) - alis_kom, 2), int(satir_id), int(kullanici_id)))
         conn.commit()
         return {"ok": True, "brut": brut, "net": net, "sale_id": sale_id}
     except Exception:
@@ -209,12 +222,12 @@ def satis_sil(url, kullanici_id, sale_id, geri_ac=False):
     conn = A._baglan(url)
     try:
         cur = conn.cursor()
-        cur.execute("select instrument_id, quantity, buy_price_eur, buy_date, note from app_sales where id = %s and user_id = %s for update", (int(sale_id), int(kullanici_id)))
+        cur.execute("select instrument_id, quantity, buy_price_eur, buy_date, note, buy_fee_eur from app_sales where id = %s and user_id = %s for update", (int(sale_id), int(kullanici_id)))
         r = cur.fetchone()
         if not r:
             conn.rollback(); return False
         if geri_ac and r[0] is not None:
-            cur.execute("insert into app_portfolio (user_id, instrument_id, quantity, unit_cost_eur, purchase_date, note) values (%s,%s,%s,%s,%s,%s)", (int(kullanici_id), r[0], r[1], r[2], r[3], r[4]))
+            cur.execute("insert into app_portfolio (user_id, instrument_id, quantity, unit_cost_eur, purchase_date, note, fee_eur) values (%s,%s,%s,%s,%s,%s,%s)", (int(kullanici_id), r[0], r[1], r[2], r[3], r[4], r[5]))
         cur.execute("delete from app_sales where id = %s and user_id = %s", (int(sale_id), int(kullanici_id)))
         conn.commit()
         return True
@@ -224,8 +237,13 @@ def satis_sil(url, kullanici_id, sale_id, geri_ac=False):
         conn.close()
 
 
+def _kol(df, ad):
+    """Sutun varsa kendisi, yoksa sifirlar (eski bicimli cerceveler icin)."""
+    return df[ad].fillna(0.0) if ad in df.columns else pd.Series(0.0, index=df.index)
+
+
 def tarih_ozeti(df, bas=None, bit=None):
-    """Tarih araligindaki (dahil) satislarin ozeti: {'islem','brut','komisyon','vergi','net'}."""
+    """Tarih araligindaki (dahil) satislarin ozeti: {'islem','brut','komisyon','vergi','net'}; komisyon = satis komisyonu + satilan paya dusen alim komisyonu (net = brut - komisyon - vergi)."""
     if df.empty:
         return {"islem": 0, "brut": 0.0, "komisyon": 0.0, "vergi": 0.0, "net": 0.0}
     d = df
@@ -233,7 +251,7 @@ def tarih_ozeti(df, bas=None, bit=None):
         d = d[d["sell_date"] >= bas]
     if bit:
         d = d[d["sell_date"] <= bit]
-    return {"islem": int(len(d)), "brut": round(float(d["gross_pl"].sum()), 2), "komisyon": round(float(d["fee_eur"].sum()), 2),
+    return {"islem": int(len(d)), "brut": round(float(d["gross_pl"].sum()), 2), "komisyon": round(float((d["fee_eur"] + _kol(d, "buy_fee_eur")).sum()), 2),
             "vergi": round(float(d["tax_eur"].sum()), 2), "net": round(float(d["net_pl"].sum()), 2)}
 
 
@@ -245,6 +263,7 @@ def donem_ozeti(df, bicim):
     d = df.copy()
     d["donem"] = pd.to_datetime(d["sell_date"]).dt.strftime(bicim)
     d["tutar"] = d["quantity"] * d["sell_price_eur"]
+    d["fee_eur"] = d["fee_eur"] + _kol(d, "buy_fee_eur")
     o = d.groupby("donem").agg(islem=("net_pl", "count"), komisyon=("fee_eur", "sum"), vergi=("tax_eur", "sum"), tutar=("tutar", "sum"), net=("net_pl", "sum")).reset_index()
     for k in ("komisyon", "vergi", "tutar", "net"):
         o[k] = o[k].round(2)
@@ -292,13 +311,90 @@ def sermaye_sil(url, kullanici_id, kayit_id):
     return A._calistir(url, "delete from app_capital where id = %s and user_id = %s returning id", (int(kayit_id), int(kullanici_id)), "bir") is not None
 
 
+def acik_maliyet(poz) -> float:
+    """Acik pozisyonlarin (listele ciktisi) toplam maliyeti: adet x birim maliyet + kalan alim komisyonu (EUR)."""
+    if poz is None or poz.empty:
+        return 0.0
+    return float((poz["quantity"] * poz["unit_cost_eur"] + _kol(poz, "fee_eur")).sum())
+
+
 def nakit_hesapla(sermaye, acik_maliyet, satislar):
-    """Saf hesap. sermaye: sermaye_listele ciktisi; acik_maliyet: acik pozisyonlarin toplam maliyeti (EUR); satislar: satislar() ciktisi.
-    Dondurur {'yatirilan','cekilen','net_sermaye','alimlar','satis_geliri','nakit'}; alimlar = acik maliyet + satilanlarin alis maliyeti, satis_geliri = adet x satis fiyati - komisyon - vergi."""
+    """Saf hesap. sermaye: sermaye_listele ciktisi; acik_maliyet: acik pozisyonlarin toplam maliyeti, alim komisyonu DAHIL (EUR; bkz. acik_maliyet()); satislar: satislar() ciktisi.
+    Dondurur {'yatirilan','cekilen','net_sermaye','alimlar','satis_geliri','nakit'}; alimlar = acik maliyet + satilanlarin alis maliyeti (alim komisyonlari dahil), satis_geliri = adet x satis fiyati - komisyon - vergi."""
     yat = float(sermaye.loc[sermaye["tip"] == "DEPOSIT", "amount_eur"].sum()) if not sermaye.empty else 0.0
     cek = float(sermaye.loc[sermaye["tip"] == "WITHDRAWAL", "amount_eur"].sum()) if not sermaye.empty else 0.0
-    satilan_maliyet = float((satislar["quantity"] * satislar["buy_price_eur"]).sum()) if not satislar.empty else 0.0
+    satilan_maliyet = float((satislar["quantity"] * satislar["buy_price_eur"] + _kol(satislar, "buy_fee_eur")).sum()) if not satislar.empty else 0.0
     gelir = float((satislar["quantity"] * satislar["sell_price_eur"] - satislar["fee_eur"] - satislar["tax_eur"]).sum()) if not satislar.empty else 0.0
     alimlar = float(acik_maliyet) + satilan_maliyet
     return {"yatirilan": round(yat, 2), "cekilen": round(cek, 2), "net_sermaye": round(yat - cek, 2), "alimlar": round(alimlar, 2),
             "satis_geliri": round(gelir, 2), "nakit": round(yat - cek - alimlar + gelir, 2)}
+
+
+# ---------------------------------------------------------------- komisyon ve vergi ayari (kullanici basina; formlari doldurur, hicbir oran varsayilmaz: hepsi 0)
+# Ayar app_users.ayar (jsonb) icinde 'komisyon_vergi' anahtariyla saklanir: {"kom": {"CS": {"oran": %, "sabit": EUR}, "FON": ..., "CRYPTO": ..., "FX": ...}, "vergi": %}.
+# Komisyon = islem tutari x oran/100 + sabit (her emir icin; alim ve satista ayni kural). Vergi onerisi = max(0, brut K/Z - alim komisyonu payi - satis komisyonu) x vergi orani/100.
+# Formlardaki tutarlar yalniz ONERIDIR; kullanici dekonttaki gercek tutari yazabilir.
+AYAR_ANAHTAR = "komisyon_vergi"
+KOMISYON_GRUPLARI = ("CS", "FON", "CRYPTO", "FX")
+_TUR_GRUP = {"CS": "CS", "ETF": "FON", "ETC": "FON", "ETN": "FON", "CRYPTO": "CRYPTO", "FX": "FX"}
+
+
+def ayar_bos():
+    return {"kom": {g: {"oran": 0.0, "sabit": 0.0} for g in KOMISYON_GRUPLARI}, "vergi": 0.0}
+
+
+def _sayi_ok(x, ust):
+    try:
+        x = float(x)
+    except (TypeError, ValueError):
+        return None
+    return x if x == x and 0 <= x <= ust else None
+
+
+def ayar_temizle(girdi):
+    """Ayar sozlugunu dogrular/normallestirir: oran ve vergi 0-100 (%), sabit tutar 0-1.000.000 EUR. Gecersiz deger varsa None; eksik alanlar 0 sayilir."""
+    if not isinstance(girdi, dict):
+        return None
+    cikti = ayar_bos()
+    kom = girdi.get("kom") or {}
+    for g in KOMISYON_GRUPLARI:
+        k = kom.get(g) or {}
+        oran, sabit = _sayi_ok(k.get("oran", 0.0), 100), _sayi_ok(k.get("sabit", 0.0), 1e6)
+        if oran is None or sabit is None:
+            return None
+        cikti["kom"][g] = {"oran": oran, "sabit": sabit}
+    v = _sayi_ok(girdi.get("vergi", 0.0), 100)
+    if v is None:
+        return None
+    cikti["vergi"] = v
+    return cikti
+
+
+def ayar_oku(kullanici_ayar):
+    """Kullanicinin ayar jsonb'sinden komisyon/vergi ayarini okur; yok ya da bozuksa hepsi 0."""
+    ham = (kullanici_ayar or {}).get(AYAR_ANAHTAR) if isinstance(kullanici_ayar, dict) else None
+    return ayar_temizle(ham) or ayar_bos()
+
+
+def komisyon_hesapla(tutar, tur, ayar):
+    """Tur (CS/ETF/ETC/ETN/CRYPTO/FX) icin islem komisyonu onerisi (EUR, 2 ondalik); tutar <= 0 ya da bilinmeyen tur -> 0."""
+    g = _TUR_GRUP.get(tur)
+    if g is None or tutar is None or not tutar > 0:
+        return 0.0
+    k = (ayar or ayar_bos())["kom"][g]
+    return round(float(tutar) * k["oran"] / 100.0 + k["sabit"], 2)
+
+
+def vergi_oner(brut, alis_komisyon, satis_komisyon, ayar):
+    """Satis vergisi onerisi (EUR): yalniz komisyonlar dusulmus karin vergi orani kadari; zararda 0."""
+    oran = (ayar or ayar_bos())["vergi"]
+    return round(max(0.0, float(brut) - float(alis_komisyon) - float(satis_komisyon)) * oran / 100.0, 2)
+
+
+def ayar_kaydet(url, kullanici_id, ayar):
+    """Ayari dogrulayip kullanicinin ayar jsonb'sine yazar. Dondurur True; gecersizse False (hicbir sey yazilmaz)."""
+    temiz = ayar_temizle(ayar)
+    if temiz is None:
+        return False
+    A.tercih_kaydet(url, kullanici_id, ayar={AYAR_ANAHTAR: temiz})
+    return True

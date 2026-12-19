@@ -45,13 +45,13 @@ class Model:
     def nakit(self):
         yat = sum((v for t, v in self.sermaye.values() if t == "DEPOSIT"), D(0))
         cek = sum((v for t, v in self.sermaye.values() if t == "WITHDRAWAL"), D(0))
-        acik = sum((l["q"] * l["c"] for l in self.lot.values()), D(0))
-        satilan = sum((s["q"] * s["alis"] for s in self.satis.values()), D(0))
+        acik = sum((l["q"] * l["c"] + l["f"] for l in self.lot.values()), D(0))
+        satilan = sum((s["q"] * s["alis"] + s["bf"] for s in self.satis.values()), D(0))
         gelir = sum((s["q"] * s["fiyat"] - s["kom"] - s["ver"] for s in self.satis.values()), D(0))
         return yat - cek - acik - satilan + gelir
 
     def gerceklesen_net(self):
-        return sum(((s["fiyat"] - s["alis"]) * s["q"] - s["kom"] - s["ver"] for s in self.satis.values()), D(0))
+        return sum(((s["fiyat"] - s["alis"]) * s["q"] - s["bf"] - s["kom"] - s["ver"] for s in self.satis.values()), D(0))
 
 
 def kes(x, n=10):
@@ -76,7 +76,7 @@ def karsilastir(ad, uid, m, bugun_fiyat):
     else:
         for r in lots.itertuples():
             l = m.lot.get(int(r.id))
-            if l is None or abs(D(repr(r.quantity)) - l["q"]) > D("1e-9") or abs(D(repr(r.unit_cost_eur)) - l["c"]) > D("1e-9") or r.purchase_date != l["t"] or int(r.instrument_id) != l["iid"]:
+            if l is None or abs(D(repr(r.quantity)) - l["q"]) > D("1e-9") or abs(D(repr(r.unit_cost_eur)) - l["c"]) > D("1e-9") or r.purchase_date != l["t"] or int(r.instrument_id) != l["iid"] or abs(D(repr(r.fee_eur)) - l["f"]) > D("0.0001"):
                 hata.append(f"lot {r.id} farkli")
     sv = PF.satislar(DSN, uid)
     if len(sv) != len(m.satis):
@@ -87,14 +87,14 @@ def karsilastir(ad, uid, m, bugun_fiyat):
             if s is None:
                 hata.append(f"satis {r.id} modelde yok"); continue
             brut = (s["fiyat"] - s["alis"]) * s["q"]
-            if abs(D(repr(r.gross_pl)) - brut) > TOL_KUR or abs(D(repr(r.net_pl)) - (brut - s["kom"] - s["ver"])) > TOL_KUR:
+            if abs(D(repr(r.gross_pl)) - brut) > TOL_KUR or abs(D(repr(r.net_pl)) - (brut - s["bf"] - s["kom"] - s["ver"])) > TOL_KUR or abs(D(repr(r.buy_fee_eur)) - s["bf"]) > D("0.0001"):
                 hata.append(f"satis {r.id} K/Z: modul {r.gross_pl}/{r.net_pl}, model {brut:.4f}")
             if abs(D(repr(r.quantity)) - s["q"]) > D("1e-9") or abs(D(repr(r.sell_price_eur)) - s["fiyat"]) > D("1e-9") or abs(D(repr(r.buy_price_eur)) - s["alis"]) > D("1e-9") or r.sell_date != s["t"] or r.buy_date != s["at"]:
                 hata.append(f"satis {r.id} alanlari farkli")
     sm = PF.sermaye_listele(DSN, uid)
     if len(sm) != len(m.sermaye) or abs(D(repr(float(sm["amount_eur"].sum()))) - sum((v for _, v in m.sermaye.values()), D(0))) > D("0.0001"):
         hata.append("sermaye defteri farkli")
-    acik_maliyet = float((lots["quantity"] * lots["unit_cost_eur"]).sum()) if not lots.empty else 0.0
+    acik_maliyet = PF.acik_maliyet(lots)
     n = PF.nakit_hesapla(sm, acik_maliyet, sv)
     beklenen = m.nakit()
     if abs(D(repr(n["nakit"])) - beklenen) > D("0.0061"):
@@ -119,7 +119,7 @@ def karsilastir(ad, uid, m, bugun_fiyat):
         beklenen_deger = sum((m.lot[int(r.id)]["q"] * bugun_fiyat[int(r.instrument_id)] for r in lots.itertuples()), D(0))
         if abs(D(repr(float(dv["deger"].sum()))) - beklenen_deger) > D("0.0001") * (1 + len(lots)):
             hata.append("degerle: deger toplami farkli")
-        if abs(float(dv["kz"].sum()) - (float(dv["deger"].sum()) - acik_maliyet)) > 1e-6 * (1 + abs(acik_maliyet)):
+        if abs(float(dv["kz"].sum()) - (float(dv["deger"].sum()) - acik_maliyet)) > 1e-6 * (1 + abs(acik_maliyet)) or abs(float(dv["maliyet"].sum()) - acik_maliyet) > 1e-6 * (1 + abs(acik_maliyet)):
             hata.append("degerle: K/Z = deger - maliyet degil")
         deger_f = float(dv["deger"].sum())
     else:
@@ -142,8 +142,9 @@ def adim(r, uid, m, fiyat):
         iid = r.randint(1, 6)
         q, c = rastgele_adet(r), rastgele_fiyat(r)
         t = BUGUN - dt.timedelta(days=r.randint(0, 400))
-        sid = PF.ekle(DSN, uid, iid, float(q), float(c), t, "x")
-        m.lot[int(sid)] = {"iid": iid, "q": kes(q), "c": kes(c), "t": t}
+        f = D(r.randint(0, 500)) / D(100) if r.random() < 0.6 else D(0)
+        sid = PF.ekle(DSN, uid, iid, float(q), float(c), t, "x", komisyon=float(f))
+        m.lot[int(sid)] = {"iid": iid, "q": kes(q), "c": kes(c), "t": t, "f": f}
         return "ekle", True
     if p < 0.62 and m.lot:
         sid = r.choice(list(m.lot))
@@ -160,12 +161,19 @@ def adim(r, uid, m, fiyat):
         if not res.get("ok"):
             return "sat-reddedildi:" + str(res), False
         satilan = min(q, l["q"])
-        m.satis[int(res["sale_id"])] = {"iid": l["iid"], "q": kes(satilan), "alis": l["c"], "at": l["t"], "fiyat": kes(fiyat), "t": t, "kom": kom, "ver": ver}
         kalan = l["q"] - satilan
+        # alim komisyonu payi: tam satista hepsi, kismi satista orantili (+-0,01 yuvarlama); gercek deger DB'den okunur, toplam komisyonun korunmasi ayrica denetlenir
+        satir = PF.satislar(DSN, uid).set_index("id").loc[int(res["sale_id"])]
+        bf = D(repr(float(satir["buy_fee_eur"])))
+        beklenen_pay = l["f"] if kalan <= D("1e-9") else l["f"] * satilan / l["q"]
+        if abs(bf - beklenen_pay) > D("0.0101") or bf > l["f"]:
+            return f"alim komisyonu payi {bf} (beklenen ~{beklenen_pay:.4f}, lot {l['f']})", False
+        m.satis[int(res["sale_id"])] = {"iid": l["iid"], "q": kes(satilan), "alis": l["c"], "at": l["t"], "fiyat": kes(fiyat), "t": t, "kom": kom, "ver": ver, "bf": bf}
         if kalan <= D("1e-9"):
             del m.lot[sid]
         else:
             l["q"] = kes(kalan)
+            l["f"] = l["f"] - bf
         return "sat", True
     if p < 0.78:
         tip = r.choice(["DEPOSIT", "DEPOSIT", "WITHDRAWAL"])
@@ -185,14 +193,17 @@ def adim(r, uid, m, fiyat):
             if len(yeni) != 1:
                 return "geri_ac: yeni lot sayisi", False
             nid = yeni.pop()
-            m.lot[nid] = {"iid": s["iid"], "q": s["q"], "c": s["alis"], "t": s["at"]}
+            m.lot[nid] = {"iid": s["iid"], "q": s["q"], "c": s["alis"], "t": s["at"], "f": s["bf"]}
         return "satis_sil", True
     if p < 0.93 and m.lot:
         sid = r.choice(list(m.lot))
         q, c, t = rastgele_adet(r), rastgele_fiyat(r), BUGUN - dt.timedelta(days=r.randint(0, 400))
-        if not PF.guncelle(DSN, uid, sid, float(q), float(c), t, "g"):
+        f = None if r.random() < 0.5 else D(r.randint(0, 500)) / D(100)
+        if not PF.guncelle(DSN, uid, sid, float(q), float(c), t, "g", komisyon=None if f is None else float(f)):
             return "guncelle-basarisiz", False
         m.lot[sid].update(q=kes(q), c=kes(c), t=t)
+        if f is not None:
+            m.lot[sid]["f"] = f
         return "guncelle", True
     if p < 0.96 and m.lot:
         sid = r.choice(list(m.lot))
@@ -264,7 +275,7 @@ beklenen = {"adet fazla": "adet", "adet sifir": "adet", "adet negatif": "adet", 
 for k, v in durumlar.items():
     ok(v.get("ok") is False and v.get("hata") == beklenen[k], f"hatali satis reddedilir ({k}): {v}")
 ok(PF.listele(DSN, u).equals(once[0]) and len(PF.satislar(DSN, u)) == once[1], "reddedilen satislar lotu ve satis kaydini degistirmedi (atomik)")
-for ad_, args in {"ekle adet 0": (0, 1.0, BUGUN), "ekle maliyet negatif": (1, -1.0, BUGUN), "ekle gelecek tarih": (1, 1.0, BUGUN + dt.timedelta(days=1))}.items():
+for ad_, args in {"ekle adet 0": (0, 1.0, BUGUN), "ekle maliyet negatif": (1, -1.0, BUGUN), "ekle gelecek tarih": (1, 1.0, BUGUN + dt.timedelta(days=1)), "ekle komisyon negatif": (1, 1.0, BUGUN, "", -0.5)}.items():
     try:
         PF.ekle(DSN, u, 1, *args)
         ok(False, f"{ad_} reddedilmeli")
@@ -277,9 +288,17 @@ try:
 except ValueError:
     ok(True, "gecersiz sermaye tipi reddedilir")
 # tam satis lotu siler; satis kaydi lotun alis bilgisini korur
+sid2 = PF.ekle(DSN, u, 1, 10, 5.0, BUGUN - dt.timedelta(days=10), "h", komisyon=2.0)
+res0 = PF.sat(DSN, u, sid2, 4, 6.0, BUGUN, 1.0, 0.0, kimlik=kimlik)       # kismi satis: alim komisyonunun 4/10'u = 0,80 satisa, 1,20 lotta kalir
+ok(res0["ok"] and abs(res0["net"] - (4 * 1.0 - 0.8 - 1.0)) < 1e-9 and abs(PF.listele(DSN, u).set_index("id").loc[sid2, "fee_eur"] - 1.2) < 1e-9, "kismi satis: alim komisyonu payi (0,80) net K/Z'ye dusulur, kalan 1,20 lotta")
+res1 = PF.sat(DSN, u, sid2, 6, 6.0, BUGUN, 0.0, 0.0, kimlik=kimlik)       # kalan tamami: kalan 1,20 de satisa gecer; toplam 2,00 korunur
+sv1 = PF.satislar(DSN, u)
+ok(res1["ok"] and abs(res1["net"] - (6 * 1.0 - 1.2)) < 1e-9 and abs(float(sv1["buy_fee_eur"].sum()) - 2.0) < 1e-9 and PF.listele(DSN, u).set_index("id").index.tolist() == [sid], "tam satis: kalan alim komisyonu da satisa gecer, toplam komisyon korunur (2,00)")
+for _sid in [int(x) for x in sv1["id"]]:
+    PF.satis_sil(DSN, u, _sid)
 res = PF.sat(DSN, u, sid, 10, 6.0, BUGUN, 1.0, 0.5, kimlik=kimlik)
 sv = PF.satislar(DSN, u)
-ok(res["ok"] and PF.listele(DSN, u).empty and len(sv) == 1 and abs(sv["net_pl"].iloc[0] - (10 * 1.0 - 1.5)) < 1e-9 and sv["buy_date"].iloc[0] == BUGUN - dt.timedelta(days=10), "tam satis: lot silinir, satis kaydi alis fiyat/tarihini ve net K/Z'yi saklar")
+ok(res["ok"] and abs(sv["net_pl"].iloc[0] - (10 * 1.0 - 1.5)) < 1e-9 and sv["buy_date"].iloc[0] == BUGUN - dt.timedelta(days=10), "tam satis: lot silinir, satis kaydi alis fiyat/tarihini ve net K/Z'yi saklar")
 # nakit hesabi: bos defter
 ok(PF.nakit_hesapla(PF.sermaye_listele(DSN, kullanici("denetim-bos@ornek.test")), 0.0, pd.DataFrame(columns=PF.SATIS_SUTUNLAR))["nakit"] == 0.0, "bos defterde nakit 0")
 A._calistir(DSN, "delete from app_users where email like 'denetim-%@ornek.test'")

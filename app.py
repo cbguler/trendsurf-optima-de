@@ -1630,9 +1630,9 @@ def pf_muhasebe(uid):
     adet_g = lambda q: n(q, 0) if q == round(q) else adet_metni(q, True)
     g = pd.DataFrame({t("re_col_selldate"): sv["sell_date"].map(dtm), t("col_ticker"): sv["mnemonic"].fillna("-"), t("col_name"): sv["name"].fillna("-"),
                       t("pf_col_qty"): sv["quantity"].map(adet_g), t("pf_col_date"): sv["buy_date"].map(dtm), t("re_col_buyprice"): sv["buy_price_eur"].map(fiyat_metni),
-                      t("re_col_sellprice"): sv["sell_price_eur"].map(fiyat_metni), t("re_col_fee"): sv["fee_eur"].map(n), t("re_col_tax"): sv["tax_eur"].map(n),
+                      t("re_col_sellprice"): sv["sell_price_eur"].map(fiyat_metni), t("re_col_buyfee"): sv["buy_fee_eur"].map(n), t("re_col_fee"): sv["fee_eur"].map(n), t("re_col_tax"): sv["tax_eur"].map(n),
                       t("re_col_gross"): sv["gross_pl"].map(n), t("re_col_net"): sv["net_pl"].map(n)})
-    sag = ("pf_col_qty", "re_col_buyprice", "re_col_sellprice", "re_col_fee", "re_col_tax", "re_col_gross", "re_col_net")
+    sag = ("pf_col_qty", "re_col_buyprice", "re_col_sellprice", "re_col_buyfee", "re_col_fee", "re_col_tax", "re_col_gross", "re_col_net")
     ayar = {t(k): st.column_config.TextColumn(t(k), alignment="right") for k in sag}
     i = tablo_sec_ayarli(tablo_goster(g), "satis", ayar, yukseklik=380)
     if i is None:
@@ -1925,6 +1925,39 @@ def pf_alt_bolumler(uid, acik_maliyet, acik_deger):
     pf_muhasebe(uid)
 
 
+def oneri_yaz(anahtar, deger):
+    """Form alanini bir ONERI ile doldurur; oneri degisince (ornegin adet/fiyat degisti) alan yeni oneriyle yenilenir, degismedikce kullanicinin elle yazdigina dokunulmaz."""
+    if st.session_state.get("_o_" + anahtar) != deger:
+        st.session_state["_o_" + anahtar] = deger
+        st.session_state[anahtar] = n(deger, 2)
+
+
+def pf_komisyon_vergi_ayari(uid, ayar):
+    """Kullanici basina komisyon ve vergi ayari: hisse / ETF-ETC-tahvil / kripto / doviz icin oran + sabit tutar, kardan vergi orani. Hepsi 0 baslar (oran varsayilmaz)."""
+    with st.expander(t("kv_title")):
+        st.caption(t("kv_note"))
+        with st.form("kv_form"):
+            sat_ = {}
+            for g in PF.KOMISYON_GRUPLARI:
+                c0, c1, c2 = st.columns([1.2, 1, 1], vertical_alignment="bottom")
+                c0.markdown(f"**{t('kv_group_' + g)}**")
+                sat_[g] = (c1.text_input(t("kv_rate"), value=n(ayar["kom"][g]["oran"], 4).rstrip("0").rstrip(",").rstrip(".") or "0", key=f"kv_oran_{g}"),
+                           c2.text_input(t("kv_fixed"), value=n(ayar["kom"][g]["sabit"], 2), key=f"kv_sabit_{g}"))
+            vergi_m = st.text_input(t("kv_tax"), value=n(ayar["vergi"], 4).rstrip("0").rstrip(",").rstrip(".") or "0", key="kv_vergi")
+            gonder = st.form_submit_button(t("kv_save"), key="kv_kaydet_btn", type="primary")
+        if gonder:
+            yeni = {"kom": {g: {"oran": PF.sayi_oku(a, L), "sabit": PF.sayi_oku(b, L)} for g, (a, b) in sat_.items()}, "vergi": PF.sayi_oku(vergi_m, L)}
+            if any(x is None for g in yeni["kom"].values() for x in g.values()) or yeni["vergi"] is None or PF.ayar_temizle(yeni) is None:
+                st.error(t("kv_err")); return
+            try:
+                PF.ayar_kaydet(URL, uid, yeni)
+            except Exception:
+                st.error(t("acc_err_db")); return
+            GIR.kullanici_yenile()
+            st.session_state["_kv_ayar"] = PF.ayar_temizle(yeni)
+            st.session_state["_pf_ileti"] = t("kv_ok"); st.rerun()
+
+
 def sayfa_portfolio():
     st.title(t("pf_title"))
     if not KULLANICI:
@@ -1942,10 +1975,12 @@ def sayfa_portfolio():
     tur_ad = {"CS": "m_stocks", "ETF": "m_etf", "ETC": "m_etc", "ETN": "m_etn", "CRYPTO": "m_crypto", "FX": "page_fx"}
     tur_etiket = lambda k: t(tur_ad.get(k, "")) if k in tur_ad else (k or "")
     bugun = dt.date.today()
+    kv = st.session_state.get("_kv_ayar") or PF.ayar_oku(KULLANICI.get("ayar"))             # komisyon ve vergi ayari (varsayilan hepsi 0)
 
     def hata_goster(kod):
-        st.error(t({"adet": "pf_err_qty", "maliyet": "pf_err_cost", "tarih": "pf_err_date"}[kod]))
+        st.error(t({"adet": "pf_err_qty", "maliyet": "pf_err_cost", "tarih": "pf_err_date", "komisyon": "pf_err_fee"}[kod]))
 
+    pf_komisyon_vergi_ayari(uid, kv)
     with st.expander(t("pf_add"), expanded=poz.empty):
         if var.empty:
             st.warning(t("no_data"))
@@ -1962,20 +1997,27 @@ def sayfa_portfolio():
                 tarih = c1.date_input(t("pf_date"), value=bugun, max_value=bugun, format="DD.MM.YYYY", key="pf_tarih")
                 adet_m = c2.text_input(t("pf_qty"), value="1", key="pf_adet")
                 maliyet_m = c3.text_input(t("pf_cost"), value=n(float(v["price_eur"]), 6 if v["price_eur"] < 0.01 else 4 if v["price_eur"] < 1 else 2), key=f"pf_maliyet_{sec}")
-                not_ = st.text_input(t("pf_note_lbl"), max_chars=200, key="pf_not")
                 adet, maliyet = PF.sayi_oku(adet_m, L), PF.sayi_oku(maliyet_m, L)
+                oneri = PF.komisyon_hesapla(adet * maliyet, v["tur"], kv) if adet is not None and maliyet is not None else 0.0
+                oneri_yaz("pf_kom", oneri)
+                k1, k2 = st.columns([1, 2])
+                kom_m = k1.text_input(t("pf_fee"), key="pf_kom", help=t("pf_fee_hint"))
+                not_ = k2.text_input(t("pf_note_lbl"), max_chars=200, key="pf_not")
+                kom = PF.sayi_oku(kom_m, L) if (kom_m or "").strip() else 0.0
                 if adet is not None and maliyet is not None:
                     st.caption(t("pf_detected", adet=adet_metni(adet, True) if adet != round(adet) else n(adet, 0), maliyet=fiyat_metni(maliyet), toplam=n(adet * maliyet)))
+                    if kom:
+                        st.caption(t("pf_fee_total", toplam=n(adet * maliyet + kom), kom=n(kom)))
                 if st.button(t("pf_add_btn"), key="pf_ekle_btn"):
-                    h = PF.dogrula(adet, maliyet, tarih)
+                    h = PF.dogrula(adet, maliyet, tarih, komisyon=kom)
                     if h:
                         hata_goster(h)
                     else:
                         try:
-                            PF.ekle(URL, uid, sec, adet, maliyet, tarih, not_)
+                            PF.ekle(URL, uid, sec, adet, maliyet, tarih, not_, komisyon=kom)
                         except Exception:
                             st.error(t("acc_err_db")); return
-                        for k in ("pf_varlik", "pf_adet", "pf_not", f"pf_maliyet_{sec}"):
+                        for k in ("pf_varlik", "pf_adet", "pf_not", "pf_kom", "_o_pf_kom", f"pf_maliyet_{sec}"):
                             st.session_state.pop(k, None)
                         st.session_state["_pf_ileti"] = t("pf_ok_added")
                         st.rerun()
@@ -2067,7 +2109,9 @@ def sayfa_portfolio():
             e_tarih = e1.date_input(t("pf_date"), value=r["purchase_date"], max_value=bugun, format="DD.MM.YYYY")
             e_adet = e2.text_input(t("pf_qty"), value=adet_goster(r["quantity"]))
             e_mal = e3.text_input(t("pf_cost"), value=fiyat_metni(r["unit_cost_eur"]))
-            e_not = st.text_input(t("pf_note_lbl"), value=r["note"] if isinstance(r["note"], str) else "", max_chars=200)
+            e4, e5 = st.columns([1, 2])
+            e_kom = e4.text_input(t("pf_fee"), value=n(float(r["fee_eur"]) if r["fee_eur"] == r["fee_eur"] else 0.0, 2))
+            e_not = e5.text_input(t("pf_note_lbl"), value=r["note"] if isinstance(r["note"], str) else "", max_chars=200)
             fd = st.container(horizontal=True, gap="small")
             kaydet = fd.form_submit_button(t("pf_save"), key="pf_kaydet_btn", type="primary", width="content")
             vazgec = fd.form_submit_button(t("pf_cancel"), key="pf_duz_vazgec", width="content")
@@ -2075,12 +2119,13 @@ def sayfa_portfolio():
             st.session_state.pop("pf_islem", None); st.rerun()
         if kaydet:
             a_, m_ = PF.sayi_oku(e_adet, L), PF.sayi_oku(e_mal, L)
-            h = PF.dogrula(a_, m_, e_tarih)
+            k_ = PF.sayi_oku(e_kom, L) if (e_kom or "").strip() else 0.0
+            h = PF.dogrula(a_, m_, e_tarih, komisyon=k_)
             if h:
                 hata_goster(h)
             else:
                 try:
-                    bulundu = PF.guncelle(URL, uid, sid, a_, m_, e_tarih, e_not)
+                    bulundu = PF.guncelle(URL, uid, sid, a_, m_, e_tarih, e_not, komisyon=k_)
                 except Exception:
                     st.error(t("acc_err_db")); return
                 if bulundu:
@@ -2097,15 +2142,25 @@ def sayfa_portfolio():
         s_tarih = s1.date_input(t("sell_date"), value=bugun, min_value=r["purchase_date"], max_value=bugun, format="DD.MM.YYYY", key=f"sat_tarih_{sid}")
         s_adet_m = s2.text_input(t("sell_qty", eldeki=adet_goster(eldeki)), value=adet_goster(eldeki), key=f"sat_adet_{sid}")
         s_fiyat_m = s3.text_input(t("sell_price"), value=fiyat_metni(gf) if gf is not None else "", key=f"sat_fiyat_{sid}")
+        s_adet, s_fiyat = PF.sayi_oku(s_adet_m, L), PF.sayi_oku(s_fiyat_m, L)
+        gecerli_as = s_adet is not None and s_fiyat is not None and s_adet > 0 and s_fiyat >= 0
+        alis_pay = PF.alis_komisyon_payi(float(r["fee_eur"]) if r["fee_eur"] == r["fee_eur"] else 0.0, s_adet, eldeki) if gecerli_as else 0.0
+        oneri_yaz(f"sat_kom_{sid}", PF.komisyon_hesapla(s_adet * s_fiyat, r["tur"], kv) if gecerli_as else 0.0)
         s4, s5, s6 = st.columns(3)
-        s_kom_m = s4.text_input(t("sell_fee"), value="0", key=f"sat_kom_{sid}")
-        s_ver_m = s5.text_input(t("sell_tax"), value="0", key=f"sat_ver_{sid}")
+        s_kom_m = s4.text_input(t("sell_fee"), key=f"sat_kom_{sid}")
+        s_kom = PF.sayi_oku(s_kom_m, L)
+        brut_on = PF.satis_hesapla(s_adet, float(r["unit_cost_eur"]), s_fiyat, 0.0, 0.0)[0] if gecerli_as else 0.0
+        oneri_yaz(f"sat_ver_{sid}", PF.vergi_oner(brut_on, alis_pay, s_kom or 0.0, kv) if gecerli_as else 0.0)
+        s_ver_m = s5.text_input(t("sell_tax"), key=f"sat_ver_{sid}", help=t("pf_fee_hint"))
         s_not = s6.text_input(t("sell_note"), max_chars=200, key=f"sat_not_{sid}")
-        s_adet, s_fiyat, s_kom, s_ver = (PF.sayi_oku(x, L) for x in (s_adet_m, s_fiyat_m, s_kom_m, s_ver_m))
+        s_ver = PF.sayi_oku(s_ver_m, L)
         hata = PF.satis_dogrula(s_adet, s_fiyat, s_tarih, s_kom, s_ver, eldeki, r["purchase_date"])
         if hata is None:
-            brut, net_, _a, _s = PF.satis_hesapla(s_adet, float(r["unit_cost_eur"]), s_fiyat, s_kom, s_ver)
-            st.caption(t("sell_preview", brut=n(brut), fee=n(s_kom), tax=n(s_ver), net=n(net_)))
+            brut, net_, _a, _s = PF.satis_hesapla(s_adet, float(r["unit_cost_eur"]), s_fiyat, s_kom, s_ver, alis_pay)
+            if alis_pay > 0:
+                st.caption(t("sell_preview_bf", brut=n(brut), bf=n(alis_pay), fee=n(s_kom), tax=n(s_ver), net=n(net_)))
+            else:
+                st.caption(t("sell_preview", brut=n(brut), fee=n(s_kom), tax=n(s_ver), net=n(net_)))
         kd = st.container(horizontal=True, gap="small")
         if kd.button(t("sell_confirm"), key=f"sat_onay_{sid}", type="primary", width="content"):
             if hata:
@@ -2118,6 +2173,8 @@ def sayfa_portfolio():
                     st.error(t("acc_err_db")); return
                 if sonuc["ok"]:
                     st.session_state.pop("pf_islem", None); st.session_state.pop("tbl_portfoy", None)
+                    for k_ in (f"sat_kom_{sid}", f"sat_ver_{sid}", f"_o_sat_kom_{sid}", f"_o_sat_ver_{sid}"):
+                        st.session_state.pop(k_, None)
                     st.session_state["_pf_ileti"] = t("sell_ok", net=n(sonuc["net"])); st.rerun()
                 st.error(t("pf_err_notfound") if sonuc["hata"] == "bulunamadi" else t({"adet": "sell_err_qty", "fiyat": "sell_err_price", "tarih": "sell_err_date", "komisyon": "sell_err_fee", "vergi": "sell_err_tax"}[sonuc["hata"]]))
         if kd.button(t("pf_cancel"), key=f"sat_vazgec_{sid}", width="content"):

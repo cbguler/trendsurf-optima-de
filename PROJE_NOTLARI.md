@@ -855,3 +855,14 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - Bulgu 1 (hata degil, tasarim siniri): valor/takas modellenmez; satis bedeli islem gununde nakde doner. Gercek veride takas bekleyen tutar gunlerin %0-%25'inde servetin ortalama %0-28'ine kadar cikti (bkz. rapor).
 - Bulgu 2 (eksik ozellik): alim komisyonu/vergisi icin alan yok (komisyon ve vergi yalniz satista girilir). Komisyon-vergi adiminda karar gerekir.
 - Bulgu 3: gerceklesmis net K/Z satir basina 2 ondalige yuvarlanir, nakit ise yuvarlanmamis tutarlardan hesaplanir; ikisi arasinda satis basina en cok ~0,005 EUR fark olusabilir (davranis dogru, bilgi icin).
+
+## komisyon-vergi (19 Aralik 2026) - Komisyon ve vergi ayari (Adim A1: Portfoyum tarafi)
+- Karar (Bahri): kullanici ayari formlari onerisiyle doldurur; hicbir oran varsayilmaz (hepsi 0); kullanici ekstreye gore duzeltebilir. Komisyon varlik turune gore ayri: Hisse (CS), ETF/ETC/ETN/tahvil (FON), Kripto, Doviz; her kural "oran % + islem basina sabit EUR", alim ve satista ayni kural. Vergi: satis karindan oran ayari.
+- Sema: `app_portfolio.fee_eur` (alim komisyonu, lot basina) ve `app_sales.buy_fee_eur` (satilan paya dusen alim komisyonu); ikisi de numeric(28,2) not null default 0 check >= 0 (SEMA_SQL'de `add column if not exists`, mevcut kayitlar 0 kalir). Ayar: `app_users.ayar -> komisyon_vergi` (jsonb, `de_portfoy.ayar_*`).
+- Alim komisyonu maliyete eklenir: acik maliyet = adet x birim maliyet + komisyon (`acik_maliyet`, `degerle`, `nakit_hesapla`, Kiyas'in `lotlar()`).
+- Satista alim komisyonu payi: tam satista lotun kalan tum komisyonu, kismi satista adet/eldeki orani (2 ondalik, ardisik satislarda toplam korunur); pay satis kaydina `buy_fee_eur` olarak yazilir, lottan dusulur; satis geri acilinca (satis_sil) lota geri eklenir.
+- Net K/Z = brut - alis komisyonu payi - satis komisyonu - vergi. Ozetlerdeki "komisyon" = alis payi + satis komisyonu.
+- Vergi onerisi (BENIM FORMUL SECIMIM, Bahri'nin teyidi gerekir): max(0, brut K/Z - alis komisyonu payi - satis komisyonu) x oran/100; zararda 0. Gercek vergi mevzuatina gore farkli olabilir; kullanici onerilen degeri formda degistirebilir.
+- Hala modellenmeyen: valor/takas (T+2), bkz. denetim-muhasebe Bulgu 1.
+- Testler: test_de_portfoy 92/92, test_muhasebe_denetim 37/37 (alim komisyonlu model), test_muhasebe_ekran 46/46 (ayar kaydi, form onerileri, alim payi, 3 dil), test_de_i18n 11/11, test_de_kiyas 51/51, test_de_simulasyon 84/84, test_kiyas_izle 17/17, test_ekran 379/382 (3 basarisiz "haberler ozet kutulari" testi main dalinda da ayni sekilde basarisiz: komisyon-vergi ile ilgisiz, once de vardi).
+- Siradaki: A2 (simulasyonda komisyon/vergi senaryolari), sonra B (stop esikleri %5, %8, stopsuz ile saglamlik calismasinin tekrari).

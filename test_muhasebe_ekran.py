@@ -46,11 +46,12 @@ for k in range(90):
         q = D(r.randint(1, 40)) if r.random() < 0.5 else D(r.randint(1, 3 * 10 ** 8)) / D(10 ** 8)
         c = D(r.randint(1, 2 * 10 ** 6)) / D(10 ** r.choice([2, 4, 6]))
         t = YIL_BASI + dt.timedelta(days=r.randint(0, max(0, (BUGUN - YIL_BASI).days - 1)))
-        sid = PF.ekle(DSN, uid, r.choice(iids), float(q), float(c), t)
-        lotlar[sid] = [D(repr(float(q))), D(repr(float(c))), t]
+        f_ = D(r.randint(0, 500)) / D(100) if r.random() < 0.6 else D(0)
+        sid = PF.ekle(DSN, uid, r.choice(iids), float(q), float(c), t, komisyon=float(f_))
+        lotlar[sid] = [D(repr(float(q))), D(repr(float(c))), t, f_]
     elif p < 0.8:
         sid = r.choice(list(lotlar))
-        q0, c0, t0 = lotlar[sid]
+        q0, c0, t0, f0 = lotlar[sid]
         q = q0 if r.random() < 0.4 else (q0 * D(r.randint(1, 99)) / D(100)).quantize(D("0.00000001")) or q0
         t = t0 + dt.timedelta(days=r.randint(0, (BUGUN - t0).days))
         f = D(r.randint(1, 2 * 10 ** 6)) / D(10 ** r.choice([2, 4]))
@@ -60,18 +61,21 @@ for k in range(90):
         assert res["ok"], res
         s_q = min(q, q0)
         fq, fc = D(repr(float(f))), c0
+        bf = D(repr(float(PF.satislar(DSN, uid).set_index("id").loc[res["sale_id"], "buy_fee_eur"])))       # alim komisyonu payi (modul belirler; payin 0,01 icinde orantili oldugu ayrica denetlenir)
+        kalan = q0 - s_q
+        assert bf <= f0 and abs(bf - (f0 if kalan <= D("1e-9") else f0 * s_q / q0)) <= D("0.0101"), (bf, f0)
         satis_sayisi += 1
         brut += (fq - fc) * s_q
-        kom_t += kom
+        kom_t += kom + bf
         ver_t += ver
-        net += (fq - fc) * s_q - kom - ver
-        alis_s += s_q * fc
+        net += (fq - fc) * s_q - bf - kom - ver
+        alis_s += s_q * fc + bf
         gelir += s_q * fq - kom - ver
-        kalan = q0 - s_q
         if kalan <= D("1e-9"):
             del lotlar[sid]
         else:
             lotlar[sid][0] = kalan
+            lotlar[sid][3] = f0 - bf
     else:
         tip = r.choice(["DEPOSIT", "DEPOSIT", "WITHDRAWAL"])
         v_ = D(r.randint(100, 2000000)) / D(100)
@@ -80,7 +84,7 @@ for k in range(90):
             yat += v_
         else:
             cek += v_
-acik = sum((l[0] * l[1] for l in lotlar.values()), D(0))
+acik = sum((l[0] * l[1] + l[3] for l in lotlar.values()), D(0))
 nakit = yat - cek - acik - alis_s + gelir
 ok(satis_sayisi > 15 and len(lotlar) > 3, f"yogun veri hazir: {satis_sayisi} satis, {len(lotlar)} acik lot, nakit {nakit:.2f}")
 
@@ -111,6 +115,56 @@ for dil in ("tr", "de", "en"):
     if gecmis:
         t_net = sum(oku(x) for x in gecmis[0][I.t("re_col_net", dil)])
         ok(abs(t_net - float(net)) <= 0.0051 * satis_sayisi + 0.006, f"{dil}: tablodaki satir net K/Z'lerin toplami {t_net:.2f} ~ {float(net):.2f}")
+
+# ---- komisyon ve vergi ayari: kaydet, formlar oneriyle dolsun, alim komisyonu muhasebeye yazilsin (TR)
+A._calistir(DSN, "delete from app_users where email = %s", ("ekran-kv@ornek.test",))
+A.kayit(DSN, "ekran-kv@ornek.test", "Gizli1234", "Ekran KV")
+uid2 = int(A._calistir(DSN, "select id from app_users where email = %s", ("ekran-kv@ornek.test",), "bir")["id"])
+kul2 = dict(kul, id=uid2, email="ekran-kv@ornek.test")
+at = AppTest.from_file("app.py", default_timeout=90)
+at.session_state["kullanici"] = dict(kul2); at.session_state["dil"] = "tr"; at.run()
+at.sidebar.radio[0].set_value("portfolio").run()
+ok(not at.exception and any(e.label == I.t("kv_title", "tr") for e in at.expander), "ayar: Komisyon ve Vergi Ayarlari bolumu gorunur")
+ok(at.text_input(key="kv_oran_CS").value in ("0", "0,00") and at.text_input(key="kv_vergi").value in ("0", "0,00"), "ayar: hicbir oran varsayilmaz (hepsi 0)")
+at.text_input(key="kv_oran_CS").set_value("0,1"); at.text_input(key="kv_sabit_CS").set_value("1"); at.text_input(key="kv_oran_CRYPTO").set_value("-5")
+[b for b in at.button if b.key == "kv_kaydet_btn"][0].click().run()
+ok(any(I.t("kv_err", "tr") in e.value for e in at.error), "ayar: gecersiz oran (-5) reddedilir")
+_k = lambda: [u for u in A.kullanicilar(DSN) if u["id"] == uid2][0]["ayar"]
+ok(PF.AYAR_ANAHTAR not in _k(), "ayar: reddedilen ayar kaydedilmedi")
+at.text_input(key="kv_oran_CRYPTO").set_value("0,25"); at.text_input(key="kv_vergi").set_value("26,5")
+[b for b in at.button if b.key == "kv_kaydet_btn"][0].click().run()
+kay = PF.ayar_oku(_k())
+ok(not at.exception and abs(kay["kom"]["CS"]["oran"] - 0.1) < 1e-9 and abs(kay["kom"]["CS"]["sabit"] - 1.0) < 1e-9 and abs(kay["kom"]["CRYPTO"]["oran"] - 0.25) < 1e-9 and abs(kay["vergi"] - 26.5) < 1e-9 and kay["kom"]["FX"] == {"oran": 0.0, "sabit": 0.0}, f"ayar: kaydedildi {kay}")
+# alim formu: hisse 10 adet x 50 EUR = 500 EUR -> komisyon onerisi 0,1% x 500 + 1 = 1,50
+var2 = PF.varliklar(DSN)
+cs2 = var2[var2["tur"] == "CS"].iloc[0]
+at.selectbox(key="pf_varlik").set_value(int(cs2["instrument_id"])).run()
+at.text_input(key="pf_adet").set_value("10"); at.text_input(key=f"pf_maliyet_{int(cs2['instrument_id'])}").set_value("50"); at.run()
+ok(at.text_input(key="pf_kom").value == "1,50", f"alim formu: komisyon onerisi 1,50 ({at.text_input(key='pf_kom').value})")
+ok(any(I.t("pf_fee_total", "tr", toplam=I.sayi(501.5, 2, "tr"), kom=I.sayi(1.5, 2, "tr")) in c.value for c in at.caption), "alim formu: komisyon dahil toplam maliyet gorunur")
+[b for b in at.button if b.key == "pf_ekle_btn"][0].click().run()
+l2 = PF.listele(DSN, uid2)
+ok(len(l2) == 1 and abs(l2["fee_eur"].iloc[0] - 1.5) < 1e-9 and abs(PF.acik_maliyet(l2) - 501.5) < 1e-9, "alim: komisyon (1,50) pozisyona yazildi, acik maliyet 501,50")
+# satis formu: 4 adet x 60 EUR -> satis komisyonu onerisi 0,1% x 240 + 1 = 1,24; vergi onerisi (brut 40 - alis payi 0,60 - 1,24) x %26,5 = 10,22 (2 ondalik)
+at.session_state["tbl_portfoy"] = {"selection": {"rows": [0], "columns": []}}; at.run()
+sid2 = int(l2["id"].iloc[0])
+[b for b in at.button if b.key == f"pf_sat_ac_{sid2}"][0].click().run()
+at.text_input(key=f"sat_adet_{sid2}").set_value("4"); at.text_input(key=f"sat_fiyat_{sid2}").set_value("60"); at.run()
+ok(at.text_input(key=f"sat_kom_{sid2}").value == "1,24", f"satis formu: komisyon onerisi 1,24 ({at.text_input(key=f'sat_kom_{sid2}').value})")
+beklenen_vergi = round(max(0.0, 40.0 - 0.6 - 1.24) * 0.265, 2)
+ok(at.text_input(key=f"sat_ver_{sid2}").value == I.sayi(beklenen_vergi, 2, "tr"), f"satis formu: vergi onerisi {beklenen_vergi} ({at.text_input(key=f'sat_ver_{sid2}').value})")
+_on = I.t("sell_preview_bf", "tr", brut=I.sayi(40.0, 2, "tr"), bf=I.sayi(0.6, 2, "tr"), fee=I.sayi(1.24, 2, "tr"), tax=I.sayi(beklenen_vergi, 2, "tr"), net=I.sayi(round(40.0 - 0.6 - 1.24 - beklenen_vergi, 2), 2, "tr"))
+ok(any(c.value == _on for c in at.caption), f"satis formu: onizleme alis komisyonu payini gosterir ({_on})")
+[b for b in at.button if b.key == f"sat_onay_{sid2}"][0].click().run()
+sv2 = PF.satislar(DSN, uid2)
+ok(len(sv2) == 1 and abs(sv2["buy_fee_eur"].iloc[0] - 0.6) < 1e-9 and abs(sv2["fee_eur"].iloc[0] - 1.24) < 1e-9 and abs(sv2["tax_eur"].iloc[0] - beklenen_vergi) < 1e-9
+   and abs(sv2["net_pl"].iloc[0] - round(40.0 - 0.6 - 1.24 - beklenen_vergi, 2)) < 1e-9 and abs(PF.listele(DSN, uid2)["fee_eur"].iloc[0] - 0.9) < 1e-9, "satis: alis komisyonu payi 0,60, kalan lotta 0,90; net K/Z komisyon ve vergi dusulmus")
+# kripto: ayri kural (%0,25, sabit 0); doviz: kuralsiz -> 0
+ok(PF.komisyon_hesapla(1000, "CRYPTO", kay) == 2.5 and PF.komisyon_hesapla(1000, "FX", kay) == 0.0 and PF.komisyon_hesapla(1000, "ETF", kay) == 0.0 and PF.komisyon_hesapla(1000, "ETC", kay) == PF.komisyon_hesapla(1000, "ETN", kay), "ayar: kripto %0,25 kuralindan, doviz ve fon kuralsiz 0")
+for _dil in ("de", "en"):
+    at.session_state["dil"] = _dil; at.run()
+    ok(not at.exception and any(e.label == I.t("kv_title", _dil) for e in at.expander), f"ayar {_dil}: hatasiz acilir")
+A._calistir(DSN, "delete from app_users where email = %s", ("ekran-kv@ornek.test",))
 A._calistir(DSN, "delete from app_users where email = %s", ("ekran-den@ornek.test",))
 print(f"{sum(S_)}/{len(S_)} TAMAM")
 raise SystemExit(0 if all(S_) else 1)

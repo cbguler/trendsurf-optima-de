@@ -61,12 +61,14 @@ def lotlar(acik, satislar) -> list:
     for p in _kayitlar(acik):
         q, c, t = _f(p.get("quantity")), _f(p.get("unit_cost_eur")), _tarih(p.get("purchase_date"))
         if q > 0 and c > 0 and t is not None and p.get("instrument_id") is not None:
+            c += _f(p.get("fee_eur")) / q                                    # alim komisyonu maliyete dahil (etkin birim maliyet)
             out.append({"ticker": int(p["instrument_id"]), "adet": q, "alis_fiyati": c, "alis": t, "satis": None, "satis_net": 0.0})
     for s in _kayitlar(satislar):
         q, c = _f(s.get("quantity")), _f(s.get("buy_price_eur"))
         t_al, t_sat = _tarih(s.get("buy_date")), _tarih(s.get("sell_date"))
         if q <= 0 or c <= 0 or t_sat is None or s.get("instrument_id") is None:
             continue
+        c += _f(s.get("buy_fee_eur")) / q                                    # satilan paya dusen alim komisyonu maliyete dahil
         if t_al is None or t_al > t_sat:
             t_al = t_sat
         net = q * _f(s.get("sell_price_eur")) - _f(s.get("fee_eur")) - _f(s.get("tax_eur"))

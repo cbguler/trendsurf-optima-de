@@ -58,7 +58,7 @@ class Denetci:
         if fark_lot > 1e-8:
             self.ihlal.append(f"{gun}: lot miktar/maliyet farki {fark_lot:.3g}")
         # b) nakit: muhasebe satis bedelini islem gununde nakde cevirir (takas yok) -> hazir + bekleyen takas
-        acik_maliyet = float((lots["quantity"] * lots["unit_cost_eur"]).sum()) if not lots.empty else 0.0
+        acik_maliyet = PF.acik_maliyet(lots)
         n = PF.nakit_hesapla(sm, acik_maliyet, sv)
         sim_nakit = d["hazir"] + sum(x[1] for x in d["bekleyen"])
         f_nakit = abs(n["nakit"] - sim_nakit)

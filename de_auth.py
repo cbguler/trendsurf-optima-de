@@ -84,6 +84,8 @@ create table if not exists app_capital (
     created_at timestamptz not null default now()
 );
 create index if not exists app_capital_user on app_capital(user_id, tx_date);
+alter table app_portfolio add column if not exists fee_eur numeric(28,2) not null default 0 check (fee_eur >= 0);
+alter table app_sales add column if not exists buy_fee_eur numeric(28,2) not null default 0 check (buy_fee_eur >= 0);
 """
 
 

@@ -166,6 +166,34 @@ ok(abs(kz_esit - ((130.0 - 100.0) + float(s_df["net_pl"].sum()))) < 0.011, "naki
 ok(P.nakit_hesapla(P.sermaye_listele(DSN, u2), 5000.0, bos_s)["nakit"] < 0, "nakit_hesapla: nakit bilincli olarak negatife dusebilir")
 ok(P.sermaye_sil(DSN, u2, sm_a) is True and P.sermaye_sil(DSN, u2, sm_a) is False and len(P.sermaye_listele(DSN, u2)) == 1, "sermaye_sil: kendi kaydi bir kez silinir")
 
+
+# ---- komisyon ve vergi ayari (birim)
+ab = P.ayar_bos()
+ok(all(v == {"oran": 0.0, "sabit": 0.0} for v in ab["kom"].values()) and ab["vergi"] == 0.0 and set(ab["kom"]) == {"CS", "FON", "CRYPTO", "FX"}, "ayar_bos: dort grup, hepsi 0, vergi 0 (hicbir oran varsayilmaz)")
+ok(P.ayar_oku(None) == ab and P.ayar_oku({}) == ab and P.ayar_oku({"komisyon_vergi": "bozuk"}) == ab and P.ayar_oku({"komisyon_vergi": {"kom": {"CS": {"oran": -1}}}}) == ab, "ayar_oku: yok ya da bozuksa hepsi 0")
+gec = {"kom": {"CS": {"oran": 0.1, "sabit": 1.0}, "CRYPTO": {"oran": 0.25}}, "vergi": 26.5}
+tm = P.ayar_temizle(gec)
+ok(tm is not None and tm["kom"]["CS"] == {"oran": 0.1, "sabit": 1.0} and tm["kom"]["CRYPTO"] == {"oran": 0.25, "sabit": 0.0} and tm["kom"]["FX"] == {"oran": 0.0, "sabit": 0.0} and tm["vergi"] == 26.5, "ayar_temizle: eksik alanlar 0 sayilir")
+kotu = [{"kom": {"CS": {"oran": -0.1}}}, {"kom": {"CS": {"oran": 100.01}}}, {"kom": {"FX": {"sabit": -1}}}, {"kom": {"FX": {"sabit": 1e6 + 1}}}, {"vergi": 101}, {"vergi": -1}, {"vergi": float("nan")}, {"vergi": "abc"}, "x", None]
+ok(all(P.ayar_temizle(k) is None for k in kotu), "ayar_temizle: gecersiz oran/sabit/vergi/tip reddedilir")
+ok(P.komisyon_hesapla(1000, "CS", tm) == 2.0 and P.komisyon_hesapla(1000, "CRYPTO", tm) == 2.5 and P.komisyon_hesapla(1000, "ETF", tm) == 0.0 and P.komisyon_hesapla(1000, "ETC", tm) == P.komisyon_hesapla(1000, "ETN", tm) == 0.0 and P.komisyon_hesapla(1000, "FX", tm) == 0.0, "komisyon_hesapla: tur -> grup, oran + sabit")
+ok(P.komisyon_hesapla(0, "CS", tm) == 0.0 and P.komisyon_hesapla(-5, "CS", tm) == 0.0 and P.komisyon_hesapla(None, "CS", tm) == 0.0 and P.komisyon_hesapla(1000, "BILINMEYEN", tm) == 0.0 and P.komisyon_hesapla(1000, "CS", None) == 0.0, "komisyon_hesapla: tutar<=0, bilinmeyen tur, ayarsiz -> 0")
+ok(P.komisyon_hesapla(333.33, "CS", {"kom": {"CS": {"oran": 0.1, "sabit": 0.0}, "FON": {}, "CRYPTO": {}, "FX": {}}, "vergi": 0}) == 0.33, "komisyon_hesapla: 2 ondalik yuvarlama")
+vt = {"vergi": 26.5}
+ok(P.vergi_oner(40.0, 0.6, 1.24, vt) == 10.11 and P.vergi_oner(-10, 0, 0, vt) == 0.0 and P.vergi_oner(1.0, 0.6, 1.24, vt) == 0.0 and P.vergi_oner(40.0, 0.6, 1.24, ab) == 0.0 and P.vergi_oner(40.0, 0.6, 1.24, None) == 0.0, "vergi_oner: komisyonlar dusulmus kar x oran; zararda ve oransizken 0")
+ok(P.alis_komisyon_payi(0, 5, 10) == 0.0 and P.alis_komisyon_payi(None, 5, 10) == 0.0 and P.alis_komisyon_payi(1.5, 10, 10) == 1.5 and P.alis_komisyon_payi(1.5, 4, 10) == 0.6 and P.alis_komisyon_payi(1.0, 1, 3) == 0.33, "alis_komisyon_payi: tam satista hepsi, kismida orantili, 2 ondalik")
+_e = 3.0; _f = 1.0; _top = 0.0
+for _a in (1.0, 1.0, 1.0):
+    _p = P.alis_komisyon_payi(_f, _a, _e); _top += _p; _f = round(_f - _p, 2); _e -= _a
+ok(abs(_top - 1.0) < 1e-9 and _f == 0.0, f"alis_komisyon_payi: ardisik kismi satislarda toplam komisyon korunur ({_top})")
+uk = A.kayit(DSN, "kv-birim@ornek.test", "Gizli1234", "KV Birim")
+ukid = int(A._calistir(DSN, "select id from app_users where email = %s", ("kv-birim@ornek.test",), "bir")["id"])
+ok(P.ayar_kaydet(DSN, ukid, {"kom": {"CS": {"oran": 5000}}}) is False and A._calistir(DSN, "select ayar from app_users where id = %s", (ukid,), "bir")["ayar"].get(P.AYAR_ANAHTAR) is None, "ayar_kaydet: gecersiz ayar False doner, hicbir sey yazilmaz")
+ok(P.ayar_kaydet(DSN, ukid, gec) is True and P.ayar_oku(A._calistir(DSN, "select ayar from app_users where id = %s", (ukid,), "bir")["ayar"]) == tm, "ayar_kaydet: gecerli ayar yazilir ve ayar_oku ile ayni okunur")
+A.tercih_kaydet(DSN, ukid, dil="de")
+ok(P.ayar_oku(A._calistir(DSN, "select ayar from app_users where id = %s", (ukid,), "bir")["ayar"]) == tm, "ayar_kaydet: baska tercih (dil) kaydi komisyon ayarini silmez")
+A.kullanici_sil(DSN, ukid)
+
 # kullanici silinince satirlari da silinir
 A.kullanici_sil(DSN, u1)
 ok(P.listele(DSN, u1).empty and len(P.listele(DSN, u2)) == 1, "kullanici silinince portfoyu da silinir (cascade), digerleri kalir") if False else None
