@@ -802,3 +802,8 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - Faiz serileri: bir aylik donemde birikmis basit faiz (oran x gun / 365). Veri bir aylik donemin tamami icin yoksa o gun NaN. Aylik mevduat verisi geride kaldigi icin cizgi veri tarihinde biter; ozet satirinda tarihiyle gosterilir.
 - Enflasyon: HICP gozlem sonrasi son bilinen yillik oran sabit varsayilir (not "Kaynaklar ve varsayimlar"da). Aylik tablo: her ayin son degeri.
 - Testler: test_de_kiyas.py 40, test_ekran.py 370.
+
+## db-sorgu (19 Aralik 2026) - Salt okunur teshis sorgu araci
+- `db_sorgu.py` + `.github/workflows/db_sorgu.yml` + `test_db_sorgu.py` (+ sorgu/README.md): `sorgu-**` dallarina push'ta `sorgu/*.sql` dosyalarini Neon'a SALT OKUNUR oturumla calistirir, sonucu Actions gunlugune yazar (`gh run view --repo cbguler/trendsurf-optima-de --log`). Kullanim: `sorgu-<ad>` dali ac, `sorgu/<ad>.sql` ekle, push et; dal isi bitince atilir, sorgu dosyalari main'e alinmaz.
+- Korumalar: yalniz select/with/explain/show; `app_users`, `app_sessions`, `pw_hash`, `token_hash`, password/secret/api_key gecen deyimler reddedilir; baglanti dizesi (ve kullanici/sifre/host parcalari) cikti ve hata metninden ayiklanir; en fazla 200 satir; 60 sn zaman asimi. Baglanti dizesi yalniz GitHub secret `NEON_DB_URL`.
+- Testler: test_db_sorgu.py 17 (yerel DB ile) / 14 (DB'siz).

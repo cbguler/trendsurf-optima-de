@@ -1,0 +1,23 @@
+name: DB Sorgu
+# Salt okunur teshis: `sorgu-**` dallarina push'ta sorgu/*.sql dosyalarini Neon'a (salt okunur oturum) calistirir. Baglanti dizesi yalniz secret'ta durur, asla yazdirilmaz.
+on:
+  push:
+    branches: ["sorgu-**"]
+    paths: ["sorgu/**", "db_sorgu.py", ".github/workflows/db_sorgu.yml"]
+concurrency:
+  group: db-sorgu
+  cancel-in-progress: false
+jobs:
+  sorgula:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install psycopg2-binary
+      - run: python test_db_sorgu.py
+      - run: python db_sorgu.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
