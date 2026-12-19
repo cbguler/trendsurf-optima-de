@@ -840,3 +840,10 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - Sinirlar: ayni gun kapanis fiyatindan islem; sadece guncel listeli evren (hayatta kalma yanliligi); 6 aylik tek ornekler; asiri sonuclar birkac dusuk likit kucuk hisse/kripto isleminden geliyor (DFTK, INIT, BEZ, SOH1 gercek fiyat hareketi olarak dogrulandi); komisyon/vergi/spread yok; Portfoyum modulu takasi modellemez (satis islem gununde kayitlanir, simulasyon nakdi takas gunune kadar bekletir).
 - Sonuc ozeti (ortalama 6 donem): ortalama dusus en dusuk maks. Sharpe/risk paritesi/min. varyans (-2,3 ila -3,2%), en yuksek esit agirlik (-13,8%) ve saf Optima (-12,1%). MSCI World al-tut donem getirisi ortalama ~7,6%; hicbir yontem 2024-H1, 2024-H2, 2025-H2'de onu gecemedi.
 - sorgu-* dallari (sorgu-kapsam, sorgu-splits, sorgu-sinama) birlestirilmez; yalniz teshis icindi.
+
+## saglam-simulasyon (19 Aralik 2026) - Simulasyonun saglamlastirilmasi
+- `simulasyon_saglam.py` + `.github/workflows/simulasyon_saglam.yml` (`saglam-**` dallari) + `de_simulasyon.simule_et(secenek=...)`: 30 kayan 6 aylik pencere (her ayin 1'i, 2024-01..2026-06) x 5 varyant x 8 yontem = 1.200 kosu, hepsi Portfoyum muhasebe modulunde (en buyuk fark 0,01 EUR); ~50 dk.
+- Varyantlar: temel | likit (20 gunluk ort. ciro >= 100.000 EUR) | gecikme (karar gun sonunda, islem ertesi islem gunu kapanisinda) | bekleme (stop sonrasi ayni varlik 10 islem gunu alinmaz) | sert (uc kisit birlikte). Esik ve sure benim secimimdir.
+- Istatistik: bilesik sira (medyan getiri, pozitif pencere orani, ort. en buyuk dusus, en kotu pencere); pencereler ust uste bindigi icin blok bootstrap (blok 6, 5.000 tekrar); maliyet duyarliligi (devir x oran, gosterge).
+- Sonuc: genel sira (5 varyant ort.) Maks. Sharpe 1,8; Risk paritesi 2,4; Min. varyans 2,6; Kuresel 4,6; Kategori Guvenceli 5,0; Trend-Risk 5,4; Esit agirlik 6,8; Saf Optima 7,4. Hicbir yontem MSCI World al-tut'u gecmedi (ort. getiri %7,36, ort. dusus %-8,2; yontemlerin ort. getirisi %-3,8 .. +%2,7). Trend-Risk (uygulamadaki strateji) 5 varyantin 4'unde orta/alt sirada.
+- Cikti: artifact `simulasyon-saglam-rapor` (rapor_saglam.md, sonuclar.csv).

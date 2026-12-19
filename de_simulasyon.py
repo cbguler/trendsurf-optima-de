@@ -197,9 +197,11 @@ def skorlari_hesapla(v, g, gun_idx, islem=1):
 
 
 # ------------------------------------------------------------------ gunluk evren ve yontemler
-def evren_gunu(v, g, sk, i):
-    """O.optimize'in bekledigi evren DataFrame'i (i. gun, o gune kadarki bilgiyle)."""
+def evren_gunu(v, g, sk, i, ciro_esik=None):
+    """O.optimize'in bekledigi evren DataFrame'i (i. gun, o gune kadarki bilgiyle). ciro_esik: 20 gunluk ort. ciro (EUR) bunun altindaki varliklar (doviz haric) evrenden cikarilir."""
     ok = (v.yas[i] <= VERI_YASI) & ~np.isnan(v.C[i])
+    if ciro_esik:
+        ok = ok & ((np.nan_to_num(g.ciro[i], nan=0.0) >= ciro_esik) | (v.kat == "Döviz"))
     idx = np.nonzero(ok)[0]
     sp = v.son_poz[i, idx]
     d = pd.DataFrame({
@@ -311,9 +313,9 @@ def _hedef_klasik(v, d, equity, yontem, ref, i):
     return [(int(h["instrument_id"].values[k]), float(x)) for k, x in zip(sira, w5)]
 
 
-def hedef_sec(v, g, sk, i, equity, yontem):
+def hedef_sec(v, g, sk, i, equity, yontem, ciro_esik=None):
     """Yontemin o gun almak istedigi [(instrument_id, agirlik)] listesi (sirali)."""
-    d = evren_gunu(v, g, sk, i)
+    d = evren_gunu(v, g, sk, i, ciro_esik)
     ref = v.dates[i].date()
     if yontem in ("trend_risk", "kuresel", "kategori_guvenceli"):
         return _hedef_optimize(d, equity, yontem, ref)
@@ -323,62 +325,107 @@ def hedef_sec(v, g, sk, i, equity, yontem):
 
 
 # ------------------------------------------------------------------ motor
-def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE):
-    """Tek yontem, tek donem. Muhasebe: de_portfoy (url, uid). Dondurur {'egri': Series(gunluk toplam deger), 'islemler': [...], 'son': {...}}."""
+SECENEK = {"ciro_esik": None, "gecikme": 0, "bekleme": 0}
+
+
+def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=None):
+    """Tek yontem, tek donem. Muhasebe: de_portfoy (url, uid). Dondurur {'egri': Series(gunluk toplam deger), 'islemler': [...], 'son': {...}}.
+    secenek: ciro_esik (EUR, None=yok), gecikme (0: karar gunu kapanisi; 1: karar bir gun, islem ertesi islem gunu kapanisinda), bekleme (stop satisindan sonra ayni varligi yeniden almadan once beklenecek islem gunu)."""
+    sc = dict(SECENEK)
+    sc.update(secenek or {})
+    gecikme, bekleme, esik = int(sc["gecikme"]), int(sc["bekleme"]), sc["ciro_esik"]
     gunler = [i for i, d in enumerate(v.dates) if bas <= d.date() <= bit]
     if not gunler:
         return None
     ilk = v.dates[gunler[0]].date()
     PF.sermaye_ekle(url, uid, "DEPOSIT", sermaye, ilk, not_="simulasyon baslangic sermayesi")
-    hazir, bekleyen, pozlar, islemler = float(sermaye), [], {}, []
-    egri = {}
+    st = {"hazir": float(sermaye)}
+    bekleyen, pozlar, islemler, egri = [], {}, [], {}
+    son_satis = {}
+    bek_sat, bek_al = [], []
+
+    def sat(iid, i, gun):
+        p = pozlar[iid]
+        j = v.kolon[iid]
+        fiyat = float(v.C[i, j])
+        r = PF.sat(url, uid, p["satir"], p["adet"], fiyat, gun, 0.0, 0.0, "stop %2", kimlik={"mnemonic": v.ticker[j], "name": v.ad[j], "tur": v.tur[j]})
+        if not r.get("ok"):
+            raise RuntimeError(f"satis reddedildi: {r}")
+        tutar = p["adet"] * fiyat
+        if v.kat[j] in ANLIK_TAKAS:
+            st["hazir"] += tutar
+        else:
+            bekleyen.append((i + TAKAS_GUN, tutar))
+        islemler.append({"gun": gun, "yon": "SAT", "iid": iid, "adet": p["adet"], "fiyat": fiyat, "alis_fiyat": p["maliyet"], "alis_gun": p["alis_gun"]})
+        son_satis[iid] = i
+        del pozlar[iid]
+
+    def al(iid, w, toplam, i, gun):
+        j = v.kolon[iid]
+        fiyat = float(v.C[i, j])
+        tutar = min(w * toplam, st["hazir"])
+        adet = math.floor(tutar / fiyat * 1e8) / 1e8 if v.kat[j] in O.KESIRLI else float(int(tutar / fiyat))
+        if adet <= 0 or adet * fiyat > st["hazir"] + 1e-9:
+            return
+        satir = PF.ekle(url, uid, iid, adet, fiyat, gun, not_=yontem)
+        st["hazir"] -= adet * fiyat
+        pozlar[iid] = {"satir": satir, "adet": adet, "maliyet": fiyat, "tepe": fiyat, "alis_gun": gun}
+        islemler.append({"gun": gun, "yon": "AL", "iid": iid, "adet": adet, "fiyat": fiyat})
+
+    def deger_hesapla(i):
+        d = sum(p["adet"] * float(v.C[i, v.kolon[iid]]) for iid, p in pozlar.items())
+        return st["hazir"] + sum(x[1] for x in bekleyen) + d
+
     for i in gunler:
         gun = v.dates[i].date()
         yeni = [x for x in bekleyen if x[0] <= i]
-        hazir += sum(x[1] for x in yeni)
-        bekleyen = [x for x in bekleyen if x[0] > i]
+        st["hazir"] += sum(x[1] for x in yeni)
+        bekleyen[:] = [x for x in bekleyen if x[0] > i]
         satilan = set()
+        if gecikme:      # dunku kararlarin bugunun kapanisindaki icrasi
+            for iid in list(bek_sat):
+                if iid in pozlar and v.obs[i, v.kolon[iid]]:
+                    sat(iid, i, gun)
+                    satilan.add(iid)
+                    bek_sat.remove(iid)
+                elif iid not in pozlar:
+                    bek_sat.remove(iid)
+            toplam_dun = deger_hesapla(i)
+            for iid, w in bek_al:
+                if iid in pozlar or iid in satilan or not v.obs[i, v.kolon[iid]] or len(pozlar) >= MAX_VARLIK:
+                    continue
+                if bekleme and i - son_satis.get(iid, -10 ** 9) < bekleme:
+                    continue
+                al(iid, w, toplam_dun, i, gun)
+            bek_al = []
         for iid, p in list(pozlar.items()):
             j = v.kolon[iid]
-            if not v.obs[i, j]:
+            if not v.obs[i, j] or iid in bek_sat:
                 continue
             fiyat = float(v.C[i, j])
             if fiyat <= (1.0 - STOP) * p["tepe"]:
-                r = PF.sat(url, uid, p["satir"], p["adet"], fiyat, gun, 0.0, 0.0, "stop %2", kimlik={"mnemonic": v.ticker[j], "name": v.ad[j], "tur": v.tur[j]})
-                if not r.get("ok"):
-                    raise RuntimeError(f"satis reddedildi: {r}")
-                tutar = p["adet"] * fiyat
-                if v.kat[j] in ANLIK_TAKAS:
-                    hazir += tutar
+                if gecikme:
+                    bek_sat.append(iid)
                 else:
-                    bekleyen.append((i + TAKAS_GUN, tutar))
-                islemler.append({"gun": gun, "yon": "SAT", "iid": iid, "adet": p["adet"], "fiyat": fiyat, "alis_fiyat": p["maliyet"], "alis_gun": p["alis_gun"]})
-                satilan.add(iid)
-                del pozlar[iid]
+                    sat(iid, i, gun)
+                    satilan.add(iid)
             else:
                 p["tepe"] = max(p["tepe"], fiyat)
-        deger = sum(p["adet"] * float(v.C[i, v.kolon[iid]]) for iid, p in pozlar.items())
-        toplam = hazir + sum(x[1] for x in bekleyen) + deger
+        toplam = deger_hesapla(i)
         bos = MAX_VARLIK - len(pozlar)
-        if bos > 0 and hazir >= MIN_NAKIT:
-            hedefler = [(iid, w) for iid, w in hedef_sec(v, g, sk, i, toplam, yontem) if iid not in pozlar and iid not in satilan]
-            for iid, w in hedefler[:bos]:
-                j = v.kolon[iid]
-                fiyat = float(v.C[i, j])
-                tutar = min(w * toplam, hazir)
-                adet = math.floor(tutar / fiyat * 1e8) / 1e8 if v.kat[j] in O.KESIRLI else float(int(tutar / fiyat))
-                if adet <= 0 or adet * fiyat > hazir + 1e-9:
-                    continue
-                satir = PF.ekle(url, uid, iid, adet, fiyat, gun, not_=yontem)
-                hazir -= adet * fiyat
-                pozlar[iid] = {"satir": satir, "adet": adet, "maliyet": fiyat, "tepe": fiyat, "alis_gun": gun}
-                islemler.append({"gun": gun, "yon": "AL", "iid": iid, "adet": adet, "fiyat": fiyat})
-            deger = sum(p["adet"] * float(v.C[i, v.kolon[iid]]) for iid, p in pozlar.items())
-            toplam = hazir + sum(x[1] for x in bekleyen) + deger
+        if bos > 0 and st["hazir"] >= MIN_NAKIT:
+            hedefler = [(iid, w) for iid, w in hedef_sec(v, g, sk, i, toplam, yontem, esik)
+                        if iid not in pozlar and iid not in satilan and not (bekleme and i - son_satis.get(iid, -10 ** 9) < bekleme)]
+            if gecikme:
+                bek_al = hedefler[:bos]
+            else:
+                for iid, w in hedefler[:bos]:
+                    al(iid, w, toplam, i, gun)
+                toplam = deger_hesapla(i)
         egri[v.dates[i]] = toplam
     son_i = gunler[-1]
     acik = {iid: p["adet"] * float(v.C[son_i, v.kolon[iid]]) for iid, p in pozlar.items()}
-    return {"egri": pd.Series(egri), "islemler": islemler, "son": {"nakit_hazir": hazir, "bekleyen": sum(x[1] for x in bekleyen), "acik_deger": sum(acik.values()),
+    return {"egri": pd.Series(egri), "islemler": islemler, "son": {"nakit_hazir": st["hazir"], "bekleyen": sum(x[1] for x in bekleyen), "acik_deger": sum(acik.values()),
             "acik": {iid: (pozlar[iid]["adet"], float(v.C[son_i, v.kolon[iid]])) for iid in pozlar}}, "gunler": len(gunler)}
 
 
@@ -409,7 +456,7 @@ def olcutler(egri, islemler, sermaye=SERMAYE):
     kapanan = [x for x in islemler if x["yon"] == "SAT"]
     kazanan = sum(1 for x in kapanan if x["fiyat"] > x["alis_fiyat"])
     return {"son": son, "getiri": (son / sermaye - 1.0) * 100.0, "mdd": mdd, "vol": vol, "sharpe": sharpe,
-            "alim": sum(1 for x in islemler if x["yon"] == "AL"), "satis": len(kapanan), "kazanan_oran": (kazanan / len(kapanan) * 100.0) if kapanan else None}
+            "alim": sum(1 for x in islemler if x["yon"] == "AL"), "satis": len(kapanan), "devir": sum(x["adet"] * x["fiyat"] for x in islemler) / sermaye * 100.0, "kazanan_oran": (kazanan / len(kapanan) * 100.0) if kapanan else None}
 
 
 def tutarlilik(url, uid, sim, v, bit):

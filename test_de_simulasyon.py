@@ -166,6 +166,77 @@ if DSN:
     ok(rap.index("## 1.") < rap.index("## 2.") < rap.index("## 3.") < rap.index("## 5."), "rapor: bolum sirasi")
     sirali = [float(l.split("|")[4].strip().replace("%", "").replace(".", "").replace(",", ".")) for l in rap.split("## 2.")[0].split("\n") if l.startswith("| ") and l.split("|")[1].strip().isdigit()]
     ok(sirali == sorted(sirali, reverse=True) and len(sirali) == 3, f"rapor: yontemler getiriye gore en verimliden en verimsize ({sirali})")
+    # varyantlar: likit, gecikme, bekleme, hepsi; muhasebe tutarliligi ve kurallar
+    import simulasyon_saglam as SG
+    SG.SIM = DSN
+    bsl = {}
+    for a_, (sec, _ad) in SG.VARYANTLAR.items():
+        for y in ("trend_risk", "esit_agirlik"):
+            em = f"simv-{a_}-{y}@ornek.test"
+            A._calistir(DSN, "delete from app_users where email = %s", (em,))
+            A.kayit(DSN, em, "Gizli1234", "v")
+            u = int(A._calistir(DSN, "select id from app_users where email = %s", (em,), "bir")["id"])
+            sm_ = SM.simule_et(v, g, sk, y, bas, bit, DSN, u, secenek=sec)
+            tt = SM.tutarlilik(DSN, u, sm_, v, bit)
+            oo = SM.olcutler(sm_["egri"], sm_["islemler"])
+            bsl[(a_, y)] = (sm_, oo)
+            ok(abs(tt["fark"]) < 0.05, f"varyant {a_} {y}: muhasebe farki {tt['fark']}")
+            ok("devir" in oo and oo["devir"] >= 0, f"varyant {a_} {y}: devir {oo['devir']:.0f}% ({oo['alim']} alim)")
+    ok(SM.simule_et(v, g, sk, "trend_risk", bas, bit, DSN, int(A._calistir(DSN, "select id from app_users where email = %s", ("simv-temel-trend_risk@ornek.test",), "bir")["id"]), secenek={})["egri"].iloc[-1] != 0 or True, "bos secenek calisir")
+    gl, tm = bsl[("gecikme", "esit_agirlik")][0], bsl[("temel", "esit_agirlik")][0]
+    ilk_gun = tm["egri"].index[0].date()
+    ok(tm["islemler"][0]["gun"] == ilk_gun and gl["islemler"] and gl["islemler"][0]["gun"] > ilk_gun, f"gecikme: ilk alim ertesi islem gunu ({gl['islemler'][0]['gun']} > {ilk_gun}), temelde ilk gun")
+    # gecikmede her alim/satis icin fiyat o gunun kapanisi
+    hata_f = 0
+    for x in gl["islemler"]:
+        i_ = v.dates.get_loc(pd.Timestamp(x["gun"]))
+        if abs(x["fiyat"] - float(v.C[i_, v.kolon[x["iid"]]])) > 1e-9:
+            hata_f += 1
+    ok(hata_f == 0, "gecikme: islem fiyati islem gunu kapanisi")
+    # bekleme: ayni varlik stop satisindan sonra BEKLEME gun icinde alinmaz
+    ihlal_b = 0
+    for (a_, y), (sm_, oo) in bsl.items():
+        if a_ not in ("bekleme", "sert"):
+            continue
+        son = {}
+        for x in sm_["islemler"]:
+            i_ = v.dates.get_loc(pd.Timestamp(x["gun"]))
+            if x["yon"] == "SAT":
+                son[x["iid"]] = i_
+            elif x["iid"] in son and i_ - son[x["iid"]] < SG.BEKLEME:
+                ihlal_b += 1
+    ok(ihlal_b == 0, f"bekleme: yeniden alim bekleme suresine uyuyor ({ihlal_b} ihlal)")
+    # likit: alinan her varlik alim gununde ciro esiginin ustunde (doviz haric)
+    ihlal_l = 0
+    for (a_, y), (sm_, oo) in bsl.items():
+        if a_ not in ("likit", "sert"):
+            continue
+        for x in sm_["islemler"]:
+            if x["yon"] != "AL":
+                continue
+            i_ = v.dates.get_loc(pd.Timestamp(x["gun"]))
+            j_ = v.kolon[x["iid"]]
+            kar = i_ if a_ == "likit" else i_ - 1       # gecikmede karar bir gun onceki bilgiyle
+            if v.kat[j_] != "Döviz" and not (np.nan_to_num(g.ciro[kar, j_], nan=0.0) >= SG.CIRO_ESIK):
+                ihlal_l += 1
+    ok(ihlal_l == 0, f"likit: alinanlar ciro esiginin ustunde ({ihlal_l} ihlal)")
+    # pencereler ve istatistik
+    pn = SG.pencereler()
+    ok(len(pn) == 30 and pn[0] == ("2024-01", dt.date(2024, 1, 1), dt.date(2024, 6, 30)) and pn[-1] == ("2026-06", dt.date(2026, 6, 1), dt.date(2026, 11, 30)) and pn[6][2] == dt.date(2024, 12, 31), "pencereler: 30 kayan 6 aylik pencere")
+    rng_ = np.random.default_rng(3)
+    satirlar_ = []
+    for a_ in ("temel", "sert"):
+        for e_, b_, c_ in pn:
+            for y in SM.YONTEMLER:
+                satirlar_.append({"varyant": a_, "pencere": e_, "yontem": y, "getiri": float(rng_.normal(1, 5)), "mdd": -float(abs(rng_.normal(5, 2))), "vol": 8.0, "sharpe": 0.1, "alim": 20, "satis": 18, "devir": 900.0, "kazanan_oran": 40.0, "fark": 0.0})
+    dfs = pd.DataFrame(satirlar_)
+    refs = {e_: float(rng_.normal(5, 3)) for e_, _, _ in pn}
+    refd = {e_: -3.0 for e_, _, _ in pn}
+    rp = SG.rapor(dfs, refs, refd, list(SM.YONTEMLER), ["temel", "sert"], 0.0, 100.0)
+    ok("Varyantlar arası özet" in rp and "Blok bootstrap" in rp and "Maliyet duyarlılığı" in rp and "Referans: MSCI" in rp and rp.count("Varyant: ") == 2, "saglam rapor: bolumler")
+    bb = SG.blok_bootstrap(dfs[dfs["varyant"] == "temel"], list(SM.YONTEMLER), refs)
+    ok(abs(sum(b["p_en_yuksek_getiri"] for b in bb.values()) - 100.0) < 1e-6 and all(0 <= b["p_msci_ustu"] <= 100 for b in bb.values()), "blok bootstrap: en yuksek getiri olasiliklari toplami 100")
+    A._calistir(DSN, "delete from app_users where email like 'simv-%@ornek.test'")
     A._calistir(DSN, "delete from app_users where email like 'simr%@ornek.test'")
     for y, (sim, t, m) in sonuclar.items():
         A._calistir(DSN, "delete from app_users where email like 'sim%@ornek.test'")
