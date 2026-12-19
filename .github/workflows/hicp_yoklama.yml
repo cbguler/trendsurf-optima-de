@@ -1,0 +1,17 @@
+name: HICP Yoklama
+# Gecici teshis (veritabani yok): dal push'unda calisir.
+on:
+  push:
+    branches: [diag-hicp]
+    paths: ["hicp_yoklama.py", ".github/workflows/hicp_yoklama.yml"]
+jobs:
+  yokla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - run: python hicp_yoklama.py
