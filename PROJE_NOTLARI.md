@@ -822,3 +822,11 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - Gercek kaynaklarla rapor modunda dogrulandi: HICP_DE 23 gozlem, 2025-01..2026-11, 11 ay uzatma, oran 1.31918. Bundesbank'in 2026 yillik oranlari ~%2,0-3,3.
 - Arsivin veritabanina yazilmasi icin "Kiyas Izle" workflow'u main'de yaz=true ile bir kez calistirilmalidir (zamanlanmis gunluk calisma 06:17 UTC'de de yazar).
 - Testler: test_kiyas_izle.py 15 (zincirleme dahil).
+
+## pozisyon-kiyas (19 Aralik 2026) - Pozisyon Bazli Getiri Karsilastirmasi
+- Portfoyum'da Getiri Kiyaslamasi'nin altinda yeni bolum. Kullanici kararlari: (1) bicim Getiri Kiyaslamasi ile ayni: gunluk cizgi, her gun o gunku degerin BIR AY ONCESINE gore yuzde degisimi (Turkiye'deki aylik nokta bicimi alinmadi); (2) ayni varligin birden cok alisi TEK cizgi.
+- Cizgiler: acik pozisyonlardaki her varlik (instrument_id; etiket = mnemonic, ayni kodlu cakisirsa kimlik eklenir) + HICP enflasyonu. Degisim varligin KENDI EUR kapanis fiyatinin degisimidir, alis tarihine bagli degildir; alis tarihleri hover'da. Portfoy/olcut cizgisi yok (onlar ustteki bolumde).
+- Baslangic: acik pozisyonlarin ilk alisi, en erken 01.01.2025 (HG.kiyas_baslangici). Hicbir cizgi baslangictan sifirlanmaz.
+- Fiyat gecmisi olmayan varlik grafikte yer almaz, aciklamada adiyla belirtilir (alis fiyatiyla sabit sayilmaz). HICP yoksa enflasyon cizgisi yoktur; enflasyon varsayim notu Getiri Kiyaslamasi ile ayni.
+- Kod: `de_kiyas.pozisyon_kiyas_hazirla`; `app.py` `pf_pozisyon_kiyas` / `c_pozisyon_kiyas`; cizgi grafigi `kiyas_cizgi_grafigi` her iki bolumde ortak (pf_kiyas bu yardimciya tasindi, davranis ayni). i18n: pk_* anahtarlari.
+- Testler: test_de_kiyas 51 (8 yeni), test_ekran 382 (7 yeni).

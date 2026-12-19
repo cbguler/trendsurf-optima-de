@@ -600,19 +600,25 @@ ok(not at.exception and any(x.value == I.t("kk_title", "tr") for x in at.subhead
 _cap = " || ".join(c.value for c in at.caption)
 ok(I.t("kk_n_portfoy", "tr") in _cap and "%" in _cap and I.t("kk_total", "tr", liste="").split("—")[0].strip() in _cap, "kiyas: baslangictan bugune toplam degisim ozeti")
 ok(len(at.get("plotly_chart")) >= 1, "kiyas: grafik cizildi")
+ok(any(x.value == I.t("pk_title", "tr") for x in at.subheader) and len(at.get("plotly_chart")) >= 2, "pozisyon bazli: bolum ve ikinci grafik cizildi")
+_pk = [d.value for d in at.dataframe if I.t("kk_month", "tr") in d.value.columns and I.t("kk_n_portfoy", "tr") not in d.value.columns]
+ok(len(_pk) == 1 and I.t("kk_n_enflasyon", "tr") in _pk[0].columns and len(_pk[0].columns) >= 3 and len(_pk[0]) >= 1, "pozisyon bazli: aylik tablo (donem + varlik + enflasyon)")
+ok(any(I.t("pk_intro", "tr", bas="").split("{")[0][:40] in c.value for c in at.caption), "pozisyon bazli: aciklama")
 _mdk = " || ".join(m.value for m in at.markdown)
 ok(I.t("ek_title", "tr") in _mdk and ("puan üstünde" in _mdk or "puan altında" in _mdk), "enflasyon karsiligi: baslik ve puan cumlesi")
 ok(any("Reel getiri" in c.value for c in at.caption) and any("VARSAYILDI" in c.value and "enflasyon" in c.value.lower() for c in at.caption), "enflasyon karsiligi: reel getiri ve varsayim notu")
-_ay2 = [d.value for d in at.dataframe if I.t("kk_month", "tr") in d.value.columns]
+_ay2 = [d.value for d in at.dataframe if I.t("kk_month", "tr") in d.value.columns and I.t("kk_n_portfoy", "tr") in d.value.columns]
 ok(len(_ay2) == 1 and len(_ay2[0]) >= 1 and I.t("kk_n_portfoy", "tr") in _ay2[0].columns and I.t("kk_n_estr", "tr") in _ay2[0].columns, "kiyas: aylik degisim tablosu")
 ok(any("HICP" in c.value and "VARSAYILDI" in c.value for c in at.caption), "kiyas: enflasyon varsayim notu (son HICP 10.2026, sonrasi varsayim)")
 for _dil in ("de", "en", "tr"):
     at.session_state["dil"] = _dil; at.run()
     ok(not at.exception and any(x.value == I.t("kk_title", _dil) for x in at.subheader), f"kiyas {_dil}: hatasiz acilir")
     ok(any(I.t("ek_title", _dil) in m.value for m in at.markdown), f"enflasyon karsiligi {_dil}: baslik")
+    ok(any(x.value == I.t("pk_title", _dil) for x in at.subheader), f"pozisyon bazli {_dil}: baslik")
 A._calistir(DSN, "delete from bench_rates")
 at.session_state["dil"] = "tr"; at.run()
 ok(not at.exception and any(x.value == I.t("kk_title", "tr") for x in at.subheader) and len(at.get("plotly_chart")) >= 1, "kiyas: arsiv bos olsa da (yalniz portfoy) hatasiz")
+ok(any(x.value == I.t("pk_title", "tr") for x in at.subheader), "pozisyon bazli: arsiv bos olsa da (enflasyonsuz) hatasiz acilir")
 _PF.sil(DSN, uid, _kk_eski)
 at.run()
 # Ana Sayfa: yukselen/dusen tablolari anlik fiyata gore (fiyat sutunu), not gorunur; skorlar gunluk kapanista kalir

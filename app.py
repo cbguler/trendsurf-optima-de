@@ -1728,6 +1728,34 @@ KK_RENK = {"portfoy": "#1d4ed8", "dax": "#111827", "msci": "#0f766e", "altin": "
 KK_DESEN = {"portfoy": "solid", "dax": "dash", "msci": "dashdot", "altin": "solid", "eurusd": "dot", "mevduat": "dashdot", "estr": "longdashdot", "bund2y": "longdash", "enflasyon": "solid"}
 
 
+def kiyas_cizgi_grafigi(seriler, ad, renk, desen, ek_metin, kalin, key):
+    """'Bir ay oncesine gore degisim %' cizgi grafigi (Getiri Kiyaslamasi ve Pozisyon Bazli): uc etiketleri birbirine binmesin diye ayrilir.
+    seriler {anahtar: Series}; ad(anahtar) gorunen ad; renk/desen {anahtar: ...}; ek_metin(anahtar, indeks) -> noktaya eklenen hover metinleri; kalin: kalin cizilen anahtarlar."""
+    fig = go.Figure()
+    _son = {k: float(s_.dropna().iloc[-1]) for k, s_ in seriler.items() if s_.notna().any()}
+    _vals = [v for s_ in seriler.values() for v in s_.dropna().values] or [0.0]
+    _aralik = max(max(_vals) - min(_vals), 1.0)
+    _etiket, _son_y = {}, None
+    for k in sorted(_son, key=_son.get):  # uc etiketleri birbirine binmesin diye en az bosluk birakilir
+        y = _son[k] if _son_y is None else max(_son[k], _son_y + 0.045 * _aralik)
+        _etiket[k], _son_y = y, y
+    for k, s_ in seriler.items():
+        s_ = s_.dropna()
+        if s_.empty:
+            continue
+        metin = ek_metin(k, s_.index)
+        fig.add_trace(go.Scatter(x=s_.index, y=s_.values, mode="lines", name=ad(k), text=metin,
+                                 line=dict(width=4 if k in kalin else 2.5, color=renk[k], dash=desen[k]),
+                                 hovertemplate="<b>" + ad(k) + "</b>: %{y:.2f}%<br>%{x|%d.%m.%Y}%{text}<extra></extra>"))
+        fig.add_annotation(x=s_.index[-1], y=_etiket[k], text=" " + ad(k), showarrow=False, xanchor="left", font=dict(size=11, color=renk[k]))
+    fig.add_hline(y=0, line_width=1, line_color="rgba(120,120,120,0.4)")
+    fig.update_layout(template="plotly_white", height=440, margin=dict(l=10, r=150, t=10, b=10), hovermode="closest",
+                      legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+                      yaxis=dict(title=t("kk_axis"), ticksuffix="%", gridcolor="rgba(120,120,120,0.15)", zeroline=False), xaxis=dict(gridcolor="rgba(120,120,120,0.08)"),
+                      plot_bgcolor="white", paper_bgcolor="white", font=dict(size=13), separators=",." if L != "en" else ".,")
+    st.plotly_chart(fig, width="stretch", key=key)
+
+
 @st.cache_data(ttl=300, show_spinner=False)
 def c_kiyas(u, acik, satis, sermaye, bugun):
     """Getiri kiyaslamasi hesabi (5 dk onbellekli). DAX (Yahoo) alinamazsa o olcut 'eksik' sayilir."""
@@ -1771,30 +1799,10 @@ def pf_kiyas(uid):
         st.caption(t("kk_noprice", liste=", ".join(sorted(isim.get(i, str(i)) for i in bilgi["fiyatsiz"]))))
     if r["eksik"]:
         st.caption(t("kk_missing", liste=", ".join(ad(k) for k in r["eksik"])))
-    fig = go.Figure()
-    _son = {k: float(s_.dropna().iloc[-1]) for k, s_ in r["seriler"].items() if s_.notna().any()}
-    _vals = [v for s_ in r["seriler"].values() for v in s_.dropna().values] or [0.0]
-    _aralik = max(max(_vals) - min(_vals), 1.0)
-    _etiket, _son_y = {}, None
-    for k in sorted(_son, key=_son.get):  # uc etiketleri birbirine binmesin diye en az bosluk birakilir
-        y = _son[k] if _son_y is None else max(_son[k], _son_y + 0.045 * _aralik)
-        _etiket[k], _son_y = y, y
-    for k, s_ in r["seriler"].items():
-        s_ = s_.dropna()
-        if s_.empty:
-            continue
+    def _sev_metin(k, idx):
         sev, birim, ond = r["seviye"].get(k, (None, "", 2))
-        metin = [(" | " + I.sayi(float(sev.get(x)), ond, L) + " " + birim) if sev is not None and sev.get(x) == sev.get(x) else "" for x in s_.index]
-        fig.add_trace(go.Scatter(x=s_.index, y=s_.values, mode="lines", name=ad(k), text=metin,
-                                 line=dict(width=4 if k in ("portfoy", "enflasyon") else 2.5, color=KK_RENK[k], dash=KK_DESEN[k]),
-                                 hovertemplate="<b>" + ad(k) + "</b>: %{y:.2f}%<br>%{x|%d.%m.%Y}%{text}<extra></extra>"))
-        fig.add_annotation(x=s_.index[-1], y=_etiket[k], text=" " + ad(k), showarrow=False, xanchor="left", font=dict(size=11, color=KK_RENK[k]))
-    fig.add_hline(y=0, line_width=1, line_color="rgba(120,120,120,0.4)")
-    fig.update_layout(template="plotly_white", height=440, margin=dict(l=10, r=150, t=10, b=10), hovermode="closest",
-                      legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-                      yaxis=dict(title=t("kk_axis"), ticksuffix="%", gridcolor="rgba(120,120,120,0.15)", zeroline=False), xaxis=dict(gridcolor="rgba(120,120,120,0.08)"),
-                      plot_bgcolor="white", paper_bgcolor="white", font=dict(size=13), separators=",." if L != "en" else ".,")
-    st.plotly_chart(fig, width="stretch", key="fig_kiyas")
+        return [(" | " + I.sayi(float(sev.get(x)), ond, L) + " " + birim) if sev is not None and sev.get(x) == sev.get(x) else "" for x in idx]
+    kiyas_cizgi_grafigi(r["seriler"], ad, KK_RENK, KK_DESEN, _sev_metin, ("portfoy", "enflasyon"), "fig_kiyas")
     _bugun = pd.Timestamp(dt.date.today())
     _parca = []
     for k, s_ in r["seriler"].items():
@@ -1839,8 +1847,80 @@ def pf_kiyas(uid):
                 st.caption(t("kk_src_infl_real", son=en["son_kayit"].strftime("%m.%Y")))
 
 
+POZ_RENK = ["#1d4ed8", "#15803d", "#b45309", "#7e22ce", "#0e7490", "#a21caf", "#4d7c0f", "#be123c", "#111827", "#0369a1"]
+POZ_DESEN = ["solid", "dash", "dot", "dashdot", "longdash", "longdashdot"]
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def c_pozisyon_kiyas(u, acik, bugun):
+    """Pozisyon bazli kiyas hesabi (5 dk onbellekli)."""
+    return KI.pozisyon_kiyas_hazirla(u, acik, KI.oran_arsivi(u), pd.Timestamp(bugun))
+
+
+def pf_pozisyon_kiyas(uid):
+    """Pozisyon Bazli Getiri Karsilastirmasi: acik pozisyonlardaki her varligin ve enflasyonun 'bir ay oncesine gore degisim' cizgisi (varlik basina tek cizgi)."""
+    try:
+        acik = PF.listele(URL, uid)
+    except Exception:
+        return
+    if acik.empty:
+        return
+    st.markdown("<hr style='border:0;border-top:4px solid #1b2a4a;margin:28px 0 18px 0;'>", unsafe_allow_html=True)
+    st.subheader(t("pk_title"))
+    with st.spinner(t("kk_loading")):
+        try:
+            r = c_pozisyon_kiyas(URL, acik, dt.date.today().isoformat())
+        except Exception:
+            st.error(t("acc_err_db")); return
+    if not r or not any(k != "enflasyon" for k in r["seriler"]):
+        st.info(t("pk_nodata")); return
+    vv = c_portfoy_varliklar(URL)
+    isim = {int(i): (m if isinstance(m, str) and m else str(i)) for i, m in zip(vv["instrument_id"], vv["mnemonic"])}
+    ids = [k for k in r["seriler"] if k != "enflasyon"]
+    etiket = {k: isim.get(k, str(k)) for k in ids}
+    for k, e in list(etiket.items()):
+        if list(etiket.values()).count(e) > 1:
+            etiket[k] = f"{e} ({k})"          # ayni kodlu farkli enstruman: kimlikle ayirt edilir
+    etiket["enflasyon"] = t("kk_n_enflasyon")
+    renk = {k: POZ_RENK[i % len(POZ_RENK)] for i, k in enumerate(ids)}
+    desen = {k: POZ_DESEN[i % len(POZ_DESEN)] for i, k in enumerate(ids)}
+    renk["enflasyon"], desen["enflasyon"] = KK_RENK["enflasyon"], "solid"
+    st.caption(t("pk_intro", bas=dtm(r["baslangic"])))
+    if r["fiyatsiz"]:
+        st.caption(t("pk_noprice", liste=", ".join(sorted(isim.get(i, str(i)) for i in r["fiyatsiz"]))))
+
+    def _metin(k, idx):
+        if k == "enflasyon":
+            return [""] * len(idx)
+        sev = r["seviye"][k]
+        alis = "<br>" + t("pk_buy", liste=", ".join(dtm(x) for x in r["alislar"][k]))
+        return [(" | " + I.sayi(float(sev.get(x)), 2, L) + " EUR" if sev.get(x) == sev.get(x) else "") + alis for x in idx]
+    kiyas_cizgi_grafigi(r["seriler"], lambda k: etiket[k], renk, desen, _metin, ("enflasyon",), "fig_pozisyon_kiyas")
+    _bugun = pd.Timestamp(dt.date.today())
+    _parca = []
+    for k, s_ in r["seriler"].items():
+        sd = s_.dropna()
+        if not sd.empty:
+            _parca.append(f"{etiket[k]}: {n(float(sd.iloc[-1]))}%" + ("" if (_bugun - sd.index[-1]).days <= KI.FAIZ_TOLERANS_GUN else f" ({dtm(sd.index[-1].date())})"))
+    st.caption(t("kk_total", liste=" · ".join(_parca)))
+    en = r["enflasyon"]
+    if en and en["varsayim"]:
+        if en["varsayim_basi"] <= r["baslangic"]:
+            st.caption(t("ek_assump_all", oran=n(en["oran"])))
+        else:
+            st.caption(t("ek_assump_part", basi=dtm(en["varsayim_basi"]), oran=n(en["oran"])))
+    aylik = KI.aylik_degisim(r["seriler"])
+    if not aylik.empty:
+        with st.expander(t("kk_monthly")):
+            sutun = [k for k in r["seriler"] if k in aylik.columns]
+            g = pd.DataFrame({t("kk_month"): aylik.index, **{etiket[k]: aylik[k].map(lambda v: "-" if v != v else n(v)) for k in sutun}})
+            st.dataframe(tablo_goster(g), hide_index=True, width="stretch", height=min(380, 35 * (len(g) + 1) + 3),
+                         column_config={etiket[k]: st.column_config.TextColumn(etiket[k], alignment="right") for k in sutun})
+
+
 def pf_alt_bolumler(uid, acik_maliyet, acik_deger):
     pf_kiyas(uid)
+    pf_pozisyon_kiyas(uid)
     pf_sermaye(uid, acik_maliyet, acik_deger)
     pf_muhasebe(uid)
 

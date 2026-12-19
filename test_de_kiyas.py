@@ -136,5 +136,21 @@ if DSN:
     r_enfsiz = K.kiyas_hazirla(DSN, acik, pd.DataFrame(), pd.DataFrame(), {"dax": dax}, {"ESTR": arsiv["ESTR"]})
     ok(r_enfsiz["kumulatif"] is None and "enflasyon" in r_enfsiz["eksik"], "kiyas_hazirla: HICP yoksa enflasyon karsilastirmasi yok (uydurma yok)")
     ok(K.kiyas_hazirla(DSN, pd.DataFrame(), pd.DataFrame(), pd.DataFrame()) is None, "kiyas_hazirla: lot yoksa None")
+    # Pozisyon Bazli Getiri Karsilastirmasi
+    rp = K.pozisyon_kiyas_hazirla(DSN, acik, arsiv, None)
+    ok(rp is not None and set(rp["seriler"]) == {ids[0], ids[1], "enflasyon"} and rp["fiyatsiz"] == [], f"pozisyon_kiyas: her varlik ve enflasyon icin seri {sorted(map(str, rp['seriler']))}")
+    ok(all(len(rp["seriler"][k]) == 61 for k in rp["seriler"]) and rp["alislar"][ids[0]] == [bas] and rp["alislar"][ids[1]] == [dt.date.today() - dt.timedelta(days=30)], "pozisyon_kiyas: ayni gun araligi, alis tarihleri varlik basina")
+    _g0 = gec[ids[0]]
+    _t = pd.Timestamp(dt.date.today()) - pd.Timedelta(days=5)
+    _beklenen = (float(_g0.reindex(_g0.index.union([_t])).ffill().loc[_t]) / float(_g0.reindex(_g0.index.union([_t - pd.DateOffset(months=1)])).ffill().loc[_t - pd.DateOffset(months=1)]) - 1) * 100
+    ok(abs(rp["seriler"][ids[0]].loc[_t] - _beklenen) < 1e-6, "pozisyon_kiyas: varlik cizgisi = kendi fiyatinin bir ay oncesine gore degisimi (alis tarihinden bagimsiz)")
+    ok(abs(rp["seriler"][ids[1]].dropna().iloc[0]) > 1e-9 or abs(rp["seriler"][ids[0]].dropna().iloc[0]) > 1e-9, "pozisyon_kiyas: hicbir cizgi baslangicta sifirlanmaz")
+    ok(rp["enflasyon"] is not None and rp["enflasyon"]["varsayim"], "pozisyon_kiyas: enflasyon notu")
+    ra = pd.concat([acik, acik.iloc[[0]].assign(quantity=2.0, purchase_date=dt.date.today() - dt.timedelta(days=10))], ignore_index=True)
+    rp2 = K.pozisyon_kiyas_hazirla(DSN, ra, arsiv)
+    ok(len([k for k in rp2["seriler"] if k != "enflasyon"]) == 2 and len(rp2["alislar"][ids[0]]) == 2, "pozisyon_kiyas: ayni varligin iki alisi tek cizgi, iki alis tarihi")
+    rp3 = K.pozisyon_kiyas_hazirla(DSN, acik.assign(instrument_id=[ids[0], -77]), {"ESTR": arsiv["ESTR"]})
+    ok(rp3["fiyatsiz"] == [-77] and "enflasyon" not in rp3["seriler"] and rp3["enflasyon"] is None, "pozisyon_kiyas: fiyatsiz varlik ayri bildirilir, HICP yoksa enflasyon cizgisi yok (uydurma yok)")
+    ok(K.pozisyon_kiyas_hazirla(DSN, pd.DataFrame(), arsiv) is None, "pozisyon_kiyas: pozisyon yoksa None")
 print(f"{sum(S)}/{len(S)} TAMAM")
 raise SystemExit(0 if all(S) else 1)

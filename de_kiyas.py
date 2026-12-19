@@ -260,3 +260,37 @@ def kiyas_hazirla(url, acik, satislar, sermaye, olcutler=None, arsiv=None, bugun
             kumulatif = {"portfoy": float(pk.iloc[-1]), "enflasyon": float(enf_k), "reel": float(reel_getiri(float(pk.iloc[-1]), float(enf_k)))}
     return {"baslangic": pd.Timestamp(baslangic).date(), "ilk_alis": pd.Timestamp(ilk_alis).date(), "seriler": seriler, "seviye": seviye, "bilgi": bilgi,
             "enflasyon": enf_not, "eksik": eksik, "faiz_son": faiz_son, "kumulatif": kumulatif}
+
+
+def pozisyon_kiyas_hazirla(url, acik, arsiv=None, bugun=None):
+    """Pozisyon Bazli Getiri Karsilastirmasi (kullanici karari 19 Aralik 2026): ACIK pozisyonlardaki her varlik (instrument_id) ve enflasyon icin, her gun
+    'bir ay oncesine gore degisim %' (Getiri Kiyaslamasi ile ayni mantik; hicbir cizgi baslangictan sifirlanmaz). Degisim varligin KENDI fiyat degisimidir, alis tarihine
+    bagli degildir; ayni varligin birden cok alisi tek cizgidir. Dondurur dict ya da None (gecerli lot yok):
+    {'baslangic', 'ilk_alis': date, 'alislar': {instrument_id: [alis date]}, 'seriler': {instrument_id | 'enflasyon': Series}, 'seviye': {instrument_id: EUR kapanis Series},
+     'fiyatsiz': [instrument_id], 'enflasyon': not ya da None}."""
+    bugun = pd.Timestamp(bugun or dt.date.today()).normalize()
+    lotlar = HG.lotlar(acik, None)
+    ilk_alis = HG.baslangic_tarihi(lotlar)
+    if ilk_alis is None:
+        return None
+    alislar = {}
+    for l in sorted(lotlar, key=lambda x: x["alis"]):
+        alislar.setdefault(l["ticker"], []).append(pd.Timestamp(l["alis"]).date())
+    baslangic = HG.kiyas_baslangici(ilk_alis, ARSIV_BASLANGIC)
+    gunler = gun_araligi(baslangic, bugun)
+    genis = gun_araligi(pd.Timestamp(baslangic) - pd.DateOffset(months=1), bugun)
+    fiyatlar = fiyat_gecmisi_eur(url, set(alislar), (genis[0] - pd.Timedelta(days=10)).date())
+    seriler, seviye, fiyatsiz = {}, {}, []
+    for iid in alislar:
+        r = fiyat_getirisi(fiyatlar.get(iid), genis)
+        s = bir_ay_oncesine_gore(r[0], gunler) if r is not None else None
+        if s is None or s.notna().sum() == 0:
+            fiyatsiz.append(iid); continue
+        seriler[iid] = s
+        seviye[iid] = r[1].reindex(gunler)
+    enf = enflasyon_serisi((arsiv or {}).get("HICP_DE"), genis)
+    enf_not = None
+    if enf is not None:
+        seriler["enflasyon"] = bir_ay_oncesine_gore(enf[0], gunler); enf_not = enf[1]
+    return {"baslangic": pd.Timestamp(baslangic).date(), "ilk_alis": pd.Timestamp(ilk_alis).date(), "alislar": alislar, "seriler": seriler, "seviye": seviye,
+            "fiyatsiz": fiyatsiz, "enflasyon": enf_not}
