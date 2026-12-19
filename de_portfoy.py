@@ -339,8 +339,20 @@ KOMISYON_GRUPLARI = ("CS", "FON", "CRYPTO", "FX")
 _TUR_GRUP = {"CS": "CS", "ETF": "FON", "ETC": "FON", "ETN": "FON", "CRYPTO": "CRYPTO", "FX": "FX"}
 
 
+# Hazir aracı kurum secenekleri: yalniz kaynaktan dogrulanan emir ucretleri (hisse ve fon grubuna sabit EUR / emir olarak yazilir).
+# Kaynak: finanz.de "Broker-Gebuehren 2026" (Trade Republic: 1 EUR Bestpreis, 2 EUR serbest borsa secimi - Trade Republic basin bildirisi 02.07.2026; Scalable Capital: 0,99 EUR EIX, 1,99 EUR gettex/Xetra).
+# Ucretler zamanla degisir; kullanici dekonttaki gercek tutari yazabilir. Dogrulanmamis kurumlar ve kripto/doviz ucretleri bilerek yok.
+ARACI_SECENEKLERI = {"tr_best": ("Trade Republic - Bestpreis", 1.00), "tr_serbest": ("Trade Republic - serbest borsa", 2.00),
+                     "sc_eix": ("Scalable Capital - EIX", 0.99), "sc_gx": ("Scalable Capital - gettex / Xetra", 1.99)}
+VERGI_MODLARI = ("elle", "de")          # elle: tek oran (varsayilan 0); de: Almanya profili (Abgeltungsteuer + Sparer-Pauschbetrag + kripto/doviz bir yil kurali)
+KILISE_ORANLARI = (0, 8, 9)             # %, kilise vergisi: yok / Bayern ve Baden-Wuerttemberg / diger eyaletler
+PAUSCH_TUTARLARI = (0, 1000, 2000)      # EUR, yillik Sparer-Pauschbetrag: yok / bekar / birlikte vergilendirilen evli cift
+_FON_GRUPLARI = ("CS", "FON")           # Abgeltungsteuer'e giren gruplar
+_OZEL_SATIS_GRUPLARI = ("CRYPTO", "FX")  # ozel satis kazanci (SS 23 EStG): bir yildan uzun elde tutulursa vergisiz
+
+
 def ayar_bos():
-    return {"kom": {g: {"oran": 0.0, "sabit": 0.0} for g in KOMISYON_GRUPLARI}, "vergi": 0.0}
+    return {"kom": {g: {"oran": 0.0, "sabit": 0.0} for g in KOMISYON_GRUPLARI}, "vergi": 0.0, "mod": "elle", "kilise": 0, "pausch": 0, "araci": "elle"}
 
 
 def _sayi_ok(x, ust):
@@ -367,6 +379,12 @@ def ayar_temizle(girdi):
     if v is None:
         return None
     cikti["vergi"] = v
+    mod, kilise, pausch, araci = girdi.get("mod", "elle"), girdi.get("kilise", 0), girdi.get("pausch", 0), girdi.get("araci", "elle")
+    if mod not in VERGI_MODLARI or kilise not in KILISE_ORANLARI or pausch not in PAUSCH_TUTARLARI or (araci != "elle" and araci not in ARACI_SECENEKLERI):
+        return None
+    if isinstance(kilise, bool) or isinstance(pausch, bool):
+        return None
+    cikti["mod"], cikti["kilise"], cikti["pausch"], cikti["araci"] = mod, int(kilise), int(pausch), araci
     return cikti
 
 
@@ -389,6 +407,56 @@ def vergi_oner(brut, alis_komisyon, satis_komisyon, ayar):
     """Satis vergisi onerisi (EUR): yalniz komisyonlar dusulmus karin vergi orani kadari; zararda 0."""
     oran = (ayar or ayar_bos())["vergi"]
     return round(max(0.0, float(brut) - float(alis_komisyon) - float(satis_komisyon)) * oran / 100.0, 2)
+
+
+def abgeltungsteuer_orani(kilise=0):
+    """Hisse/fon kari icin toplam vergi orani (%): Kapitalertragsteuer = 100 / (4 + kilise orani/100) (kilise vergisi varsa 25'ten duser), uzerine %5,5 Soli ve kilise vergisi.
+    Kilise yok 26,375; %8 -> 27,82; %9 -> 27,99 (EStG SS 32d, resmi/kurum kaynaklari ile ayni)."""
+    k = float(kilise) / 100.0
+    kap = 100.0 / (4.0 + k)
+    return kap * (1.0 + 0.055 + k)
+
+
+def bir_yildan_uzun(alis_tarihi, satis_tarihi):
+    """Ozel satis kazancinda 1 yillik sure: sure alis gununu izleyen gunde baslar ve bir yil sonraki ayni tarihin sonunda biter; satis bu gunden SONRA ise vergisiz."""
+    try:
+        son = alis_tarihi.replace(year=alis_tarihi.year + 1)
+    except ValueError:                      # 29 Subat
+        son = alis_tarihi.replace(year=alis_tarihi.year + 1, day=28)
+    return satis_tarihi > son
+
+
+def yil_taban(satislar, yil, gruplar=_FON_GRUPLARI):
+    """Ayni takvim yilinda (satis tarihine gore) belirtilen gruplardaki satislarin vergi oncesi net kari (brut - alis payi - satis komisyonu = net K/Z + odenen vergi)."""
+    if satislar is None or len(satislar) == 0:
+        return 0.0
+    top = 0.0
+    for _, r in satislar.iterrows():
+        if r["sell_date"].year == yil and _TUR_GRUP.get(r["tur"]) in gruplar:
+            top += float(r["net_pl"]) + float(r["tax_eur"])
+    return round(top, 2)
+
+
+def vergi_profil_oner(ayar, tur, brut, alis_komisyon, satis_komisyon, alis_tarihi, satis_tarihi, satislar=None):
+    """Satis vergisi onerisi: (tutar EUR, neden). mod 'elle': tek oran (vergi_oner). mod 'de' (Almanya profili):
+    hisse/fon -> Abgeltungsteuer, o yil icindeki onceki satislara gore kalan Sparer-Pauschbetrag dusulerek (artimli hesap; zararda 0);
+    kripto/doviz -> bir yildan uzun elde tutulduysa 0 (neden 'serbest'), degilse kisisel oran (ayarda 'vergi') ile (neden 'kisisel', oran 0 ise tutar 0);
+    tanimsiz tur -> 0 (neden 'bilinmiyor'). Teilfreistellung (fon kismi muafiyeti), hisse zarar havuzu ve 1.000 EUR Freigrenze MODELLENMEZ."""
+    ayar = ayar or ayar_bos()
+    if ayar["mod"] != "de":
+        return vergi_oner(brut, alis_komisyon, satis_komisyon, ayar), None
+    g = _TUR_GRUP.get(tur)
+    taban = float(brut) - float(alis_komisyon) - float(satis_komisyon)
+    if g in _FON_GRUPLARI:
+        onceki = yil_taban(satislar, satis_tarihi.year)
+        p = float(ayar["pausch"])
+        artim = max(0.0, onceki + taban - p) - max(0.0, onceki - p)
+        return round(max(0.0, artim) * abgeltungsteuer_orani(ayar["kilise"]) / 100.0, 2), None
+    if g in _OZEL_SATIS_GRUPLARI:
+        if bir_yildan_uzun(alis_tarihi, satis_tarihi):
+            return 0.0, "serbest"
+        return round(max(0.0, taban) * ayar["vergi"] / 100.0, 2), "kisisel"
+    return 0.0, "bilinmiyor"
 
 
 def ayar_kaydet(url, kullanici_id, ayar):

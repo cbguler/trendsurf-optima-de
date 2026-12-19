@@ -1932,10 +1932,26 @@ def oneri_yaz(anahtar, deger):
         st.session_state[anahtar] = n(deger, 2)
 
 
+def _araci_uygula():
+    """Aracı kurum secenegi degisince hisse ve ETF/ETC/tahvil komisyon alanlarini kurumun emir ucretiyle doldurur (oran 0); kripto ve doviz alanlarina dokunmaz."""
+    sec = st.session_state.get("kv_araci", "elle")
+    if sec in PF.ARACI_SECENEKLERI:
+        ucret = PF.ARACI_SECENEKLERI[sec][1]
+        for g in ("CS", "FON"):
+            st.session_state[f"kv_oran_{g}"] = "0"
+            st.session_state[f"kv_sabit_{g}"] = n(ucret, 2)
+
+
 def pf_komisyon_vergi_ayari(uid, ayar):
-    """Kullanici basina komisyon ve vergi ayari: hisse / ETF-ETC-tahvil / kripto / doviz icin oran + sabit tutar, kardan vergi orani. Hepsi 0 baslar (oran varsayilmaz)."""
+    """Kullanici basina komisyon ve vergi ayari: aracı kurum secenegi ya da hisse / ETF-ETC-tahvil / kripto / doviz icin oran + sabit tutar; vergi: elle tek oran ya da Almanya profili.
+    Hepsi 0 / 'elle' baslar (oran varsayilmaz)."""
     with st.expander(t("kv_title")):
         st.caption(t("kv_note"))
+        araci_secenek = ["elle"] + list(PF.ARACI_SECENEKLERI)
+        st.selectbox(t("kv_broker"), araci_secenek, index=araci_secenek.index(ayar["araci"]) if ayar["araci"] in araci_secenek else 0, key="kv_araci", on_change=_araci_uygula,
+                     format_func=lambda k: t("kv_broker_other") if k == "elle" else f"{PF.ARACI_SECENEKLERI[k][0]} ({n(PF.ARACI_SECENEKLERI[k][1], 2)} EUR)")
+        st.caption(t("kv_broker_note"))
+        mod = st.radio(t("kv_mode"), list(PF.VERGI_MODLARI), index=PF.VERGI_MODLARI.index(ayar["mod"]), key="kv_mod", horizontal=True, format_func=lambda k: t("kv_mode_" + k))
         with st.form("kv_form"):
             sat_ = {}
             for g in PF.KOMISYON_GRUPLARI:
@@ -1943,10 +1959,19 @@ def pf_komisyon_vergi_ayari(uid, ayar):
                 c0.markdown(f"**{t('kv_group_' + g)}**")
                 sat_[g] = (c1.text_input(t("kv_rate"), value=n(ayar["kom"][g]["oran"], 4).rstrip("0").rstrip(",").rstrip(".") or "0", key=f"kv_oran_{g}"),
                            c2.text_input(t("kv_fixed"), value=n(ayar["kom"][g]["sabit"], 2), key=f"kv_sabit_{g}"))
-            vergi_m = st.text_input(t("kv_tax"), value=n(ayar["vergi"], 4).rstrip("0").rstrip(",").rstrip(".") or "0", key="kv_vergi")
+            if mod == "de":
+                d1, d2 = st.columns(2)
+                kilise = d1.selectbox(t("kv_church"), list(PF.KILISE_ORANLARI), index=PF.KILISE_ORANLARI.index(ayar["kilise"]), key="kv_kilise", format_func=lambda k: t(f"kv_church_{k}"))
+                pausch = d2.selectbox(t("kv_pausch"), list(PF.PAUSCH_TUTARLARI), index=PF.PAUSCH_TUTARLARI.index(ayar["pausch"]), key="kv_pausch", format_func=lambda k: t(f"kv_pausch_{k}"))
+                st.caption(t("kv_de_note", oran=n(PF.abgeltungsteuer_orani(kilise), 3).rstrip("0").rstrip(",").rstrip("."), kilise=t("kv_de_kilise") if kilise else ""))
+                vergi_et = t("kv_tax_personal")
+            else:
+                kilise, pausch, vergi_et = ayar["kilise"], ayar["pausch"], t("kv_tax")
+            vergi_m = st.text_input(vergi_et, value=n(ayar["vergi"], 4).rstrip("0").rstrip(",").rstrip(".") or "0", key="kv_vergi")
             gonder = st.form_submit_button(t("kv_save"), key="kv_kaydet_btn", type="primary")
         if gonder:
-            yeni = {"kom": {g: {"oran": PF.sayi_oku(a, L), "sabit": PF.sayi_oku(b, L)} for g, (a, b) in sat_.items()}, "vergi": PF.sayi_oku(vergi_m, L)}
+            yeni = {"kom": {g: {"oran": PF.sayi_oku(a, L), "sabit": PF.sayi_oku(b, L)} for g, (a, b) in sat_.items()}, "vergi": PF.sayi_oku(vergi_m, L),
+                    "mod": mod, "kilise": kilise, "pausch": pausch, "araci": st.session_state.get("kv_araci", "elle")}
             if any(x is None for g in yeni["kom"].values() for x in g.values()) or yeni["vergi"] is None or PF.ayar_temizle(yeni) is None:
                 st.error(t("kv_err")); return
             try:
@@ -2150,10 +2175,13 @@ def sayfa_portfolio():
         s_kom_m = s4.text_input(t("sell_fee"), key=f"sat_kom_{sid}")
         s_kom = PF.sayi_oku(s_kom_m, L)
         brut_on = PF.satis_hesapla(s_adet, float(r["unit_cost_eur"]), s_fiyat, 0.0, 0.0)[0] if gecerli_as else 0.0
-        oneri_yaz(f"sat_ver_{sid}", PF.vergi_oner(brut_on, alis_pay, s_kom or 0.0, kv) if gecerli_as else 0.0)
+        ver_oneri, ver_neden = PF.vergi_profil_oner(kv, r["tur"], brut_on, alis_pay, s_kom or 0.0, r["purchase_date"], s_tarih, PF.satislar(URL, uid)) if gecerli_as else (0.0, None)
+        oneri_yaz(f"sat_ver_{sid}", ver_oneri)
         s_ver_m = s5.text_input(t("sell_tax"), key=f"sat_ver_{sid}", help=t("pf_fee_hint"))
         s_not = s6.text_input(t("sell_note"), max_chars=200, key=f"sat_not_{sid}")
         s_ver = PF.sayi_oku(s_ver_m, L)
+        if ver_neden:
+            st.caption(t({"serbest": "sell_tax_free", "bilinmiyor": "sell_tax_unknown", "kisisel": "sell_tax_personal" if kv["vergi"] > 0 else "sell_tax_personal0"}[ver_neden]))
         hata = PF.satis_dogrula(s_adet, s_fiyat, s_tarih, s_kom, s_ver, eldeki, r["purchase_date"])
         if hata is None:
             brut, net_, _a, _s = PF.satis_hesapla(s_adet, float(r["unit_cost_eur"]), s_fiyat, s_kom, s_ver, alis_pay)
