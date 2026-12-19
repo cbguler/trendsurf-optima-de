@@ -186,6 +186,11 @@ def bir_ay_oncesine_gore(kum, gunler, toplamsal=False):
     return pd.Series(d, index=g)
 
 
+def reel_getiri(nominal, enflasyon):
+    """Nominal getiri (%) ve ayni donemin enflasyonu (%) -> reel getiri (%): (1+n)/(1+e)-1."""
+    return ((1.0 + nominal / 100.0) / (1.0 + enflasyon / 100.0) - 1.0) * 100.0
+
+
 def aylik_degisim(seriler):
     """{ad: 'bir ay oncesine gore degisim %' Series} -> DataFrame(index 'YYYY-MM' yeni ustte, kolon ad): her takvim ayinin son gecerli degeri
     (devam eden ay icin bugune kadarki son deger). Seri o ayda hic degere sahip degilse hucre NaN."""
@@ -206,7 +211,7 @@ def aylik_degisim(seriler):
 def kiyas_hazirla(url, acik, satislar, sermaye, olcutler=None, arsiv=None, bugun=None):
     """Portfoy (zaman agirlikli getiri) + olculer. Dondurur dict ya da None (gecerli lot yoksa):
     {'baslangic': date, 'seriler': {anahtar: 'bir ay oncesine gore degisim %' Series (gunler uzerinde)}, 'seviye': {anahtar: (Series, birim, ondalik)},
-     'bilgi': hesap_getirisi bilgi, 'enflasyon': not ya da None, 'eksik': [olcut anahtarlari], 'faiz_son': {anahtar: son gozlem date}}.
+     'bilgi': hesap_getirisi bilgi, 'enflasyon': not ya da None, 'eksik': [olcut anahtarlari], 'faiz_son': {anahtar: son gozlem date}, 'kumulatif': {portfoy, enflasyon, reel} (ilk alistan bugune, %) ya da None}.
     olcutler: {dax/msci/altin/eurusd: Series}; arsiv: oran_arsivi ciktisi. Ag/DB yoksa verilenlerle calisir."""
     bugun = pd.Timestamp(bugun or dt.date.today()).normalize()
     lotlar = HG.lotlar(acik, satislar)
@@ -245,5 +250,13 @@ def kiyas_hazirla(url, acik, satislar, sermaye, olcutler=None, arsiv=None, bugun
         eksik.append("enflasyon")
     else:
         seriler["enflasyon"] = bir_ay_oncesine_gore(enf[0], gunler); enf_not = enf[1]
+    # Enflasyona karsi performans: ilk alistan bugune portfoyun zaman agirlikli getirisi ile ayni donemin enflasyonu (HICP)
+    kumulatif = None
+    pk = pgetiri.reindex(gunler).dropna()
+    if enf is not None and not pk.empty:
+        e = enf[0].reindex(gunler)
+        if e.iloc[0] == e.iloc[0] and e.iloc[-1] == e.iloc[-1]:
+            enf_k = ((1.0 + e.iloc[-1] / 100.0) / (1.0 + e.iloc[0] / 100.0) - 1.0) * 100.0
+            kumulatif = {"portfoy": float(pk.iloc[-1]), "enflasyon": float(enf_k), "reel": float(reel_getiri(float(pk.iloc[-1]), float(enf_k)))}
     return {"baslangic": pd.Timestamp(baslangic).date(), "ilk_alis": pd.Timestamp(ilk_alis).date(), "seriler": seriler, "seviye": seviye, "bilgi": bilgi,
-            "enflasyon": enf_not, "eksik": eksik, "faiz_son": faiz_son}
+            "enflasyon": enf_not, "eksik": eksik, "faiz_son": faiz_son, "kumulatif": kumulatif}
