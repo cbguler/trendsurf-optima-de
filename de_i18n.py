@@ -216,7 +216,7 @@ _M = {
     "admin_never": ("hiç girmedi", "nie angemeldet", "never signed in"),
     "admin_you": ("siz", "Sie", "you"),
     "choose_options": ("Seçenek seçin", "Optionen wählen", "Choose options"),
-    "live_note": ("Anlık fiyat: {kaynak}; {n}/{toplam} varlık güncellendi, son işlem {saat} (Almanya saati). Fiyat ve 1G anlıktır; skor, RSI, sinyal ve Trend-Risk günlük kapanışla hesaplanır.", "Aktueller Kurs: {kaynak}; {n}/{toplam} Werte aktualisiert, letzter Handel {saat} (deutsche Zeit). Kurs und 1T sind aktuell; Score, RSI, Signal und Trend-Risiko beruhen auf Tagesschlusskursen.", "Live price: {kaynak}; {n}/{toplam} updated, latest trade {saat} (German time). Price and 1D are live; score, RSI, signal and Trend-Risk use daily closes."),
+    "live_note": ("Anlık fiyat: {kaynak}; {n}/{toplam} varlık güncellendi, son işlem {saat} (Almanya saati). Fiyat ve 1G anlıktır; skor, RSI, sinyal ve yöntem sütunu günlük kapanışla hesaplanır.", "Aktueller Kurs: {kaynak}; {n}/{toplam} Werte aktualisiert, letzter Handel {saat} (deutsche Zeit). Kurs und 1T sind aktuell; Score, RSI, Signal und Methodenspalte beruhen auf Tagesschlusskursen.", "Live price: {kaynak}; {n}/{toplam} updated, latest trade {saat} (German time). Price and 1D are live; score, RSI, signal and method column use daily closes."),
     "live_none": ("Anlık fiyatlar alınamadı. Günlük kapanış fiyatları gösteriliyor.", "Aktuelle Kurse konnten nicht abgerufen werden. Es werden die Tagesschlusskurse angezeigt.", "Live prices could not be retrieved. Daily closing prices are shown."),
     "live_loading": ("Anlık fiyatlar alınıyor...", "Aktuelle Kurse werden geladen...", "Loading live prices..."),
     "filters": ("Süzgeçler", "Filter", "Filters"),

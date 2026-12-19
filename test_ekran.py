@@ -72,7 +72,7 @@ for dil in ("tr", "de", "en"):
     at.run()
     vt = [d.value for d in at.dataframe]
     vtab = vt[0] if vt else None
-    agir_et = {"tr": "Ağırlık %", "de": "Gewicht %", "en": "Weight %"}[dil]
+    agir_et = I.t("ycol_maks_sharpe", dil)          # Sinyal'in solundaki sutun: secili yontemin agirligi
     ok(not at.exception and vtab is not None and len(vtab) > 0 and agir_et in vtab.columns and len(vtab) <= 5, f"butce varsayilan (Maksimum Sharpe) {dil}: tablo ve agirlik sutunu")
     if vtab is not None and agir_et in vtab.columns:
         _w = vtab[agir_et].map(lambda v: float(str(v).replace(",", ".") if dil != "en" else str(v)))
@@ -764,6 +764,21 @@ _h = _O.yontem_haritasi(_ev, 5000.0, 6, _gn, "optima_skor", _O.RISK_AGIRLIK["Ort
 ok(all(60 <= v <= 100 for v in _h.values()), f"yontem_haritasi optima_skor: {len(_h)} varlik, skorlar 60-100")
 ok(_O.yontem_haritasi(_ev, 5000.0, 6, _gn, "trend_risk", _O.RISK_AGIRLIK["Orta"]) == {}, "yontem_haritasi trend_risk: bos (sayfalar kendi puanini kullanir)")
 ok(all(I.t(k, d) for k in ["ycol_" + x for x in _O.STRATEJILER if x != "trend_risk"] + ["yhelp_agirlik", "yhelp_skor", "ynote_agirlik", "ynote_skor", "yno_note"] for d in ("tr", "de", "en")), "yontem: tum yeni metinler 3 dilde")
+
+# Ana sayfa onerisi: Sinyal'in solundaki sutun secili yontemin sutunu (varsayilan Maks. Sharpe %), Agirlik % sutunu ayri yok
+at = AppTest.from_file("app.py", default_timeout=90)
+at.run()
+_c = list(at.dataframe[0].value.columns)
+_i = _c.index(I.t("col_signal", "tr"))
+ok(_c[_i - 1] == I.t("ycol_maks_sharpe", "tr") and I.t("bud_col_w", "tr") not in _c, f"ana sayfa varsayilan: Sinyal'in solunda Maks. Sharpe % ({_c[_i - 1]}), ayri Agirlik % yok")
+for _k, _ad in (("risk_paritesi", "ycol_risk_paritesi"), ("kuresel", "ycol_kuresel"), ("optima_skor", "ycol_optima_skor"), ("trend_risk", "bud_col_trs")):
+    at.radio(key="strateji_v").set_value(_k).run()
+    _c = list(at.dataframe[0].value.columns)
+    _i = _c.index(I.t("col_signal", "tr"))
+    ok(not at.exception and _c[_i - 1] == I.t(_ad, "tr") and I.t("bud_col_w", "tr") not in _c, f"ana sayfa {_k}: Sinyal'in solunda '{_c[_i - 1]}'")
+at.radio(key="strateji_v").set_value("maks_sharpe").run()
+_v = at.dataframe[0].value[I.t("ycol_maks_sharpe", "tr")].astype(str).str.replace(",", ".").astype(float)
+ok(0 < _v.sum() <= 100.5 and (_v > 0).all(), f"ana sayfa maks_sharpe: agirliklar toplami en fazla %100 ({_v.sum():.1f}; tam adetle alinamayan varlik dusebilir)")
 
 A._calistir(DSN, "drop table if exists app_capital; drop table if exists app_sales; drop table if exists app_portfolio; drop table if exists app_sessions; drop table if exists app_users;")
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")

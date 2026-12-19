@@ -298,6 +298,15 @@ def sepet_bilesimi(rows):
     return {k: v / toplam for k, v in acc.items()} if toplam > 0 else {}
 
 
+def yontem_degeri(r, strateji):
+    """Ana sayfa onerisinde Sinyal'in solundaki sutun (varlik sayfalariyla ayni): Trend-Risk puani, klasik yontemlerde agirlik (%), skor yontemlerinde Optima skoru."""
+    if strateji == "trend_risk":
+        return n(r["tr_puan"], 1) if r["tr_puan"] is not None else t("bud_cash_fill")
+    if strateji in O.KLASIK:
+        return n(r["agirlik"] * 100, 1)
+    return n(r["skor"], 1)
+
+
 def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
     """Butce tablosu ve pastalar. Donus: (satirlar, secili_satir_indeksi_ya_da_None); ayrinti (skor + grafik) Ana Sayfa'da kalin cizginin altinda gosterilir."""
     if butce <= 0:
@@ -326,19 +335,13 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
         t("bud_col_r1"): [pc(r["ret1m"]) for r in rows],
         "RSI": [n(r["rsi"], 1) for r in rows],
         t("bud_col_opt"): [n(r["skor"], 1) for r in rows],
-        t("bud_col_trs"): [(n(r["tr_puan"], 1) if r["tr_puan"] is not None else t("bud_cash_fill")) for r in rows],
+        t("bud_col_trs"): [yontem_degeri(r, strateji) for r in rows],                       # Sinyal'in solundaki sutun: secili yontemin sutunu (Trend-Risk puani / agirlik % / Optima skoru)
         t("col_signal"): [sinyal_etiket(r["sinyal"]) for r in rows],
         t("bud_col_qty"): [adet_metni(r["miktar"], r["kesirli"]) for r in rows],
         t("bud_col_price"): [n(r["fiyat"], 6 if r["fiyat"] < 0.01 else 4 if r["fiyat"] < 1 else 2) for r in rows],
         t("bud_col_amt"): [n(r["gercek"]) for r in rows],
     })
-    if strateji != "trend_risk":      # Trend-Risk puani yalniz Trend-Risk stratejisinde (Turkiye ile ayni)
-        tablo = tablo.drop(columns=[t("bud_col_trs")])
-    agirlikli = strateji in O.KLASIK     # klasik yontemlerde hedef agirlik sutunu
-    if agirlikli:
-        tablo.insert(tablo.columns.get_loc(t("bud_col_qty")), t("bud_col_w"), [n(r["agirlik"] * 100, 1) for r in rows])
-    sag = tuple(k for k in ("bud_col_r3", "bud_col_r1", "bud_col_opt", "bud_col_trs", "bud_col_w", "bud_col_qty", "bud_col_price", "bud_col_amt")
-                if (strateji == "trend_risk" or k != "bud_col_trs") and (agirlikli or k != "bud_col_w"))
+    sag = ("bud_col_r3", "bud_col_r1", "bud_col_opt", "bud_col_trs", "bud_col_qty", "bud_col_price", "bud_col_amt")
     kolon_ayar = {t(k): st.column_config.TextColumn(t(k), width="small", alignment="right") for k in sag}
     kolon_ayar["RSI"] = st.column_config.TextColumn("RSI", width="small", alignment="right")
     kolon_ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), width="small", alignment="center")
