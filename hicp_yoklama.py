@@ -6,14 +6,13 @@ import requests
 
 ECB = "https://data-api.ecb.europa.eu/service/data/"
 ESTAT = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/"
+BBK = "https://api.statistiken.bundesbank.de/rest/data/"
 ADAYLAR = [
-    ("ECB ICP DE endeks (arsivdeki seri, tum donem)", ECB + "ICP/M.DE.N.000000.4.INX?startPeriod=2025-06&format=csvdata", "ecb"),
-    ("ECB ICP DE yillik oran", ECB + "ICP/M.DE.N.000000.4.ANR?startPeriod=2025-06&format=csvdata", "ecb"),
-    ("ECB ICP DE endeks, lastNObservations=6", ECB + "ICP/M.DE.N.000000.4.INX?lastNObservations=6&format=csvdata", "ecb"),
-    ("ECB ICP Euro bolgesi endeks", ECB + "ICP/M.U2.N.000000.4.INX?lastNObservations=6&format=csvdata", "ecb"),
-    ("Eurostat prc_hicp_midx DE CP00 I15", ESTAT + "prc_hicp_midx?geo=DE&coicop=CP00&unit=I15&sinceTimePeriod=2025-06&format=JSON&lang=EN", "estat"),
-    ("Eurostat prc_hicp_manr DE CP00", ESTAT + "prc_hicp_manr?geo=DE&coicop=CP00&sinceTimePeriod=2025-06&format=JSON&lang=EN", "estat"),
-    ("Eurostat prc_hicp_midx DE CP00 I25 (yeni baz)", ESTAT + "prc_hicp_midx?geo=DE&coicop=CP00&unit=I25&sinceTimePeriod=2025-06&format=JSON&lang=EN", "estat"),
+    ("Bundesbank BBDP1 HVPI DE (mevsimsel arindirilmis)", BBK + "BBDP1/M.DE.Y.HVPI.C.A00000.I.A?startPeriod=2025-06&format=csv", "ham"),
+    ("Bundesbank BBDP1 VPI DE (tahmini anahtar I20)", BBK + "BBDP1/M.DE.Y.VPI.C.A00000.I20.A?startPeriod=2025-06&format=csv", "ham"),
+    ("Bundesbank BBDP1 VPI DE (tahmini anahtar N)", BBK + "BBDP1/M.DE.N.VPI.C.A00000.I20.A?startPeriod=2025-06&format=csv", "ham"),
+    ("Bundesbank BBDP1 HVPI DE (NSA tahmini)", BBK + "BBDP1/M.DE.N.HVPI.C.A00000.I.A?startPeriod=2025-06&format=csv", "ham"),
+
 ]
 
 
@@ -59,6 +58,10 @@ for ad, url, tur in ADAYLAR:
     if kod != 200:
         print("  basarisiz:", (metin or "")[:200].replace("\n", " ")); continue
     try:
+        if tur == "ham":
+            for s in [x for x in metin.splitlines() if x.strip()][-8:]:
+                print("  ", s[:160])
+            continue
         for s in (ecb_son(metin) if tur == "ecb" else estat_son(metin)):
             print("  ", s)
     except Exception as e:
