@@ -328,8 +328,9 @@ def hedef_sec(v, g, sk, i, equity, yontem, ciro_esik=None):
 SECENEK = {"ciro_esik": None, "gecikme": 0, "bekleme": 0}
 
 
-def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=None):
+def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=None, gun_sonu=None):
     """Tek yontem, tek donem. Muhasebe: de_portfoy (url, uid). Dondurur {'egri': Series(gunluk toplam deger), 'islemler': [...], 'son': {...}}.
+    gun_sonu: istege bagli geri cagri gun_sonu(i, gun, durum) her gunun sonunda (muhasebe denetimi icin); durum = {'hazir','bekleyen','pozlar','toplam','islemler'}.
     secenek: ciro_esik (EUR, None=yok), gecikme (0: karar gunu kapanisi; 1: karar bir gun, islem ertesi islem gunu kapanisinda), bekleme (stop satisindan sonra ayni varligi yeniden almadan once beklenecek islem gunu)."""
     sc = dict(SECENEK)
     sc.update(secenek or {})
@@ -423,6 +424,8 @@ def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=Non
                     al(iid, w, toplam, i, gun)
                 toplam = deger_hesapla(i)
         egri[v.dates[i]] = toplam
+        if gun_sonu is not None:
+            gun_sonu(i, gun, {"hazir": st["hazir"], "bekleyen": list(bekleyen), "pozlar": pozlar, "toplam": toplam, "islemler": islemler})
     son_i = gunler[-1]
     acik = {iid: p["adet"] * float(v.C[son_i, v.kolon[iid]]) for iid, p in pozlar.items()}
     return {"egri": pd.Series(egri), "islemler": islemler, "son": {"nakit_hazir": st["hazir"], "bekleyen": sum(x[1] for x in bekleyen), "acik_deger": sum(acik.values()),

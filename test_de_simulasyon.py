@@ -220,6 +220,30 @@ if DSN:
             if v.kat[j_] != "Döviz" and not (np.nan_to_num(g.ciro[kar, j_], nan=0.0) >= SG.CIRO_ESIK):
                 ihlal_l += 1
     ok(ihlal_l == 0, f"likit: alinanlar ciro esiginin ustunde ({ihlal_l} ihlal)")
+    # muhasebe denetcisi: gun gun karsilastirma sentetik veride hatasiz, ve kasitli bozuk muhasebeyi yakalar
+    import muhasebe_denetim_gercek as MD
+    MD.SIM = DSN
+    for a_, y in (("temel", "trend_risk"), ("sert", "esit_agirlik"), ("temel", "maks_sharpe")):
+        em = f"simd-{a_}-{y}@ornek.test"
+        A._calistir(DSN, "delete from app_users where email = %s", (em,))
+        A.kayit(DSN, em, "Gizli1234", "d")
+        u = int(A._calistir(DSN, "select id from app_users where email = %s", (em,), "bir")["id"])
+        den = MD.Denetci(v, DSN, u)
+        sm_ = SM.simule_et(v, g, sk, y, bas, bit, DSN, u, secenek=SG.VARYANTLAR[a_][0], gun_sonu=den)
+        ok(den.gun > 40 and not den.ihlal and den.max["nakit"] < 0.0061, f"denetci {a_} {y}: {den.gun} gun, ihlal {len(den.ihlal)} {den.ihlal[:2]}, maks nakit farki {den.max['nakit']:.5f}")
+    em = "simd-boz@ornek.test"
+    A._calistir(DSN, "delete from app_users where email = %s", (em,))
+    A.kayit(DSN, em, "Gizli1234", "d")
+    u = int(A._calistir(DSN, "select id from app_users where email = %s", (em,), "bir")["id"])
+    den = MD.Denetci(v, DSN, u)
+    def _boz(i, gun, d, _den=den, _u=u):
+        if _den.gun == 20 and _den.gun is not None:
+            PF_ = __import__("de_portfoy")
+            PF_.sermaye_ekle(DSN, _u, "DEPOSIT", 5.0, gun)       # muhasebeye kasitli kayitsiz 5 EUR
+        _den(i, gun, d)
+    SM.simule_et(v, g, sk, "trend_risk", bas, bit, DSN, u, gun_sonu=_boz)
+    ok(len(den.ihlal) > 0 and den.max["nakit"] > 4.9, f"denetci: kasitli 5 EUR'luk kayit farki yakalandi ({len(den.ihlal)} ihlal)")
+    A._calistir(DSN, "delete from app_users where email like 'simd-%@ornek.test'")
     # pencereler ve istatistik
     pn = SG.pencereler()
     ok(len(pn) == 30 and pn[0] == ("2024-01", dt.date(2024, 1, 1), dt.date(2024, 6, 30)) and pn[-1] == ("2026-06", dt.date(2026, 6, 1), dt.date(2026, 11, 30)) and pn[6][2] == dt.date(2024, 12, 31), "pencereler: 30 kayan 6 aylik pencere")

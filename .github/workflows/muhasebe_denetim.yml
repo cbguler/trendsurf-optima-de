@@ -1,0 +1,41 @@
+name: Muhasebe denetimi
+# Portfoyum muhasebe modulu denetimi: `denetim-**` dallarina push'ta calisir. (1) rastgele islem dizili modul testi, (2) gercek fiyatlarla simulasyonun gun gun yeniden oynatilip muhasebenin her gun karsilastirilmasi.
+# Gercek veri NEON_DB_URL'den YALNIZ OKUNUR; muhasebe bu is icindeki gecici Postgres servisine yazilir.
+on:
+  push:
+    branches: ["denetim-**"]
+    paths: ["de_portfoy.py", "de_simulasyon.py", "simulasyon_calistir.py", "simulasyon_saglam.py", "muhasebe_denetim_gercek.py", "test_muhasebe_denetim.py", "test_de_simulasyon.py", ".github/workflows/muhasebe_denetim.yml"]
+concurrency:
+  group: muhasebe-denetim
+  cancel-in-progress: true
+jobs:
+  denetim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: sim
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SIM_DB_URL: postgresql://postgres:sim@localhost:5432/postgres
+      EKRAN_TEST_DSN: postgresql://postgres:sim@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy scipy psycopg2-binary
+      - run: python test_muhasebe_denetim.py
+      - run: python test_de_simulasyon.py
+      - run: python muhasebe_denetim_gercek.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: muhasebe-denetim-rapor
+          path: muhasebe_denetim_rapor/
