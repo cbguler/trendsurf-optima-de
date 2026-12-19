@@ -1805,6 +1805,20 @@ def pf_kiyas(uid):
         _parca.append(f"{ad(k)}: {n(float(sd.iloc[-1]))}%" + ("" if (_bugun - _son_g).days <= KI.FAIZ_TOLERANS_GUN else f" ({dtm(_son_g.date())})"))
     ozet = " · ".join(_parca)
     st.caption(t("kk_total", liste=ozet))
+    st.markdown("**" + t("ek_title") + "**")
+    kk = r.get("kumulatif")
+    if not kk:
+        st.caption(t("ek_none"))
+    else:
+        fark = kk["portfoy"] - kk["enflasyon"]
+        st.markdown(t("ek_above" if fark >= 0 else "ek_below", puan=n(abs(fark)), bas=dtm(r["baslangic"]), portfoy=pc(kk["portfoy"]), enf=pc(kk["enflasyon"])))
+        st.caption(t("ek_real", reel=pc(kk["reel"])))
+        en = r["enflasyon"]
+        if en and en["varsayim"]:
+            if en["varsayim_basi"] <= r["baslangic"]:
+                st.caption(t("ek_assump_all", oran=n(en["oran"])))
+            else:
+                st.caption(t("ek_assump_part", basi=dtm(en["varsayim_basi"]), oran=n(en["oran"])))
     aylik = KI.aylik_degisim(r["seriler"])
     if not aylik.empty:
         with st.expander(t("kk_monthly")):

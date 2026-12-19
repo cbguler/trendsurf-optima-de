@@ -96,6 +96,7 @@ tw4, _ = HG.zaman_agirlikli_getiri(lot4, ser, fiy, d0)
 ok(abs(tw4.iloc[-1] - 10.0) < 1e-9 and len(lot4) == 1 and lot4[0]["satis"] is not None, "TWR: kapanan islem de getiriye dahil (satis sonrasi nakitte kalir)")
 fiy_yok = HG.zaman_agirlikli_getiri(lot, ser, {}, d0)
 ok(fiy_yok[1]["fiyatsiz"] == [7] and abs(fiy_yok[0].iloc[-1]) < 1e-9, "TWR: fiyati olmayan varlik alis fiyatinda sabit, 'fiyatsiz' listesinde")
+ok(abs(K.reel_getiri(10.0, 5.0) - 4.761904761904762) < 1e-9 and abs(K.reel_getiri(0.0, 3.0) + 2.912621359223301) < 1e-9 and abs(K.reel_getiri(7.0, 0.0) - 7.0) < 1e-12, "reel_getiri: (1+n)/(1+e)-1")
 # alis fiyati kapanistan farkliysa portfoy gercek maliyetinden olculur (tablodaki K/Z ile ayni baz)
 fiy_f = {7: pd.Series(np.where(d0 >= T("2026-10-05"), 110.0, 105.0), index=d0)}
 acik_f = pd.DataFrame({"instrument_id": [7], "quantity": [10.0], "unit_cost_eur": [100.0], "purchase_date": [dt.date(2026, 10, 1)]})
@@ -130,6 +131,10 @@ if DSN:
     ok(r["enflasyon"] is not None and r["enflasyon"]["varsayim"] and len(r["seriler"]["portfoy"]) == 61 and abs(r["seriler"]["dax"].iloc[-1] - (110 / float(dax.loc[pd.Timestamp(dt.date.today()) - pd.DateOffset(months=1)]) - 1) * 100) < 1e-6, "kiyas_hazirla: portfoy ve DAX ayni gun araligi, DAX = bir ay oncesine gore degisim")
     es = r["seriler"]["estr"].dropna()
     ok(len(es) > 0 and abs(es.iloc[-1] - 2.4 * 30 / 365) < 0.02 and r["seriler"]["dax"].iloc[0] == r["seriler"]["dax"].iloc[0] and abs(r["seriler"]["dax"].iloc[0]) > 1e-6, f"kiyas_hazirla: hicbir olcut baslangicta 0 degil; EUR-STR ~ aylik faiz ({es.iloc[-1]:.4f})")
+    kk = r["kumulatif"]
+    ok(kk is not None and abs(kk["reel"] - K.reel_getiri(kk["portfoy"], kk["enflasyon"])) < 1e-9 and kk["enflasyon"] > 0 and abs(kk["portfoy"]) > 1e-9, f"kiyas_hazirla: enflasyona karsi kumulatif (portfoy {kk['portfoy']:.2f}, enflasyon {kk['enflasyon']:.3f}, reel {kk['reel']:.2f})")
+    r_enfsiz = K.kiyas_hazirla(DSN, acik, pd.DataFrame(), pd.DataFrame(), {"dax": dax}, {"ESTR": arsiv["ESTR"]})
+    ok(r_enfsiz["kumulatif"] is None and "enflasyon" in r_enfsiz["eksik"], "kiyas_hazirla: HICP yoksa enflasyon karsilastirmasi yok (uydurma yok)")
     ok(K.kiyas_hazirla(DSN, pd.DataFrame(), pd.DataFrame(), pd.DataFrame()) is None, "kiyas_hazirla: lot yoksa None")
 print(f"{sum(S)}/{len(S)} TAMAM")
 raise SystemExit(0 if all(S) else 1)

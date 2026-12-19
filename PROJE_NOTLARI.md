@@ -802,3 +802,10 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - Faiz serileri: bir aylik donemde birikmis basit faiz (oran x gun / 365). Veri bir aylik donemin tamami icin yoksa o gun NaN. Aylik mevduat verisi geride kaldigi icin cizgi veri tarihinde biter; ozet satirinda tarihiyle gosterilir.
 - Enflasyon: HICP gozlem sonrasi son bilinen yillik oran sabit varsayilir (not "Kaynaklar ve varsayimlar"da). Aylik tablo: her ayin son degeri.
 - Testler: test_de_kiyas.py 40, test_ekran.py 370.
+
+## faz11-enflasyon (19 Aralik 2026) - Enflasyona Karsi Performans (yol haritasi adim 3)
+- Gercek evren dogrulandi (GitHub Actions, salt okunur): MSCI World = EUNL (IE00B4L5Y983, id 2505656), altin = 4GLD Xetra-Gold (DE000A0S9GB0, id 2506202); ikisi de listed ve fiyat gecmisi guncel. Acik nokta kapandi. (Gecici dal diag-enstruman ve kiyas_enstruman_yoklama.py/workflow'u main'e alinmadi; GitHub'dan silinebilir.)
+- Getiri Kiyaslamasi bolumunun altina "Enflasyona Karsi Performans": ilk alistan bugune portfoyun zaman agirlikli getirisi ile ayni donemin HICP enflasyonu, puan farki cumlesi ("X puan ustunde/altinda"), reel getiri = (1+n)/(1+e)-1, enflasyon verisi eksik/varsayim ise acik not. `de_kiyas.kiyas_hazirla` yeni anahtar 'kumulatif' {portfoy, enflasyon, reel} (ya da None), `reel_getiri()`.
+- Bilinen kisit: arsivdeki HICP son gozlemi Aralik 2025; bu yuzden bugunku donemlerin enflasyonu tamamen VARSAYIM (son bilinen yillik oran sabit) ve bu ekranda yazar. Daha guncel bir HICP kaynagi arastirilabilir.
+- Testler: test_de_kiyas.py 43, test_ekran.py 375.
+- Siradaki: (4) Pozisyon Bazli Getiri Karsilastirmasi.
