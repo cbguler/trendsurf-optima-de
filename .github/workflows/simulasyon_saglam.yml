@@ -1,0 +1,40 @@
+name: Simulasyon saglam
+# Simulasyonun saglamlastirilmasi: `saglam-**` dallarina push'ta calisir (30 kayan 6 aylik pencere x 5 varyant x 8 yontem). Gercek fiyat verisi NEON_DB_URL'den YALNIZ OKUNUR;
+# muhasebe bu is icindeki gecici Postgres servisine yazilir. Rapor loga basilir ve artifact olarak yuklenir.
+on:
+  push:
+    branches: ["saglam-**"]
+    paths: ["de_simulasyon.py", "simulasyon_calistir.py", "simulasyon_saglam.py", "test_de_simulasyon.py", ".github/workflows/simulasyon_saglam.yml"]
+concurrency:
+  group: simulasyon-saglam
+  cancel-in-progress: true
+jobs:
+  saglam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: sim
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SIM_DB_URL: postgresql://postgres:sim@localhost:5432/postgres
+      EKRAN_TEST_DSN: postgresql://postgres:sim@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy scipy psycopg2-binary
+      - run: python test_de_simulasyon.py
+      - run: python simulasyon_saglam.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulasyon-saglam-rapor
+          path: simulasyon_saglam_rapor/
