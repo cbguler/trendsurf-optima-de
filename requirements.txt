@@ -5,3 +5,4 @@ plotly>=5.18
 psycopg2-binary>=2.9
 requests>=2.31
 extra-streamlit-components>=0.1.80
+scipy>=1.11
