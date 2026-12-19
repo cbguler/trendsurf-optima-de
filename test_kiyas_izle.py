@@ -23,7 +23,25 @@ g = K.bbk_ayristir(BBK)
 ok(g == [(dt.date(2026, 12, 15), 2.95), (dt.date(2026, 12, 16), 2.93), (dt.date(2026, 12, 18), 2.97)], f"bbk: ondalik virgul, ust bilgi ve '.' atlanir ({g})")
 ok(K.makul_mu("ESTR", 2.4) and not K.makul_mu("ESTR", 99) and K.makul_mu("HICP_DE", 133.2) and not K.makul_mu("HICP_DE", 2.0), "makul_mu: faiz ve endeks araliklari")
 ok(K.tarih_oku("2026-12-16") == dt.date(2026, 12, 16) and K.tarih_oku("2026-10") == dt.date(2026, 10, 1) and K.tarih_oku("x") is None and K.tarih_oku("2026-13") is None, "tarih_oku")
-ok(set(K.SERILER) == {"ESTR", "MEVDUAT_DE", "BUND2Y", "HICP_DE"} and all("{bas}" in v[1] for v in K.SERILER.values()), "seri tanimlari tam")
+ok(set(K.SERILER) == {"ESTR", "MEVDUAT_DE", "BUND2Y", "HICP_DE", "HICP_DE_BBK"} and all("{bas}" in v[1] for v in K.SERILER.values()), "seri tanimlari tam")
+
+# HICP zincirleme: ECB bitince Bundesbank (taban farkli) ile uzatma
+def _ay(y, m): return dt.date(y, m, 1)
+ecb_h = [(_ay(2025, m), round(130 + 0.3 * m, 2)) for m in range(1, 13)]
+bbk_h = [(_ay(2025, m), round((130 + 0.3 * m) / 1.3192, 2)) for m in range(1, 13)] + [(_ay(2026, 1), 100.5), (_ay(2026, 2), 101.0)]
+sonuc, not_ = K.hicp_zincirle(ecb_h, bbk_h)
+ok(len(sonuc) == 14 and sonuc[:12] == ecb_h and abs(sonuc[12][1] - 100.5 * 1.3192) < 0.05 and sonuc[12][0] == _ay(2026, 1) and "2 ay" in not_, f"hicp_zincirle: ECB'den sonraki aylar ECB tabanina cevrilir ({sonuc[12:]}, {not_})")
+ok(K.hicp_zincirle(ecb_h, [])[0] == ecb_h and "yetersiz" in K.hicp_zincirle(ecb_h, [])[1], "hicp_zincirle: ortak ay yoksa uzatilmaz")
+bozuk = [(d, v * (1.0 if d.month < 7 else 1.05)) for d, v in bbk_h]
+ok(K.hicp_zincirle(ecb_h, bozuk)[0] == ecb_h and "tutarsiz" in K.hicp_zincirle(ecb_h, bozuk)[1], "hicp_zincirle: oran tutarsizsa uzatilmaz (uydurma yok)")
+ok(K.hicp_zincirle(ecb_h, bbk_h[:12])[0] == ecb_h, "hicp_zincirle: Bundesbank ek ay icermiyorsa degismez")
+v1, n1 = K.hicp_uzat({"HICP_DE": list(ecb_h), "HICP_DE_BBK": bbk_h, "ESTR": [(dt.date(2026, 1, 2), 2.0)]})
+ok("HICP_DE_BBK" not in v1 and len(v1["HICP_DE"]) == 14 and "ESTR" in v1, "hicp_uzat: yardimci seri yazilacak veriden cikar, HICP_DE uzar")
+v2, n2 = K.hicp_uzat({"HICP_DE": list(ecb_h)})
+ok(v2["HICP_DE"] == ecb_h and "alinamadi" in n2, "hicp_uzat: Bundesbank alinamazsa ECB serisi aynen kalir")
+v3, n3 = K.hicp_uzat({"HICP_DE_BBK": bbk_h})
+ok("HICP_DE" not in v3 and n3 is None, "hicp_uzat: ECB yoksa bir sey uretilmez")
+ok(K.makul_mu("HICP_DE_BBK", 103.2) and not K.makul_mu("HICP_DE_BBK", 2.0), "makul_mu: Bundesbank endeksi")
 DSN = os.environ.get("EKRAN_TEST_DSN", "")
 if DSN:
     import psycopg2

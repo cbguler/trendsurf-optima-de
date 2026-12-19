@@ -21,6 +21,8 @@ SERILER = {
     "MEVDUAT_DE": ("Almanya hanehalki vadeli mevduat faizi, vade <=1 yil, yeni is (% yillik; ECB MFI)", ECB + "MIR/M.DE.B.L22.F.R.A.2250.EUR.N?startPeriod={bas}&format=csvdata", "ecb", "aylik"),
     "BUND2Y": ("2 yillik Alman devlet tahvili getirisi (% yillik; Bundesbank)", BBK + "BBSIS/D.I.ZAR.ZI.EUR.S1311.B.A604.R02XX.R.A.A._Z._Z.A?startPeriod={bas}&format=csv", "bbk", "gunluk"),
     "HICP_DE": ("HICP Almanya tuketici fiyat endeksi (2015=100; ECB ICP)", ECB + "ICP/M.DE.N.000000.4.INX?startPeriod={bas}&format=csvdata", "ecb", "aylik"),
+    # Yalniz HICP_DE'yi UZATMAK icin cekilir (yazilmaz): ECB ICP ve Eurostat Aralik 2025'te bitiyor, Bundesbank ayni HICP'yi (NSA, 2025=100) Kasim 2026'ya kadar yayinliyor.
+    "HICP_DE_BBK": ("HICP Almanya, Bundesbank BBDP1 mevsimsellikten arindirilmamis (2025=100; yalniz uzatma icin)", BBK + "BBDP1/M.DE.N.HVPI.C.A00000.I.A?startPeriod={bas}&format=csv", "bbk", "aylik"),
 }
 
 SEMA_SQL = """
@@ -91,9 +93,37 @@ AYRISTIRICI = {"ecb": ecb_ayristir, "bbk": bbk_ayristir}
 
 def makul_mu(seri, deger):
     """Bariz bozuk gozlemleri eler: faiz serileri -5..30 %, endeks 50..500."""
-    if seri == "HICP_DE":
+    if seri in ("HICP_DE", "HICP_DE_BBK"):
         return 50 <= deger <= 500
     return -5 <= deger <= 30
+
+
+def hicp_zincirle(ecb, bbk, en_cok_ortak=12, en_az_ortak=6, tolerans=0.002):
+    """ECB HICP'sinin son gozleminden SONRAKI aylari Bundesbank serisiyle uzatir. Iki seri ayni HICP'dir, yalniz taban farkli (ECB 2015=100, Bundesbank 2025=100):
+    son `en_cok_ortak` ortak ayin ECB/Bundesbank orani ortalamasi alinip Bundesbank degerleri ECB tabanina cevrilir. Oran tutarsizsa (en buyuk sapma > tolerans) ya da
+    ortak ay azsa UZATILMAZ. Dondurur ([(date, float)], not metni)."""
+    e, b = dict(ecb or []), dict(bbk or [])
+    ortak = sorted(d for d in e if d in b)[-en_cok_ortak:]
+    if len(ortak) < en_az_ortak:
+        return sorted(e.items()), f"uzatilmadi: ortak ay yetersiz ({len(ortak)})"
+    oranlar = [e[d] / b[d] for d in ortak]
+    ort = sum(oranlar) / len(oranlar)
+    if (max(oranlar) - min(oranlar)) / ort > tolerans:
+        return sorted(e.items()), f"uzatilmadi: ECB/Bundesbank orani tutarsiz ({min(oranlar):.5f}..{max(oranlar):.5f})"
+    son = max(e)
+    ek = [(d, round(v * ort, 4)) for d, v in sorted(b.items()) if d > son]
+    return sorted(e.items()) + ek, f"{len(ek)} ay Bundesbank ile uzatildi (oran {ort:.5f}, {len(ortak)} ortak aydan)"
+
+
+def hicp_uzat(veri):
+    """topla() ciktisindaki HICP_DE'yi Bundesbank ile uzatir; yardimci HICP_DE_BBK serisini cikarir (yazilmaz). Dondurur (veri, not metni ya da None)."""
+    bbk = veri.pop("HICP_DE_BBK", None)
+    if "HICP_DE" not in veri:
+        return veri, None
+    if not bbk:
+        return veri, "uzatilmadi: Bundesbank serisi alinamadi"
+    veri["HICP_DE"], not_ = hicp_zincirle(veri["HICP_DE"], bbk)
+    return veri, not_
 
 
 def getir(url, deneme=3, bekle=3):
@@ -147,10 +177,17 @@ def main():
     bas = tarih_oku(os.environ.get("BASLANGIC", "2025-01-01")) or dt.date(2025, 1, 1)
     print(f"Mod: {'YAZ' if yaz_modu else 'YALNIZ RAPOR'}; baslangic {bas}")
     veri, hata = topla(bas)
+    veri, hicp_not = hicp_uzat(veri)
     for seri, (ad, *_r) in SERILER.items():
+        if seri == "HICP_DE_BBK":
+            if "HICP_DE_BBK" in hata:
+                print(f"[UYARI] HICP_DE_BBK: {hata['HICP_DE_BBK']} (HICP_DE ECB'de bittigi yerde kalir)")
+            continue
         if seri in veri:
             g = veri[seri]
             print(f"[TAMAM] {seri}: {len(g)} gozlem, {g[0][0]} .. {g[-1][0]}, son deger {g[-1][1]}  ({ad})")
+            if seri == "HICP_DE" and hicp_not:
+                print(f"        HICP_DE: {hicp_not}")
         else:
             print(f"[HATA ] {seri}: {hata.get(seri)}  ({ad})")
     if not veri:
