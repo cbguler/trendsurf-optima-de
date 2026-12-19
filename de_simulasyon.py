@@ -55,6 +55,34 @@ class Veri:
     pass
 
 
+def bolunme_duzelt(fiyat, bolunmeler, esik=0.25):
+    """Kapanislar Yahoo'da bolunmeye gore duzeltilmis olarak yuklenir ama eski satirlar bolunme sonradan olunca duzeltilmemis kalabilir. bolunmeler: (instrument_id, d, pay, payda).
+    Bolunme gunundeki fiyat sicramasi bolunme oranina uyuyorsa (seri DUZELTILMEMIS) bolunme oncesi fiyatlar oranla carpilir, hacim bolunur. Sicrama yoksa (seri zaten duzeltilmis) dokunulmaz.
+    Dondurur (duzeltilmis DataFrame, [(instrument_id, d, oran)])."""
+    f = fiyat.copy()
+    f["d"] = pd.to_datetime(f["d"])
+    uygulanan = []
+    for iid, d, pay, payda in bolunmeler:
+        if not (pay and payda) or pay <= 0 or payda <= 0 or abs(math.log(pay / payda)) < 0.1:
+            continue
+        d = pd.Timestamp(d)
+        m = f["instrument_id"] == iid
+        once = f[m & (f["d"] < d)]
+        sonra = f[m & (f["d"] >= d)]
+        if once.empty or sonra.empty:
+            continue
+        c0 = float(once.sort_values("d")["close"].iloc[-1])
+        c1 = float(sonra.sort_values("d")["close"].iloc[0])
+        beklenen = payda / pay                  # fiyat bu kadar carpilir (60:1 bolunmede 1/60)
+        if c0 > 0 and abs(c1 / c0 - beklenen) / beklenen < esik:
+            sel = m & (f["d"] < d)
+            f.loc[sel, "close"] = f.loc[sel, "close"] * beklenen
+            if "volume" in f.columns:
+                f.loc[sel, "volume"] = f.loc[sel, "volume"] / beklenen
+            uygulanan.append((int(iid), d.date(), pay / payda))
+    return f, uygulanan
+
+
 def veri_hazirla(fiyat, meta, onceki_gun=None):
     """fiyat: uzun DataFrame (instrument_id, d, close, volume); meta: instrument_id, mnemonic, name, instrument_type, product_group_desc, currency, guvenilir.
     onceki_gun: {instrument_id: fiyat tablosundaki ilk gunden onceki kapanis sayisi}. Kategorisi olmayan (optimizasyona girmeyen) enstrumanlar atilir.

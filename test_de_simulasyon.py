@@ -78,6 +78,21 @@ ok(wv[0] + wv[3] > 0.5, "agirliklar min_varyans: dusuk oynakliga agirlik")
 wr = SM.agirliklar("risk_paritesi", gt, None)
 ok(wr[0] > wr[5], "agirliklar risk_paritesi: dusuk oynakliga daha cok agirlik")
 
+
+# bolunme duzeltmesi
+_g = pd.bdate_range("2024-01-01", periods=10)
+_f = pd.DataFrame({"instrument_id": 1, "d": _g, "close": [600, 600, 600, 600, 600, 10, 10, 10, 10, 10], "volume": 100.0})       # 60:1 bolunme, seri DUZELTILMEMIS
+_d, _u = SM.bolunme_duzelt(_f, [(1, _g[5].date(), 60.0, 1.0)])
+ok(len(_u) == 1 and abs(_d["close"].iloc[0] - 10.0) < 1e-9 and abs(_d["close"].iloc[9] - 10.0) < 1e-9 and abs(_d["volume"].iloc[0] - 6000.0) < 1e-6, "bolunme_duzelt: duzeltilmemis seri oranla duzeltilir (fiyat 10, hacim x60)")
+_f2 = pd.DataFrame({"instrument_id": 1, "d": _g, "close": [10.0] * 10, "volume": 100.0})
+_d2, _u2 = SM.bolunme_duzelt(_f2, [(1, _g[5].date(), 60.0, 1.0)])
+ok(_u2 == [] and (_d2["close"] == 10.0).all(), "bolunme_duzelt: zaten duzeltilmis seriye dokunulmaz")
+_f3 = pd.DataFrame({"instrument_id": 1, "d": _g, "close": [10, 10, 10, 10, 10, 60, 60, 60, 60, 60.0], "volume": 100.0})            # 1:6 ters bolunme
+_d3, _u3 = SM.bolunme_duzelt(_f3, [(1, _g[5].date(), 1.0, 6.0)])
+ok(len(_u3) == 1 and abs(_d3["close"].iloc[0] - 60.0) < 1e-9, "bolunme_duzelt: ters bolunme (1:6) duzeltilmemis seride")
+_d4, _u4 = SM.bolunme_duzelt(_f, [(1, _g[5].date(), 1.0106, 1.0)])
+ok(_u4 == [] and (_d4["close"] == _f["close"]).all(), "bolunme_duzelt: oran ~1 (dagitim kaydi) yok sayilir")
+
 DSN = os.environ.get("EKRAN_TEST_DSN", "")
 if DSN:
     import de_auth as A

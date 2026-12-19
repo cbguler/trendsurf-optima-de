@@ -53,6 +53,8 @@ def veri_oku():
     print(f"evren: {len(ids)} kategorili enstruman", flush=True)
     cur.execute("select instrument_id, count(*) from prices where d < %s and instrument_id = any(%s) group by 1", (VERI_BASI, ids))
     onceki = {int(i): int(n) for i, n in cur.fetchall()}
+    cur.execute("select instrument_id, d, numerator::float8, denominator::float8 from corporate_actions where kind = 'split' and d >= %s and instrument_id = any(%s)", (VERI_BASI, ids))
+    bolunme = [(int(a), b, c, d_) for a, b, c, d_ in cur.fetchall()]
     cur2 = conn.cursor(name="sim_fiyat")
     cur2.itersize = 200000
     cur2.execute("select instrument_id, d, close::float8, volume::float8 from prices where d >= %s and instrument_id = any(%s) and close > 0", (VERI_BASI, ids))
@@ -65,7 +67,9 @@ def veri_oku():
     fiyat = pd.concat(parcalar, ignore_index=True)
     conn.close()
     print(f"fiyat: {len(fiyat)} satir, {fiyat['d'].min()} - {fiyat['d'].max()}", flush=True)
-    return fiyat, meta, onceki
+    fiyat, duz = SM.bolunme_duzelt(fiyat, bolunme)
+    print(f"bolunme: {len(bolunme)} kayit, {len(duz)} tanesinde seri duzeltilmemisti ve oranla duzeltildi: {duz[:40]}", flush=True)
+    return fiyat, meta, onceki, len(bolunme), len(duz)
 
 
 def tablo(basliklar, satirlar):
@@ -104,7 +108,17 @@ def donem_raporu(etiket, ad, bas, bit, sonuc, ref, v):
     m.append(tablo(["Yöntem", "Simülasyon toplamı", "Muhasebe toplamı (nakit + açık pozisyon)", "Fark", "Kayıtlı satış", "Gerçekleşmiş net K/Z", "Açık pozisyon"], satir))
     en_fark = max(abs(t["fark"]) for _, t, _ in sonuc.values())
     m.append(f"Tüm alım, satış ve sermaye hareketleri Portföyüm'ün muhasebe modülü kodu (ekle / sat / sermaye_ekle) ile kaydedildi. En büyük fark {tr(en_fark)} EUR: " + ("muhasebe ile simülasyon örtüşüyor.\n" if en_fark < 0.05 else "DİKKAT: tutarsızlık var, incelenmeli.\n"))
-    m += ["## 6. Varsayımlar ve sınırlar", "",
+    m += ["## 6. Dönem sonu açık pozisyonlar ve tek işlem katkıları", ""]
+    satir6 = []
+    for y, (s, t, o) in sirali:
+        acik = ", ".join(f"{v.ticker[v.kolon[i]]} ({v.kat[v.kolon[i]]})" for i in s["son"]["acik"]) or "-"
+        kapali = [(x["fiyat"] / x["alis_fiyat"] - 1.0) * 100.0 for x in s["islemler"] if x["yon"] == "SAT"]
+        iyi = max((x for x in s["islemler"] if x["yon"] == "SAT"), key=lambda x: x["fiyat"] / x["alis_fiyat"], default=None)
+        kotu = min((x for x in s["islemler"] if x["yon"] == "SAT"), key=lambda x: x["fiyat"] / x["alis_fiyat"], default=None)
+        f = lambda x: "-" if x is None else f"{v.ticker[v.kolon[x['iid']]]} {tarih(x['alis_gun'])}-{tarih(x['gun'])} {tr((x['fiyat'] / x['alis_fiyat'] - 1) * 100)}%"
+        satir6.append([SM.YONTEMLER[y], acik, f(iyi), f(kotu)])
+    m.append(tablo(["Yöntem", "Dönem sonunda tutulanlar", "En iyi kapanan işlem", "En kötü kapanan işlem"], satir6))
+    m += ["## 7. Varsayımlar ve sınırlar", "",
           "- Her gün değerlendirme: alınan varlık, alıştan sonraki zirve kapanışından %2 düşünce o günün kapanışından satılır; ardından bekleme yok, ayrı yeniden alım kuralı yok (aynı gün satılan aynı gün alınmaz).",
           "- Satış bedeli: hisse, ETF, ETC, tahvil ve nakit ETF için 2 iş günü sonra kullanılabilir; kripto ve döviz için aynı gün. Takas bekleyen para yeni alımda kullanılmaz. (Portföyüm muhasebe modülü takas gecikmesini modellemez; satış işlem gününe yazılır, toplam değere bekleyen bedel de dahildir.)",
           "- Komisyon ve vergi yok (sonraki adımda eklenecek); sık al-sat nedeniyle gerçek sonuçlar bu rakamlardan düşük olur.",
@@ -113,7 +127,8 @@ def donem_raporu(etiket, ad, bas, bit, sonuc, ref, v):
           "- Evren: bugün listelenmiş, EUR işlem gören ve kategorisi olan enstrümanlar; sonradan listeden çıkanlar yok (sağkalım yanlılığı, sonuçları iyimser yapar). Hissede 'güvenilir' bayrağı bugünkü değerleme verisinden alındı.",
           "- Her dönem 1.000 EUR ile sıfırdan başlar; dönem sonunda açık pozisyonlar o günün kapanışıyla değerlenir (zorla satılmaz).",
           "- Klasik yöntemler (eşit ağırlık, minimum varyans, risk paritesi, maksimum Sharpe) Trend-Risk havuzunun en iyi 20'si üzerinde 60 günlük kovaryansla ağırlık bulur, en yüksek 5 ağırlık alınır, tek varlık en çok %40. Beklenen getiri olarak 3 aylık getiri x 4 kullanıldı.",
-          "- Tek bir 6 aylık dönem istatistiksel olarak sınırlı kanıttır; yöntemler arası farkların bir kısmı şans olabilir.", ""]
+          "- Tek bir 6 aylık dönem istatistiksel olarak sınırlı kanıttır; yöntemler arası farkların bir kısmı şans olabilir.",
+          "- Fiyatlar Yahoo'da bölünmeye göre düzeltilmiş, temettüye göre düzeltilmemiş kapanışlardır (temettü getiriye dahil değil). Bölünme sonrası düzeltilmemiş kalan seri parçaları kayıtlı bölünme oranıyla düzeltildi.", ""]
     return "\n".join(m)
 
 
@@ -150,7 +165,7 @@ def main():
     yontemler = [y for y in SM.YONTEMLER if not os.environ.get("SIM_YONTEMLER") or y in os.environ["SIM_YONTEMLER"].split(",")]
     donemler = [d for d in DONEMLER if not secilen or d[0] in secilen]
     t0 = time.time()
-    fiyat, meta, onceki = veri_oku()
+    fiyat, meta, onceki, n_bol, n_duz = veri_oku()
     v = SM.veri_hazirla(fiyat, meta, onceki)
     del fiyat
     print(f"takvim: {len(v.dates)} gun, {len(v.ids)} enstruman, {time.time() - t0:.0f} sn", flush=True)
