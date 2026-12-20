@@ -1582,12 +1582,8 @@ def sayfa_sim():
     c4, c5, c6 = st.columns(3)
     risk = c4.select_slider(t("bud_risk"), options=list(O.RISK_AGIRLIK), value="Orta", format_func=lambda k: t("risk_" + k), key="sim_risk")
     mv = c5.slider(t("bud_max"), min_value=2, max_value=30, value=5, step=1, key="sim_mv")
-    stop_sec = c6.selectbox(t("sim_f_stop"), ["2", "5", "8", "10", "none", "custom"], index=0, key="sim_stop",
-                            format_func=lambda k: t("sim_stop_none") if k == "none" else t("sim_stop_custom") if k == "custom" else f"%{k}")
-    if stop_sec == "custom":
-        stop_ozel = c6.number_input(t("sim_f_stop_custom"), min_value=0.5, max_value=50.0, value=3.0, step=0.5, key="sim_stop_ozel")
-    else:
-        stop_ozel = 3.0
+    stop_yok = c6.checkbox(t("sim_stop_none"), value=False, key="sim_stop_yok")
+    stop_yuzde = c6.number_input(t("sim_f_stop"), min_value=0.1, max_value=50.0, value=2.0, step=0.1, format="%.2f", key="sim_stop", disabled=stop_yok)
     st.markdown("**" + t("sim_f_types") + "**")
     kolonlar = st.columns(4)
     turler = [k for i, k in enumerate(O.KATEGORILER) if kolonlar[i % 4].checkbox(t("cat_" + k), value=True, key="sim_t_" + k)]
@@ -1613,7 +1609,7 @@ def sayfa_sim():
         elif not turler:
             st.error(t("sim_err_types"))
         else:
-            stop = None if stop_sec == "none" else (stop_ozel if stop_sec == "custom" else float(stop_sec)) / 100.0
+            stop = None if stop_yok else float(stop_yuzde) / 100.0
             ayar = {"stop": stop, "max_varlik": int(mv), "risk": risk, "turler": set(turler), "ciro_esik": 100000.0 if liq else None, "gecikme": 1 if gec else 0, "bekleme": int(bek)}
             st.session_state["sim_sonuc"] = sim_calistir(bas, bit, float(sermaye), ayar, [y for y in O.STRATEJILER if y in yontemler])
     res = st.session_state.get("sim_sonuc")

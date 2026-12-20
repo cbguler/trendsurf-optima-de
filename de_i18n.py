@@ -181,7 +181,7 @@ _M = {
     "sim_f_start": ("Başlangıç tarihi", "Startdatum", "Start date"),
     "sim_f_end": ("Bitiş tarihi", "Enddatum", "End date"),
     "sim_f_capital": ("Başlangıç sermayesi (EUR)", "Startkapital (EUR)", "Starting capital (EUR)"),
-    "sim_f_stop": ("Stop (alıştan sonraki zirveden düşüş)", "Stopp (Rückgang vom Hoch seit Kauf)", "Stop (drop from peak since purchase)"),
+    "sim_f_stop": ("Stop (alıştan sonraki zirveden düşüş, %)", "Stopp (Rückgang vom Hoch seit Kauf, %)", "Stop (drop from peak since purchase, %)"),
     "sim_stop_none": ("Stopsuz", "Ohne Stopp", "No stop"),
     "sim_stop_custom": ('Kullanıcı Tanımlı', 'Benutzerdefiniert', 'User defined'),
     "sim_f_stop_custom": ('Kullanıcı Tanımlı stop yüzdesi', 'Benutzerdefinierter Stopp in %', 'User-defined stop %'),

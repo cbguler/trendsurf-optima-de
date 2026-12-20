@@ -810,7 +810,7 @@ ok(any(I.t("sim_err_types", "tr") in e.value for e in at.error), "simulasyon: tu
 for _k in _O2.KATEGORILER:
     at.checkbox(key="sim_t_" + _k).check()
 at.number_input(key="sim_ser").set_value(2500.0); at.slider(key="sim_mv").set_value(4)
-at.selectbox(key="sim_stop").set_value("5")
+at.number_input(key="sim_stop").set_value(5.0)
 [b for b in at.button if b.label == I.t("sim_run", "tr")][0].click().run()
 ok(not at.exception and any("Tamamlandı" in x.value for x in at.success), f"simulasyon: calisti ({[x.value[:60] for x in at.success]}, {[e.value[:80] for e in at.error]})")
 _sd = [d.value for d in at.dataframe]
@@ -826,12 +826,11 @@ ok(any(I.t("sim_notes", "tr") in c.value for c in at.caption), "simulasyon: vars
 ok(any(x.value == "Bütçe Dağılım Stratejileri Simülasyonu" for x in at.title), "simulasyon: sayfa basligi")
 ok(len(at.multiselect) == 0 and len([c for c in at.checkbox if c.key.startswith("sim_t_")]) == len(_O2.KATEGORILER) and len([c for c in at.checkbox if c.key.startswith("sim_y_")]) == len(_O2.STRATEJILER), "simulasyon: varlik turleri ve yontemler onay kutusu")
 ok(len([e for e in at.expander if I.t("sim_adv", "tr") in e.label]) == 1, "simulasyon: gelismis ayarlar kapali bolumde")
-ok(not any(x.key == "sim_stop_ozel" for x in at.number_input), "simulasyon: kullanici tanimli stop kutusu yalniz secilince gorunur")
-at.selectbox(key="sim_stop").set_value("custom").run()
-ok(any(x.key == "sim_stop_ozel" and x.label == I.t("sim_f_stop_custom", "tr") for x in at.number_input) and I.t("sim_f_stop_custom", "tr").startswith("Kullanıcı Tanımlı"), "simulasyon: Kullanici Tanimli stop kutusu secilince gorunur")
-at.number_input(key="sim_stop_ozel").set_value(4.0)
+ok(not any(x.key == "sim_stop_ozel" for x in at.number_input) and not any(x.key == "sim_stop" for x in at.selectbox), "simulasyon: stop secenek listesi yok, dogrudan rakam girilir")
+ok(any(x.key == "sim_stop" and x.label == I.t("sim_f_stop", "tr") for x in at.number_input) and any(x.key == "sim_stop_yok" for x in at.checkbox), "simulasyon: stop yuzdesi dogrudan yazilir, 'Stopsuz' onay kutusu var")
+at.number_input(key="sim_stop").set_value(1.0)
 [b for b in at.button if b.label == I.t("sim_run", "tr")][0].click().run()
-ok(not at.exception and any("Tamamlandı" in x.value for x in at.success), "simulasyon: kullanici tanimli stop (%4) ile calisti")
+ok(not at.exception and any("Tamamlandı" in x.value for x in at.success), "simulasyon: yazilan stop (%1) ile calisti")
 at.selectbox(key="sim_islem_sec").set_value("trend_risk").run()
 ok(not at.exception, "simulasyon: islem listesi yontem degisince guncellenir")
 # yonetici olmayan kullanici simulasyonu gormez
