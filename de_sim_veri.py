@@ -8,6 +8,7 @@ Tam gecmisi belleğe almamak icin (Streamlit Cloud bellek siniri) yalniz istenen
 Dondurur (v, g, msci_iid, bilgi): v = de_simulasyon.Veri, g = gostergeler, bilgi = {'fiyat_satir', 'enstruman', 'on_ciro'}."""
 import datetime as dt
 
+import numpy as np
 import pandas as pd
 
 import de_gunici as GI
@@ -17,6 +18,31 @@ import de_simulasyon as SM
 ISINMA_GUN = 430           # 300 islem gunu ~ 420 takvim gunu
 ON_CIRO = 2_000.0          # bugunku 20 gunluk ort. ciro (EUR) bunun altindaki varliklar yuklenmez (doviz haric)
 ISIN_MSCI = "IE00B4L5Y983"
+
+
+def fiyat_parcalari(conn, bas_yukle, bit, ids, grup=300):
+    """Fiyatlari enstruman basina dizi olarak ceker (agdan veri cikisini azaltir: Neon ucretsiz planda aylik 5 GB sinirli).
+    Satir tabanli sorguya gore kabaca 3 kat az bayt: enstruman kimligi ve satir basliklari tekrarlanmaz, tarih gun farki (tam sayi) olarak gelir,
+    kapanis real (kisa metin) olarak okunur ve float32 uzerinden float64'e cevrilir (veritabanindaki real::float8 donusumuyle birebir ayni deger).
+    Dondurur [DataFrame(instrument_id, d, close, volume)]."""
+    cur = conn.cursor(name="sim_uyg_fiyat")
+    cur.itersize = grup
+    cur.execute("select instrument_id, array_agg((d - %s::date)::int order by d), array_agg(close order by d), array_agg(volume order by d) "
+                "from prices where d >= %s and d <= %s and instrument_id = any(%s) and close > 0 group by instrument_id", (bas_yukle, bas_yukle, bit, ids))
+    taban = np.datetime64(bas_yukle, "D")
+    parcalar = []
+    while True:
+        k = cur.fetchmany(grup)
+        if not k:
+            break
+        for iid, gunler, kapanis, hacim in k:
+            n = len(gunler)
+            parcalar.append(pd.DataFrame({"instrument_id": np.full(n, int(iid), dtype=np.int64),
+                                          "d": taban + np.asarray(gunler, dtype="timedelta64[D]"),
+                                          "close": np.asarray(kapanis, dtype=np.float32).astype(np.float64),
+                                          "volume": np.array([np.nan if x is None else x for x in hacim], dtype=np.float64)}))
+    cur.close()
+    return parcalar
 
 
 def yukle(url, bas, bit, turler=None, on_ciro=ON_CIRO):
@@ -52,15 +78,7 @@ def yukle(url, bas, bit, turler=None, on_ciro=ON_CIRO):
         onceki = {int(i): int(n) for i, n in cur.fetchall()}
         cur.execute("select instrument_id, d, numerator::float8, denominator::float8 from corporate_actions where kind = 'split' and d >= %s and instrument_id = any(%s)", (bas_yukle, ids))
         bolunme = [(int(a), b, c, d_) for a, b, c, d_ in cur.fetchall()]
-        cur2 = conn.cursor(name="sim_uyg_fiyat")
-        cur2.itersize = 200000
-        cur2.execute("select instrument_id, d, close::float8, volume::float8 from prices where d >= %s and d <= %s and instrument_id = any(%s) and close > 0", (bas_yukle, bit, ids))
-        parcalar = []
-        while True:
-            k = cur2.fetchmany(200000)
-            if not k:
-                break
-            parcalar.append(pd.DataFrame(k, columns=["instrument_id", "d", "close", "volume"]))
+        parcalar = fiyat_parcalari(conn, bas_yukle, bit, ids)
         try:
             gunici = GI.oku(cur, ids, bas, bit)      # tablo yoksa bos liste; gun ici veri yoksa motor kapanis mantigina doner
         except Exception:

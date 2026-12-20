@@ -1579,11 +1579,11 @@ def sayfa_sim():
     bas = c1.date_input(t("sim_f_start"), value=son - dt.timedelta(days=182), max_value=son, key="sim_bas")
     bit = c2.date_input(t("sim_f_end"), value=son, max_value=son, key="sim_bit")
     sermaye = c3.number_input(t("sim_f_capital"), min_value=100.0, max_value=10_000_000.0, value=1000.0, step=100.0, key="sim_ser")
-    c4, c5, c6 = st.columns(3)
+    c4, c5, c6, c7 = st.columns([1.2, 1.2, 0.8, 1.2], vertical_alignment="bottom")      # dar kaydiricilar; Stopsuz kutusu stop yuzdesinin solunda, dort oge yan yana
     risk = c4.select_slider(t("bud_risk"), options=list(O.RISK_AGIRLIK), value="Orta", format_func=lambda k: t("risk_" + k), key="sim_risk")
     mv = c5.slider(t("bud_max"), min_value=2, max_value=30, value=5, step=1, key="sim_mv")
     stop_yok = c6.checkbox(t("sim_stop_none"), value=False, key="sim_stop_yok")
-    stop_yuzde = c6.number_input(t("sim_f_stop"), min_value=0.1, max_value=50.0, value=2.0, step=0.1, format="%.2f", key="sim_stop", disabled=stop_yok)
+    stop_yuzde = c7.number_input(t("sim_f_stop"), min_value=0.1, max_value=50.0, value=2.0, step=0.1, format="%.2f", key="sim_stop", disabled=stop_yok)
     st.markdown("**" + t("sim_f_types") + "**")
     kolonlar = st.columns(4)
     turler = [k for i, k in enumerate(O.KATEGORILER) if kolonlar[i % 4].checkbox(t("cat_" + k), value=True, key="sim_t_" + k)]
