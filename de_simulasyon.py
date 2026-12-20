@@ -6,7 +6,10 @@ kapanisindan); satis bedeli takas suresi dolunca (hisse/ETF/ETC/tahvil/nakit ETF
 olduysa ayni gun yeni varlik alinabilir. TUM alim/satim/sermaye hareketleri Portfoyum'un muhasebe modulu (de_portfoy: ekle / sat / sermaye_ekle) ile kaydedilir.
 Secimler (kullanici onayi 19.12.2026): Orta risk profili, en fazla 5 varlik, komisyon ve vergi YOK (sonraki adimda), 8 yontem.
 Yorumlar / varsayimlar (raporda da belirtilir):
-  * Karar ve islem ayni gunun kapanisiyla yapilir (sonraki gun acilisi/kapanisi kullanilmaz).
+  * ALIM KURALI (kullanici, 20.12.2026): alinan varlik zirvesinden belirlenen yuzde kadar dusunce otomatik satilir; satistan elde edilen tutar (takas dolunca) ile 'Onerilen Dagilim'
+    listesinin en ustundeki (elde olmayan) varlik satin alinir; dongu boyle surer. Ilk gun sermaye yontemin agirliklariyla bolunur. Nakit, satis bedeli kadar degil KULLANILABILIR TUTAR kadar
+    harcanir (tam adet yuvarlamasindan artan nakit sonraki alima eklenir).
+  * Stop gunun kapanis fiyatiyla denetlenir ve o kapanistan satilir (gun ici en yuksek/dusuk verisi yok).
   * Gostergeler (Ret3M, volatilite, MA20, SMA60) her gun YALNIZ o gune kadarki fiyatlardan hesaplanir. Optima skoru tarihsel olarak yalniz fiyattan (temel veri YOK) ve haftada
     bir hesaplanir; gunler arasi son hesaplanan skor kullanilir.
   * Evren: bugun listelenmis enstrumanlar (sonradan listeden cikanlar yok -> sagkalim yanliligi); hissede 'guvenilir' bayragi bugunku degerleme verisinden.
@@ -332,17 +335,33 @@ def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=Non
         son_satis[iid] = i
         del pozlar[iid]
 
-    def al(iid, w, toplam, i, gun):
+    def al(iid, tutar, i, gun):
         j = v.kolon[iid]
         fiyat = float(v.C[i, j])
-        tutar = min(w * toplam, st["hazir"])
+        tutar = min(tutar, st["hazir"])
         adet = math.floor(tutar / fiyat * 1e8) / 1e8 if v.kat[j] in O.KESIRLI else float(int(tutar / fiyat))
         if adet <= 0 or adet * fiyat > st["hazir"] + 1e-9:
-            return
+            return False
         satir = PF.ekle(url, uid, iid, adet, fiyat, gun, not_=yontem) if kayit else None
         st["hazir"] -= adet * fiyat
         pozlar[iid] = {"satir": satir, "adet": adet, "maliyet": fiyat, "tepe": fiyat, "alis_gun": gun}
         islemler.append({"gun": gun, "yon": "AL", "iid": iid, "adet": adet, "fiyat": fiyat})
+        return True
+
+    def al_toplu(adaylar, i, gun):
+        """Kullanilabilir nakit (satis bedelleri, takasi dolanlar ve onceki alimlardan artan tutar) bos yerlere, 'Onerilen Dagilim' listesinin en ustundeki varliklardan baslayarak
+        harcanir. Bos yer birse tum nakit listedeki ilk (zaten elde olmayan) varliga gider; birden cok bos yer varsa nakit, yontemin agirliklariyla orantili bolunur
+        (ilk gun: sermaye yontemin agirliklariyla bolunur). Tam adetli bir varligin fiyati payina yetmiyorsa o atlanir, listede siradaki denenir."""
+        sira = list(adaylar)
+        bos = mv - len(pozlar)
+        while bos > 0 and sira and st["hazir"] >= MIN_NAKIT:
+            grup, sira = sira[:bos], sira[bos:]
+            nakit = st["hazir"]
+            agirlik = sum(w for _, w in grup)
+            for iid, w in grup:
+                pay = nakit * (w / agirlik if agirlik > 0 else 1.0 / len(grup))
+                if al(iid, pay, i, gun):
+                    bos -= 1
 
     def deger_hesapla(i):
         d = sum(p["adet"] * float(v.C[i, v.kolon[iid]]) for iid, p in pozlar.items())
@@ -362,13 +381,9 @@ def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=Non
                     bek_sat.remove(iid)
                 elif iid not in pozlar:
                     bek_sat.remove(iid)
-            toplam_dun = deger_hesapla(i)
-            for iid, w in bek_al:
-                if iid in pozlar or iid in satilan or not v.obs[i, v.kolon[iid]] or len(pozlar) >= mv:
-                    continue
-                if bekleme and i - son_satis.get(iid, -10 ** 9) < bekleme:
-                    continue
-                al(iid, w, toplam_dun, i, gun)
+            adaylar = [(iid, w) for iid, w in bek_al
+                       if iid not in pozlar and iid not in satilan and v.obs[i, v.kolon[iid]] and not (bekleme and i - son_satis.get(iid, -10 ** 9) < bekleme)]
+            al_toplu(adaylar, i, gun)
             bek_al = []
         for iid, p in list(pozlar.items()):
             j = v.kolon[iid]
@@ -389,10 +404,9 @@ def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=Non
             hedefler = [(iid, w) for iid, w in hedef_sec(v, g, sk, i, toplam, yontem, esik, mv, risk, turler)
                         if iid not in pozlar and iid not in satilan and not (bekleme and i - son_satis.get(iid, -10 ** 9) < bekleme)]
             if gecikme:
-                bek_al = hedefler[:bos]
+                bek_al = hedefler
             else:
-                for iid, w in hedefler[:bos]:
-                    al(iid, w, toplam, i, gun)
+                al_toplu(hedefler, i, gun)
                 toplam = deger_hesapla(i)
         egri[v.dates[i]] = toplam
         if gun_sonu is not None:

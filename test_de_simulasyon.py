@@ -121,6 +121,37 @@ ok(_ih8 == 0, f"stop %8: her satis zirveden en az %8 dususte ({_ih8} ihlal)")
 for _mv in (2, 3):
     _r = SM.simule_et(v, g, sk, "maks_sharpe", bas, bit, None, None, secenek={"max_varlik": _mv})
     ok(_acik_sayisi(_r) <= _mv and _r["islemler"], f"max_varlik={_mv}: ayni anda en fazla {_mv} varlik ({_acik_sayisi(_r)})")
+# Alim kurali (Bahri, 20.12.2026): stop satisindan gelen tutarla 'Onerilen Dagilim' listesinin en ustundeki varlik alinir.
+# Tek bos yer varken alim gununde kullanilabilir nakit, alinan varligin bir adet fiyatindan az kalana kadar harcanir (tum nakit o varliga gider).
+def _tek_yer_testi(yontem, secenek=None):
+    onceki = {"hazir": 0.0, "bekleyen": []}
+    kayit_ = []
+    sec_ = dict(secenek or {})
+    mv_ = int(sec_.get("max_varlik", SM.MAX_VARLIK))
+
+    def gs(i, gun, d):
+        nonlocal onceki
+        al_ = [x for x in d["islemler"] if x["gun"] == gun and x["yon"] == "AL"]
+        sat_ = [x for x in d["islemler"] if x["gun"] == gun and x["yon"] == "SAT"]
+        if al_ and len(al_) == 1 and i > 0:
+            nakit_once = onceki["hazir"] + sum(a for (z, a) in onceki["bekleyen"] if z <= i) + sum(x["adet"] * x["fiyat"] for x in sat_ if v.kat[v.kolon[x["iid"]]] in SM.ANLIK_TAKAS)
+            acik_once = len(d["pozlar"]) - 1
+            if acik_once == mv_ - 1 and nakit_once >= SM.MIN_NAKIT:
+                x = al_[0]
+                kalan = nakit_once - x["adet"] * x["fiyat"]
+                kayit_.append((kalan, x["fiyat"], v.kat[v.kolon[x["iid"]]]))
+        onceki = {"hazir": d["hazir"], "bekleyen": list(d["bekleyen"])}
+    SM.simule_et(v, g, sk, yontem, bas, bit, None, None, secenek=sec_, gun_sonu=gs)
+    return kayit_
+
+
+_toplam_tek, _ihlal_tek = 0, []
+for _y in SM.YONTEMLER:
+    for _kalan, _fy, _kt in _tek_yer_testi(_y):
+        _toplam_tek += 1
+        if not (_kalan < _fy + 1e-6 or (_kt in O.KESIRLI and _kalan < 0.01)):
+            _ihlal_tek.append((_y, round(_kalan, 2), round(_fy, 2)))
+ok(_toplam_tek >= 5 and not _ihlal_tek, f"tek bos yer: tum kullanilabilir nakit listenin ustundeki varliga gider ({_toplam_tek} alim, ihlal: {_ihlal_tek[:3]})")
 _kr = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"turler": {"Hisse"}})
 _kat_al = {v.kat[v.kolon[x["iid"]]] for x in _kr["islemler"] if x["yon"] == "AL"}
 ok(_kat_al == {"Hisse"}, f"turler={{Hisse}}: yalniz hisse alinir ({_kat_al})")

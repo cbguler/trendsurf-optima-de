@@ -1633,7 +1633,7 @@ def sim_goster(res):
         fig.add_trace(go.Scatter(x=r.index, y=r.values, mode="lines", name=t("sim_ref"), line=dict(width=2.5, color="#6b7280", dash="dash"),
                                  hovertemplate="<b>" + t("sim_ref") + "</b>: %{y:,.2f} EUR<br>%{x|%d.%m.%Y}<extra></extra>"))
     fig.add_hline(y=sermaye, line_width=1, line_color="rgba(120,120,120,0.4)")
-    fig.update_layout(template="plotly_white", height=460, margin=dict(l=10, r=10, t=10, b=10), hovermode="x unified", legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+    fig.update_layout(template="plotly_white", height=460, margin=dict(l=10, r=10, t=10, b=10), hovermode="closest", hoverdistance=30, hoverlabel=dict(namelength=-1), legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                       yaxis=dict(title=t("sim_chart"), gridcolor="rgba(120,120,120,0.15)"), xaxis=dict(gridcolor="rgba(120,120,120,0.08)"), plot_bgcolor="white", paper_bgcolor="white",
                       separators=",." if L != "en" else ".,")
     st.plotly_chart(fig, width="stretch", key="fig_sim")
