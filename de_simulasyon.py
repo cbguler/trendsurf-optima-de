@@ -9,7 +9,9 @@ Yorumlar / varsayimlar (raporda da belirtilir):
   * ALIM KURALI (kullanici, 20.12.2026): alinan varlik zirvesinden belirlenen yuzde kadar dusunce otomatik satilir; satistan elde edilen tutar (takas dolunca) ile 'Onerilen Dagilim'
     listesinin en ustundeki (elde olmayan) varlik satin alinir; dongu boyle surer. Ilk gun sermaye yontemin agirliklariyla bolunur. Nakit, satis bedeli kadar degil KULLANILABILIR TUTAR kadar
     harcanir (tam adet yuvarlamasindan artan nakit sonraki alima eklenir).
-  * Stop gunun kapanis fiyatiyla denetlenir ve o kapanistan satilir (gun ici en yuksek/dusuk verisi yok).
+  * STOP FIYATI (kullanici, 20.12.2026): varlik esigin (zirve x (1 - stop)) altina dustugu anda esik fiyatindan satilir, kapanis fiyatindan degil. Veritabaninda gun ici en
+    yuksek/dusuk YOK (yalniz kapanis ve hacim): kapanisi esigin altinda olan ilk gun esik fiyatindan satilir; gun icinde esigi gecip kapanisi ustte kalan dususler gorulmez, bosluk
+    (gap) acilislari esik fiyatindan satilmis sayilir (iyimser). Zirve en yuksek KAPANIS'tir. Gecikmeli secenekte (ertesi gun) satis ertesi gunun kapanisindandir.
   * Gostergeler (Ret3M, volatilite, MA20, SMA60) her gun YALNIZ o gune kadarki fiyatlardan hesaplanir. Optima skoru tarihsel olarak yalniz fiyattan (temel veri YOK) ve haftada
     bir hesaplanir; gunler arasi son hesaplanan skor kullanilir.
   * Evren: bugun listelenmis enstrumanlar (sonradan listeden cikanlar yok -> sagkalim yanliligi); hissede 'guvenilir' bayragi bugunku degerleme verisinden.
@@ -318,10 +320,10 @@ def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=Non
     son_satis = {}
     bek_sat, bek_al = [], []
 
-    def sat(iid, i, gun):
+    def sat(iid, i, gun, fiyat=None):
         p = pozlar[iid]
         j = v.kolon[iid]
-        fiyat = float(v.C[i, j])
+        fiyat = float(v.C[i, j]) if fiyat is None else float(fiyat)     # fiyat verilirse (stop fiyati) o fiyattan, yoksa gunun kapanisindan
         if kayit:
             r = PF.sat(url, uid, p["satir"], p["adet"], fiyat, gun, 0.0, 0.0, f"stop %{stop * 100:g}", kimlik={"mnemonic": v.ticker[j], "name": v.ad[j], "tur": v.tur[j]})
             if not r.get("ok"):
@@ -394,7 +396,7 @@ def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=Non
                 if gecikme:
                     bek_sat.append(iid)
                 else:
-                    sat(iid, i, gun)
+                    sat(iid, i, gun, (1.0 - stop) * p["tepe"])      # otomatik stop: esik fiyatindan satilir (kapanis esigin altindaysa); gun ici veri yok
                     satilan.add(iid)
             else:
                 p["tepe"] = max(p["tepe"], fiyat)

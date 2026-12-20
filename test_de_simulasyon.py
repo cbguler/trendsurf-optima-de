@@ -118,6 +118,16 @@ for x in _s8["islemler"]:
         if not x["fiyat"] <= 0.92 * np.nanmax(v.C[a_:b_, j]) + 1e-9:
             _ih8 += 1
 ok(_ih8 == 0, f"stop %8: her satis zirveden en az %8 dususte ({_ih8} ihlal)")
+_esik_ihlal, _esik_n = 0, 0
+for x in _s8["islemler"] + _ref_sim["islemler"]:
+    if x["yon"] == "SAT":
+        j = v.kolon[x["iid"]]
+        a_, b_ = v.dates.get_loc(pd.Timestamp(x["alis_gun"])), v.dates.get_loc(pd.Timestamp(x["gun"]))
+        _esik_n += 1
+        _oran = 0.92 if x in _s8["islemler"] else 0.98
+        if not (abs(x["fiyat"] - _oran * np.nanmax(v.C[a_:b_, j])) < 1e-9 and v.C[b_, j] <= x["fiyat"] + 1e-9):
+            _esik_ihlal += 1
+ok(_esik_n > 0 and _esik_ihlal == 0, f"stop satisi esik fiyatindan (zirve x 0,92), kapanis esigin altinda ({_esik_n} satis, {_esik_ihlal} ihlal)")
 for _mv in (2, 3):
     _r = SM.simule_et(v, g, sk, "maks_sharpe", bas, bit, None, None, secenek={"max_varlik": _mv})
     ok(_acik_sayisi(_r) <= _mv and _r["islemler"], f"max_varlik={_mv}: ayni anda en fazla {_mv} varlik ({_acik_sayisi(_r)})")

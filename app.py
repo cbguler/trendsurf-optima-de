@@ -1637,8 +1637,7 @@ def sim_goster(res):
                       yaxis=dict(title=t("sim_chart"), gridcolor="rgba(120,120,120,0.15)"), xaxis=dict(gridcolor="rgba(120,120,120,0.08)"), plot_bgcolor="white", paper_bgcolor="white",
                       separators=",." if L != "en" else ".,")
     st.plotly_chart(fig, width="stretch", key="fig_sim")
-    if not res["msci_var"]:
-        st.caption(t("sim_ref_missing"))
+    st.caption(t("sim_ref_note") if res["msci_var"] else t("sim_ref_missing"))
     st.subheader(t("sim_metrics"))
     satir = []
     ref_getiri = res["ref_olcut"]["getiri"] if res["ref_olcut"] is not None else None
