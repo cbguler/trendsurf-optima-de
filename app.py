@@ -30,6 +30,7 @@ import yahoo_ohlc as YO
 import doviz_yukle as DV
 import de_portfoy as PF
 import de_kiyas as KI
+import de_sim_veri as SV
 
 st.set_page_config(page_title="TrendSurf Optima - DE", page_icon="favicon.png", layout="wide", initial_sidebar_state="expanded")
 st.markdown(T.CSS, unsafe_allow_html=True)
@@ -180,6 +181,7 @@ YONETICI = bool(KULLANICI and KULLANICI["is_admin"])
 SAYFALAR = SAYFALAR_TEMEL
 BEKLEYEN = 0
 if YONETICI:
+    SAYFALAR = SAYFALAR_TEMEL[:-1] + ["sim"] + SAYFALAR_TEMEL[-1:]          # Simulasyon: simdilik yalniz yonetici (ayarlar'in onunde)
     try:
         BEKLEYEN = AUTH.bekleyen_sayisi(_url())
     except Exception:
@@ -1539,6 +1541,129 @@ def saglik_icerik():
                                        t("col_price_rows"): o["fiyat_satir"].map(lambda v: n(v, 0))}), hide_index=True, width="stretch")
 
 
+SIM_MAX_GUN = 366                 # uygulama ici simulasyonda en uzun donem (sure sinirini gercek veriyle olcup gevsetmek icin tek yer)
+
+
+@st.cache_resource(max_entries=2, ttl=1800, show_spinner=False)
+def c_sim_veri(u, bas, bit, turler, _ilerleme=None):
+    """Donem + isinma verisi, gostergeler ve Optima skorlari (ayni donem ve turlerle tekrar calistirmada yeniden hesaplanmaz)."""
+    v, g, msci, bilgi = SV.yukle(u, bas, bit, list(turler) or None)
+    if v is None:
+        return None
+    return {"v": v, "g": g, "sk": SV.skorlar(v, g, bas, bit, ilerleme=_ilerleme), "msci": msci, "bilgi": bilgi}
+
+
+def sim_calistir(bas, bit, sermaye, ayar, yontemler):
+    t0 = time.time()
+    bar = st.progress(0.0, text=t("sim_p_load"))
+    veri = c_sim_veri(URL, bas, bit, tuple(sorted(ayar["turler"])), lambda a, b: bar.progress(0.5 * a / max(b, 1), text=t("sim_p_score", a=a, b=b)))
+    if veri is None:
+        bar.empty()
+        st.error(t("sim_err_nodata"))
+        return None
+    v, g, sk = veri["v"], veri["g"], veri["sk"]
+    sonuc = {}
+    for k, y in enumerate(yontemler):
+        bar.progress(0.5 + 0.5 * k / len(yontemler), text=t("sim_p_run", yontem=t("strat_" + y)))
+        r = SV.calistir(v, g, sk, y, bas, bit, sermaye, ayar, veri["msci"])
+        if r["sim"] is None:
+            continue
+        sonuc[y] = {"egri": r["sim"]["egri"], "olcut": r["olcut"], "islem": SV.islem_tablosu(r["sim"], v), "referans": r["referans"]}
+    bar.empty()
+    if not sonuc:
+        st.error(t("sim_err_nodata"))
+        return None
+    ref = next((x["referans"] for x in sonuc.values() if x["referans"] is not None), None)
+    return {"sonuc": sonuc, "ref": ref, "ref_olcut": SV.referans_olcut(ref, sermaye) if ref is not None else None, "sermaye": sermaye,
+            "sure": time.time() - t0, "bilgi": veri["bilgi"], "msci_var": veri["msci"] is not None}
+
+
+def sayfa_sim():
+    st.title(t("sim_title"))
+    st.caption(t("sim_intro"))
+    st.caption(t("sim_admin_note"))
+    _, en_yeni = c_opt_evren(URL)
+    son = en_yeni or dt.date.today()
+    with st.form("sim_form"):
+        c1, c2, c3 = st.columns(3)
+        bas = c1.date_input(t("sim_f_start"), value=son - dt.timedelta(days=182), max_value=son, key="sim_bas")
+        bit = c2.date_input(t("sim_f_end"), value=son, max_value=son, key="sim_bit")
+        sermaye = c3.number_input(t("sim_f_capital"), min_value=100.0, max_value=10_000_000.0, value=1000.0, step=100.0, key="sim_ser")
+        c4, c5, c6 = st.columns(3)
+        risk = c4.select_slider(t("bud_risk"), options=list(O.RISK_AGIRLIK), value="Orta", format_func=lambda k: t("risk_" + k), key="sim_risk")
+        mv = c5.slider(t("bud_max"), min_value=2, max_value=30, value=5, step=1, key="sim_mv")
+        stop_sec = c6.selectbox(t("sim_f_stop"), ["2", "5", "8", "10", "none", "custom"], index=0, key="sim_stop",
+                                format_func=lambda k: t("sim_stop_none") if k == "none" else t("sim_stop_custom") if k == "custom" else f"%{k}")
+        stop_ozel = st.number_input(t("sim_f_stop_custom"), min_value=0.5, max_value=50.0, value=3.0, step=0.5, key="sim_stop_ozel")
+        turler = st.multiselect(t("sim_f_types"), list(O.KATEGORILER), default=list(O.KATEGORILER), format_func=lambda k: t("cat_" + k), key="sim_turler")
+        yontemler = st.multiselect(t("sim_f_methods"), list(O.STRATEJILER), default=["maks_sharpe", "risk_paritesi", "trend_risk"], format_func=lambda k: t("strat_" + k), key="sim_yont")
+        liq = st.checkbox(t("sim_f_liq"), key="sim_liq")
+        gec = st.checkbox(t("sim_f_delay"), key="sim_gec")
+        bek = st.number_input(t("sim_f_wait"), min_value=0, max_value=30, value=0, step=1, key="sim_bek")
+        st.caption(t("sim_risk_note"))
+        git = st.form_submit_button(t("sim_run"), type="primary")
+    if git:
+        if bas >= bit:
+            st.error(t("sim_err_range"))
+        elif (bit - bas).days > SIM_MAX_GUN:
+            st.error(t("sim_err_long", gun=SIM_MAX_GUN, ay=SIM_MAX_GUN // 30))
+        elif not yontemler:
+            st.error(t("sim_err_methods"))
+        elif not turler:
+            st.error(t("sim_err_types"))
+        else:
+            stop = None if stop_sec == "none" else (stop_ozel if stop_sec == "custom" else float(stop_sec)) / 100.0
+            ayar = {"stop": stop, "max_varlik": int(mv), "risk": risk, "turler": set(turler), "ciro_esik": 100000.0 if liq else None, "gecikme": 1 if gec else 0, "bekleme": int(bek)}
+            st.session_state["sim_sonuc"] = sim_calistir(bas, bit, float(sermaye), ayar, [y for y in O.STRATEJILER if y in yontemler])
+    res = st.session_state.get("sim_sonuc")
+    if res:
+        sim_goster(res)
+
+
+def sim_goster(res):
+    sonuc, sermaye = res["sonuc"], res["sermaye"]
+    st.success(t("sim_done", sn=n(res["sure"], 1), enst=n(res["bilgi"]["enstruman"], 0), satir=n(res["bilgi"]["fiyat_satir"], 0)))
+    fig = go.Figure()
+    for y, x in sonuc.items():
+        e = x["egri"]
+        fig.add_trace(go.Scatter(x=e.index, y=e.values, mode="lines", name=t("strat_" + y), line=dict(width=2.5), hovertemplate="<b>" + t("strat_" + y) + "</b>: %{y:,.2f} EUR<br>%{x|%d.%m.%Y}<extra></extra>"))
+    if res["ref"] is not None:
+        r = res["ref"]
+        fig.add_trace(go.Scatter(x=r.index, y=r.values, mode="lines", name=t("sim_ref"), line=dict(width=2.5, color="#6b7280", dash="dash"),
+                                 hovertemplate="<b>" + t("sim_ref") + "</b>: %{y:,.2f} EUR<br>%{x|%d.%m.%Y}<extra></extra>"))
+    fig.add_hline(y=sermaye, line_width=1, line_color="rgba(120,120,120,0.4)")
+    fig.update_layout(template="plotly_white", height=460, margin=dict(l=10, r=10, t=10, b=10), hovermode="x unified", legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+                      yaxis=dict(title=t("sim_chart"), gridcolor="rgba(120,120,120,0.15)"), xaxis=dict(gridcolor="rgba(120,120,120,0.08)"), plot_bgcolor="white", paper_bgcolor="white",
+                      separators=",." if L != "en" else ".,")
+    st.plotly_chart(fig, width="stretch", key="fig_sim")
+    if not res["msci_var"]:
+        st.caption(t("sim_ref_missing"))
+    st.subheader(t("sim_metrics"))
+    satir = []
+    for y, x in sonuc.items():
+        o = x["olcut"]
+        satir.append({t("sim_c_method"): t("strat_" + y), t("sim_c_end"): o["son"], t("sim_c_ret"): o["getiri"], t("sim_c_mdd"): o["mdd"], t("sim_c_vol"): o["vol"], t("sim_c_sharpe"): o["sharpe"],
+                      t("sim_c_buys"): o["alim"], t("sim_c_sells"): o["satis"], t("sim_c_turn"): o["devir"], t("sim_c_win"): o["kazanan_oran"] if o["kazanan_oran"] is not None else np.nan})
+    if res["ref_olcut"] is not None:
+        o = res["ref_olcut"]
+        satir.append({t("sim_c_method"): t("sim_ref"), t("sim_c_end"): o["son"], t("sim_c_ret"): o["getiri"], t("sim_c_mdd"): o["mdd"], t("sim_c_vol"): o["vol"], t("sim_c_sharpe"): o["sharpe"],
+                      t("sim_c_buys"): np.nan, t("sim_c_sells"): np.nan, t("sim_c_turn"): np.nan, t("sim_c_win"): np.nan})
+    tab = pd.DataFrame(satir)
+    bic = {t("sim_c_end"): lambda v: n(v), t("sim_c_ret"): lambda v: n(v), t("sim_c_mdd"): lambda v: n(v), t("sim_c_vol"): lambda v: n(v, 1), t("sim_c_sharpe"): lambda v: n(v),
+           t("sim_c_buys"): lambda v: n(v, 0), t("sim_c_sells"): lambda v: n(v, 0), t("sim_c_turn"): lambda v: n(v, 0), t("sim_c_win"): lambda v: n(v, 1)}
+    st.dataframe(tab.style.format({k: f for k, f in bic.items()}, na_rep=""), hide_index=True, width="stretch")
+    st.subheader(t("sim_trades"))
+    sec = st.selectbox(t("sim_trades_pick"), list(sonuc), format_func=lambda k: t("strat_" + k), key="sim_islem_sec")
+    d = sonuc[sec]["islem"]
+    goster = pd.DataFrame({t("sim_t_date"): d["gun"], t("sim_t_side"): d["yon"].map(lambda k: t("sim_t_buy") if k == "AL" else t("sim_t_sell")), t("col_ticker"): d["kod"], t("col_name"): d["ad"],
+                           t("sim_t_qty"): d["adet"], t("sim_t_price"): d["fiyat"], t("sim_t_amt"): d["tutar"], t("sim_t_pl"): d["kz"]})
+    fm = {t("sim_t_date"): dtm, t("sim_t_qty"): lambda v: n(v, 4 if v < 100 else 0), t("sim_t_price"): fiyat_metni, t("sim_t_amt"): lambda v: n(v), t("sim_t_pl"): lambda v: n(v)}
+    st.dataframe(goster.style.format(fm, na_rep=""), hide_index=True, width="stretch")
+    st.download_button(t("sim_csv"), goster.to_csv(index=False, sep=";" if L != "en" else ",", decimal="," if L != "en" else ".").encode("utf-8-sig"),
+                       file_name=f"simulasyon_{sec}.csv", mime="text/csv", key="sim_csv_btn")
+    st.caption(t("sim_notes"))
+
+
 def sayfa_admin():
     if not YONETICI:
         st.error(t("admin_denied")); return
@@ -2290,7 +2415,7 @@ def sayfa_portfolio():
 
 st.session_state.setdefault("_strateji_sec", etkin_strateji())                               # varlik sayfalari ana sayfada secilen yontemi kullanir
 BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10, "trend_risk")
-{"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "ipo": sayfa_ipo, "news": sayfa_news, "fx": sayfa_fx, "settings": sayfa_settings, "portfolio": sayfa_portfolio, "admin": sayfa_admin}[sayfa]()
+{"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "ipo": sayfa_ipo, "news": sayfa_news, "fx": sayfa_fx, "settings": sayfa_settings, "portfolio": sayfa_portfolio, "sim": sayfa_sim, "admin": sayfa_admin}[sayfa]()
 
 if YONETICI:                                   # Turkiye uygulamasindaki gibi: kenar cubugunun en altinda Admin Paneli dugmesi
     with st.sidebar:

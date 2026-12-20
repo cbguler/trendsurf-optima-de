@@ -93,6 +93,49 @@ ok(len(_u3) == 1 and abs(_d3["close"].iloc[0] - 60.0) < 1e-9, "bolunme_duzelt: t
 _d4, _u4 = SM.bolunme_duzelt(_f, [(1, _g[5].date(), 1.0106, 1.0)])
 ok(_u4 == [] and (_d4["close"] == _f["close"]).all(), "bolunme_duzelt: oran ~1 (dagitim kaydi) yok sayilir")
 
+# Uygulama ici kullanim: muhasebe kaydi olmadan (url=None) ve ayarlanabilir parametrelerle
+def _acik_sayisi(sim):
+    n, enc = 0, 0
+    for x in sim["islemler"]:
+        n += 1 if x["yon"] == "AL" else -1
+        enc = max(enc, n)
+    return enc
+
+
+_ref_sim = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None)
+ok(_ref_sim is not None and len(_ref_sim["egri"]) > 40 and _ref_sim["egri"].iloc[0] > 900, "url=None: muhasebe kaydi olmadan simulasyon calisir")
+_ayni = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"stop": 0.02, "max_varlik": 5, "risk": "Orta", "turler": None})
+ok(_ayni["egri"].equals(_ref_sim["egri"]), "varsayilan parametreler acikca verilince sonuc ayni")
+_ns = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"stop": None})
+ok(not any(x["yon"] == "SAT" for x in _ns["islemler"]), "stop=None: stop satisi hic olmaz")
+_s8 = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"stop": 0.08})
+ok(sum(1 for x in _s8["islemler"] if x["yon"] == "SAT") <= sum(1 for x in _ref_sim["islemler"] if x["yon"] == "SAT"), "stop %8: %2'den daha az ya da esit satis")
+_ih8 = 0
+for x in _s8["islemler"]:
+    if x["yon"] == "SAT":
+        j = v.kolon[x["iid"]]
+        a_, b_ = v.dates.get_loc(pd.Timestamp(x["alis_gun"])), v.dates.get_loc(pd.Timestamp(x["gun"]))
+        if not x["fiyat"] <= 0.92 * np.nanmax(v.C[a_:b_, j]) + 1e-9:
+            _ih8 += 1
+ok(_ih8 == 0, f"stop %8: her satis zirveden en az %8 dususte ({_ih8} ihlal)")
+for _mv in (2, 3):
+    _r = SM.simule_et(v, g, sk, "maks_sharpe", bas, bit, None, None, secenek={"max_varlik": _mv})
+    ok(_acik_sayisi(_r) <= _mv and _r["islemler"], f"max_varlik={_mv}: ayni anda en fazla {_mv} varlik ({_acik_sayisi(_r)})")
+_kr = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"turler": {"Hisse"}})
+_kat_al = {v.kat[v.kolon[x["iid"]]] for x in _kr["islemler"] if x["yon"] == "AL"}
+ok(_kat_al == {"Hisse"}, f"turler={{Hisse}}: yalniz hisse alinir ({_kat_al})")
+_hs = SM.simule_et(v, g, sk, "esit_agirlik", bas, bit, None, None, secenek={"turler": {"Hisse", "ETF"}, "max_varlik": 4})
+_kat_hs = {v.kat[v.kolon[x["iid"]]] for x in _hs["islemler"] if x["yon"] == "AL"}
+ok(_kat_hs <= {"Hisse", "ETF"} and _acik_sayisi(_hs) <= 4, f"turler={{Hisse,ETF}} + 4 varlik: kurallara uyulur ({_kat_hs}, {_acik_sayisi(_hs)})")
+_rd = SM.simule_et(v, g, sk, "kuresel", bas, bit, None, None, secenek={"risk": "Düşük"})
+_ry = SM.simule_et(v, g, sk, "kuresel", bas, bit, None, None, secenek={"risk": "Yüksek"})
+ok(_rd is not None and _ry is not None, "risk profili parametresi (Dusuk / Yuksek) calisir")
+ok(SM.evren_gunu(v, g, sk, gun_idx[40], None, {"Kripto"})["Kategori"].isin(["Kripto"]).all() and len(SM.evren_gunu(v, g, sk, gun_idx[40], None, {"Kripto"})) >= 1, "evren_gunu: tur suzgeci")
+_ilerleme = []
+SM.skorlari_hesapla(v, g, gun_idx[:20], ilerleme=lambda a_, b_: _ilerleme.append((a_, b_)))
+ok(_ilerleme and _ilerleme[-1][0] == _ilerleme[-1][1], f"skorlari_hesapla: ilerleme geri cagrisi ({_ilerleme[-1] if _ilerleme else None})")
+
+
 DSN = os.environ.get("EKRAN_TEST_DSN", "")
 if DSN:
     import de_auth as A
@@ -111,6 +154,8 @@ if DSN:
         ok(abs(t["fark"]) < 0.05, f"{y}: muhasebe modulu ile simulasyon toplami ayni (fark {t['fark']})")
         al = [x for x in sim["islemler"] if x["yon"] == "AL"]
         ok(len(al) <= 500 and all(x["adet"] > 0 for x in al), f"{y}: alimlar gecerli")
+        _nd = SM.simule_et(v, g, sk, y, bas, bit, None, None)
+        ok(_nd["egri"].equals(sim["egri"]) and _nd["islemler"] == sim["islemler"], f"{y}: muhasebe kaydi olmadan ayni egri ve islemler")
     # kurallar: stop ve takas
     y = "trend_risk"
     sim = sonuclar[y][0]

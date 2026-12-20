@@ -178,7 +178,7 @@ def _skor_gunu(i):
     return i, cikti
 
 
-def skorlari_hesapla(v, g, gun_idx, islem=1):
+def skorlari_hesapla(v, g, gun_idx, islem=1, ilerleme=None):
     """Optima skoru (yalniz fiyattan): gun_idx icindeki her `HAFTALIK`. gunde hesaplanir; dondurur (T x N) matris (hesaplanmayan gunler son hesaplanan degerle doldurulur)."""
     hedef = list(gun_idx[::HAFTALIK])
     _GLOBAL["v"], _GLOBAL["g"] = v, g
@@ -187,7 +187,11 @@ def skorlari_hesapla(v, g, gun_idx, islem=1):
         with mp.get_context("fork").Pool(islem) as p:
             sonuc = p.map(_skor_gunu, hedef, chunksize=2)
     else:
-        sonuc = [_skor_gunu(i) for i in hedef]
+        sonuc = []
+        for k, i in enumerate(hedef):
+            sonuc.append(_skor_gunu(i))
+            if ilerleme is not None:
+                ilerleme(k + 1, len(hedef))
     T, N = v.C.shape
     sk = np.full((T, N), np.nan)
     for i, row in sonuc:
@@ -197,9 +201,12 @@ def skorlari_hesapla(v, g, gun_idx, islem=1):
 
 
 # ------------------------------------------------------------------ gunluk evren ve yontemler
-def evren_gunu(v, g, sk, i, ciro_esik=None):
-    """O.optimize'in bekledigi evren DataFrame'i (i. gun, o gune kadarki bilgiyle). ciro_esik: 20 gunluk ort. ciro (EUR) bunun altindaki varliklar (doviz haric) evrenden cikarilir."""
+def evren_gunu(v, g, sk, i, ciro_esik=None, turler=None):
+    """O.optimize'in bekledigi evren DataFrame'i (i. gun, o gune kadarki bilgiyle). ciro_esik: 20 gunluk ort. ciro (EUR) bunun altindaki varliklar (doviz haric) evrenden cikarilir.
+    turler: verilirse yalniz bu kategorilerdeki (Hisse, ETF, ...) varliklar evrende kalir."""
     ok = (v.yas[i] <= VERI_YASI) & ~np.isnan(v.C[i])
+    if turler:
+        ok = ok & np.isin(v.kat, list(turler))
     if ciro_esik:
         ok = ok & ((np.nan_to_num(g.ciro[i], nan=0.0) >= ciro_esik) | (v.kat == "Döviz"))
     idx = np.nonzero(ok)[0]
@@ -213,13 +220,13 @@ def evren_gunu(v, g, sk, i, ciro_esik=None):
     return d
 
 
-def _hedef_optimize(d, equity, yontem, ref):
-    sonuc = O.optimize(d, equity, O.RISK_AGIRLIK[RISK], MAX_VARLIK, ref, yontem)
-    return [(int(r["instrument_id"]), 1.0 / MAX_VARLIK) for r in sonuc["secilenler"] if r.get("instrument_id") is not None]
+def _hedef_optimize(d, equity, yontem, ref, mv=MAX_VARLIK, risk=RISK):
+    sonuc = O.optimize(d, equity, O.RISK_AGIRLIK[risk], mv, ref, yontem)
+    return [(int(r["instrument_id"]), 1.0 / mv) for r in sonuc["secilenler"] if r.get("instrument_id") is not None]
 
 
-def _hedef_optima_skor(d, equity, ref):
-    per = equity / MAX_VARLIK
+def _hedef_optima_skor(d, equity, ref, mv=MAX_VARLIK):
+    per = equity / mv
     ort = O.kategori_ortancalari(d)
     parcalar = [O.skor_havuzu(d, c, ref, ort) for c in O.KATEGORILER]
     parcalar = [p for p in parcalar if not p.empty]
@@ -230,30 +237,30 @@ def _hedef_optima_skor(d, equity, ref):
     for _, r in h.iterrows():
         if r["Kategori"] not in O.KESIRLI and r["Son_Fiyat"] > per:
             continue
-        cikti.append((int(r["instrument_id"]), 1.0 / MAX_VARLIK))
-        if len(cikti) >= MAX_VARLIK:
+        cikti.append((int(r["instrument_id"]), 1.0 / mv))
+        if len(cikti) >= mv:
             break
     return cikti
 
 
-def trend_havuzu(d, equity, ref):
-    """Klasik yontemlerin adaylari: kategori kisitsiz Trend-Risk havuzu (SAT degil, fiyat > SMA60, Ret3M > 0, likit, yeterli veri), risk basina getiri sirali, ilk HAVUZ."""
-    per = equity / MAX_VARLIK
+def trend_havuzu(d, equity, ref, mv=MAX_VARLIK):
+    """Klasik yontemlerin adaylari: kategori kisitsiz Trend-Risk havuzu (SAT degil, fiyat > SMA60, Ret3M > 0, likit, yeterli veri), risk basina getiri sirali, ilk max(HAVUZ, mv)."""
+    per = equity / mv
     parcalar = [O.havuz(d, c, ref) for c in O.KATEGORILER]
     parcalar = [p for p in parcalar if not p.empty]
     if not parcalar:
         return pd.DataFrame()
     h = pd.concat(parcalar)
     h = h[[(k in O.KESIRLI) or (f <= per) for k, f in zip(h["Kategori"], h["Son_Fiyat"])]]
-    return h.sort_values(["_m", "Ticker"], ascending=[False, True], kind="mergesort").head(HAVUZ)
+    return h.sort_values(["_m", "Ticker"], ascending=[False, True], kind="mergesort").head(max(HAVUZ, mv))
 
 
 _sinirla = O._sinirla            # klasik yontemlerin agirlik hesabi canli uygulamayla ortaktir (de_optimizasyon)
 agirliklar = O.agirliklar
 
 
-def _hedef_klasik(v, d, equity, yontem, ref, i):
-    h = trend_havuzu(d, equity, ref)
+def _hedef_klasik(v, d, equity, yontem, ref, i, mv=MAX_VARLIK):
+    h = trend_havuzu(d, equity, ref, mv)
     if h.empty:
         return []
     kol = h["_kol"].values.astype(int)
@@ -262,30 +269,30 @@ def _hedef_klasik(v, d, equity, yontem, ref, i):
     getiri = np.log(fiyat).diff().iloc[1:]
     iyi = [j for j in range(len(kol)) if getiri.iloc[:, j].notna().all() and len(getiri) >= 20]
     if len(iyi) < 2:
-        n = min(MAX_VARLIK, len(h))
+        n = min(mv, len(h))
         return [(int(x), 1.0 / n) for x in h["instrument_id"].values[:n]]
     h = h.iloc[iyi]
     getiri = getiri.iloc[:, iyi]
     mu = (h["Ret3M"].astype(float).values / 100.0) * 4.0
     w = agirliklar(yontem, getiri.values, mu)
-    sira = np.argsort(-w, kind="mergesort")[:MAX_VARLIK]
+    sira = np.argsort(-w, kind="mergesort")[:mv]
     w5 = _sinirla(w[sira], max(AGIRLIK_TAVAN, 1.0 / len(sira) + 1e-9))
     return [(int(h["instrument_id"].values[k]), float(x)) for k, x in zip(sira, w5)]
 
 
-def hedef_sec(v, g, sk, i, equity, yontem, ciro_esik=None):
-    """Yontemin o gun almak istedigi [(instrument_id, agirlik)] listesi (sirali)."""
-    d = evren_gunu(v, g, sk, i, ciro_esik)
+def hedef_sec(v, g, sk, i, equity, yontem, ciro_esik=None, mv=MAX_VARLIK, risk=RISK, turler=None):
+    """Yontemin o gun almak istedigi [(instrument_id, agirlik)] listesi (sirali). mv: en cok varlik, risk: risk profili, turler: izinli kategoriler (None = hepsi)."""
+    d = evren_gunu(v, g, sk, i, ciro_esik, turler)
     ref = v.dates[i].date()
     if yontem in ("trend_risk", "kuresel", "kategori_guvenceli"):
-        return _hedef_optimize(d, equity, yontem, ref)
+        return _hedef_optimize(d, equity, yontem, ref, mv, risk)
     if yontem == "optima_skor":
-        return _hedef_optima_skor(d, equity, ref)
-    return _hedef_klasik(v, d, equity, yontem, ref, i)
+        return _hedef_optima_skor(d, equity, ref, mv)
+    return _hedef_klasik(v, d, equity, yontem, ref, i, mv)
 
 
 # ------------------------------------------------------------------ motor
-SECENEK = {"ciro_esik": None, "gecikme": 0, "bekleme": 0}
+SECENEK = {"ciro_esik": None, "gecikme": 0, "bekleme": 0, "stop": STOP, "max_varlik": MAX_VARLIK, "risk": RISK, "turler": None}
 
 
 def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=None, gun_sonu=None):
@@ -295,11 +302,14 @@ def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=Non
     sc = dict(SECENEK)
     sc.update(secenek or {})
     gecikme, bekleme, esik = int(sc["gecikme"]), int(sc["bekleme"]), sc["ciro_esik"]
+    stop, mv, risk, turler = sc["stop"], int(sc["max_varlik"]), sc["risk"], sc["turler"]       # stop: kesir (0,02 = %2), None = stopsuz
+    kayit = url is not None                                                                       # url yoksa Portfoyum muhasebesine yazilmaz (uygulama ici kullanim)
     gunler = [i for i, d in enumerate(v.dates) if bas <= d.date() <= bit]
     if not gunler:
         return None
     ilk = v.dates[gunler[0]].date()
-    PF.sermaye_ekle(url, uid, "DEPOSIT", sermaye, ilk, not_="simulasyon baslangic sermayesi")
+    if kayit:
+        PF.sermaye_ekle(url, uid, "DEPOSIT", sermaye, ilk, not_="simulasyon baslangic sermayesi")
     st = {"hazir": float(sermaye)}
     bekleyen, pozlar, islemler, egri = [], {}, [], {}
     son_satis = {}
@@ -309,9 +319,10 @@ def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=Non
         p = pozlar[iid]
         j = v.kolon[iid]
         fiyat = float(v.C[i, j])
-        r = PF.sat(url, uid, p["satir"], p["adet"], fiyat, gun, 0.0, 0.0, "stop %2", kimlik={"mnemonic": v.ticker[j], "name": v.ad[j], "tur": v.tur[j]})
-        if not r.get("ok"):
-            raise RuntimeError(f"satis reddedildi: {r}")
+        if kayit:
+            r = PF.sat(url, uid, p["satir"], p["adet"], fiyat, gun, 0.0, 0.0, f"stop %{stop * 100:g}", kimlik={"mnemonic": v.ticker[j], "name": v.ad[j], "tur": v.tur[j]})
+            if not r.get("ok"):
+                raise RuntimeError(f"satis reddedildi: {r}")
         tutar = p["adet"] * fiyat
         if v.kat[j] in ANLIK_TAKAS:
             st["hazir"] += tutar
@@ -328,7 +339,7 @@ def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=Non
         adet = math.floor(tutar / fiyat * 1e8) / 1e8 if v.kat[j] in O.KESIRLI else float(int(tutar / fiyat))
         if adet <= 0 or adet * fiyat > st["hazir"] + 1e-9:
             return
-        satir = PF.ekle(url, uid, iid, adet, fiyat, gun, not_=yontem)
+        satir = PF.ekle(url, uid, iid, adet, fiyat, gun, not_=yontem) if kayit else None
         st["hazir"] -= adet * fiyat
         pozlar[iid] = {"satir": satir, "adet": adet, "maliyet": fiyat, "tepe": fiyat, "alis_gun": gun}
         islemler.append({"gun": gun, "yon": "AL", "iid": iid, "adet": adet, "fiyat": fiyat})
@@ -353,7 +364,7 @@ def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=Non
                     bek_sat.remove(iid)
             toplam_dun = deger_hesapla(i)
             for iid, w in bek_al:
-                if iid in pozlar or iid in satilan or not v.obs[i, v.kolon[iid]] or len(pozlar) >= MAX_VARLIK:
+                if iid in pozlar or iid in satilan or not v.obs[i, v.kolon[iid]] or len(pozlar) >= mv:
                     continue
                 if bekleme and i - son_satis.get(iid, -10 ** 9) < bekleme:
                     continue
@@ -364,7 +375,7 @@ def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=Non
             if not v.obs[i, j] or iid in bek_sat:
                 continue
             fiyat = float(v.C[i, j])
-            if fiyat <= (1.0 - STOP) * p["tepe"]:
+            if stop is not None and fiyat <= (1.0 - stop) * p["tepe"]:
                 if gecikme:
                     bek_sat.append(iid)
                 else:
@@ -373,9 +384,9 @@ def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=Non
             else:
                 p["tepe"] = max(p["tepe"], fiyat)
         toplam = deger_hesapla(i)
-        bos = MAX_VARLIK - len(pozlar)
+        bos = mv - len(pozlar)
         if bos > 0 and st["hazir"] >= MIN_NAKIT:
-            hedefler = [(iid, w) for iid, w in hedef_sec(v, g, sk, i, toplam, yontem, esik)
+            hedefler = [(iid, w) for iid, w in hedef_sec(v, g, sk, i, toplam, yontem, esik, mv, risk, turler)
                         if iid not in pozlar and iid not in satilan and not (bekleme and i - son_satis.get(iid, -10 ** 9) < bekleme)]
             if gecikme:
                 bek_al = hedefler[:bos]

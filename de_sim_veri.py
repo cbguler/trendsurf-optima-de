@@ -1,0 +1,109 @@
+# -*- coding: utf-8 -*-
+"""Uygulama ici simulasyon icin veri yukleyici (YALNIZ OKUR). Streamlit'e bagimli degil.
+
+Tam gecmisi belleğe almamak icin (Streamlit Cloud bellek siniri) yalniz istenen donem + isinma suresi yuklenir:
+  * donem: [bas - ISINMA_GUN takvim gunu, bit]  (Optima skoru 300 bar, gostergeler 63 gun ister)
+  * evren: listelenmis ve secilen kategorilerdeki enstrumanlar; bugunku 20 gunluk ortalama cirosu ON_CIRO'nun altinda olanlar (doviz haric) HIC yuklenmez
+    (BILEREK SECIM: bellek ve sure icin; gecmiste likit olup bugun cok ince islem goren varliklar bu yuzden evrende yoktur).
+Dondurur (v, g, msci_iid, bilgi): v = de_simulasyon.Veri, g = gostergeler, bilgi = {'fiyat_satir', 'enstruman', 'on_ciro'}."""
+import datetime as dt
+
+import pandas as pd
+
+import de_kategori as K
+import de_simulasyon as SM
+
+ISINMA_GUN = 430           # 300 islem gunu ~ 420 takvim gunu
+ON_CIRO = 2_000.0          # bugunku 20 gunluk ort. ciro (EUR) bunun altindaki varliklar yuklenmez (doviz haric)
+ISIN_MSCI = "IE00B4L5Y983"
+
+
+def yukle(url, bas, bit, turler=None, on_ciro=ON_CIRO):
+    import psycopg2
+    bas = pd.Timestamp(bas).date()
+    bit = pd.Timestamp(bit).date()
+    bas_yukle = bas - dt.timedelta(days=ISINMA_GUN)
+    conn = psycopg2.connect(url, connect_timeout=30)
+    try:
+        conn.set_session(readonly=True, autocommit=False)
+        cur = conn.cursor()
+        cur.execute("""select i.instrument_id, i.mnemonic, i.name, i.isin, i.instrument_type, i.product_group_desc, i.currency,
+                              (case when i.instrument_type = 'CS' then coalesce(v.reliable, false) else true end) as guvenilir,
+                              c.ort_ciro
+                       from instruments i
+                       left join valuation_current v on v.instrument_id = i.instrument_id
+                       left join lateral (select avg(case when i.instrument_type = 'CRYPTO' then volume else close * volume end) as ort_ciro
+                                          from (select close, volume from prices where instrument_id = i.instrument_id order by d desc limit 20) z) c on true
+                       where i.listed""")
+        meta = pd.DataFrame(cur.fetchall(), columns=[c[0] for c in cur.description])
+        meta["Kategori"] = [K.kategori(t, g, a, p)[0] for t, g, a, p in zip(meta["instrument_type"], meta["product_group_desc"], meta["name"], meta["currency"])]
+        msci = meta.loc[meta["isin"] == ISIN_MSCI, "instrument_id"]
+        msci_iid = int(msci.iloc[0]) if len(msci) else None
+        m = meta[meta["Kategori"].notna()]
+        if turler:
+            m = m[m["Kategori"].isin(set(turler)) | (m["instrument_id"] == msci_iid)]
+        m = m[(m["ort_ciro"].fillna(0) >= on_ciro) | (m["Kategori"] == "Döviz") | (m["instrument_id"] == msci_iid)]
+        m = m.drop(columns=["Kategori", "ort_ciro"]).reset_index(drop=True)
+        ids = [int(i) for i in m["instrument_id"]]
+        if not ids:
+            return None, None, msci_iid, {"fiyat_satir": 0, "enstruman": 0, "on_ciro": on_ciro}
+        cur.execute("select instrument_id, count(*) from prices where d < %s and instrument_id = any(%s) group by 1", (bas_yukle, ids))
+        onceki = {int(i): int(n) for i, n in cur.fetchall()}
+        cur.execute("select instrument_id, d, numerator::float8, denominator::float8 from corporate_actions where kind = 'split' and d >= %s and instrument_id = any(%s)", (bas_yukle, ids))
+        bolunme = [(int(a), b, c, d_) for a, b, c, d_ in cur.fetchall()]
+        cur2 = conn.cursor(name="sim_uyg_fiyat")
+        cur2.itersize = 200000
+        cur2.execute("select instrument_id, d, close::float8, volume::float8 from prices where d >= %s and d <= %s and instrument_id = any(%s) and close > 0", (bas_yukle, bit, ids))
+        parcalar = []
+        while True:
+            k = cur2.fetchmany(200000)
+            if not k:
+                break
+            parcalar.append(pd.DataFrame(k, columns=["instrument_id", "d", "close", "volume"]))
+    finally:
+        conn.close()
+    fiyat = pd.concat(parcalar, ignore_index=True) if parcalar else pd.DataFrame(columns=["instrument_id", "d", "close", "volume"])
+    if fiyat.empty:
+        return None, None, msci_iid, {"fiyat_satir": 0, "enstruman": len(ids), "on_ciro": on_ciro}
+    if bolunme:
+        fiyat, _ = SM.bolunme_duzelt(fiyat, bolunme)
+    v = SM.veri_hazirla(fiyat, m, onceki)
+    g = SM.gostergeler(v)
+    return v, g, msci_iid, {"fiyat_satir": int(len(fiyat)), "enstruman": int(len(v.ids)), "on_ciro": on_ciro}
+
+
+def skorlar(v, g, bas, bit, ilerleme=None):
+    """Donem gunleri icin Optima skor matrisi (haftada bir hesaplanir, tek surec). Donem disi gunler NaN kalir."""
+    import numpy as np
+    gun_idx = [i for i, d in enumerate(v.dates) if bas <= d.date() <= bit]
+    if not gun_idx:
+        return np.full(v.C.shape, np.nan)
+    return SM.skorlari_hesapla(v, g, gun_idx, islem=1, ilerleme=ilerleme)
+
+
+def calistir(v, g, sk, yontem, bas, bit, sermaye, ayar, msci_iid=None):
+    """Tek yontem, muhasebe kaydi YOK. ayar: de_simulasyon.simule_et secenek sozlugu (stop, max_varlik, risk, turler, ciro_esik, gecikme, bekleme).
+    Dondurur {'sim': simule_et sonucu ya da None, 'olcut': de_simulasyon.olcutler sozlugu, 'referans': MSCI al-tut Series ya da None}."""
+    sim = SM.simule_et(v, g, sk, yontem, bas, bit, None, None, sermaye=sermaye, secenek=ayar)
+    if sim is None:
+        return {"sim": None, "olcut": None, "referans": None}
+    olcut = SM.olcutler(sim["egri"], sim["islemler"], sermaye)
+    ref = SM.referans_al_tut(v, bas, bit, msci_iid, sermaye) if msci_iid is not None and msci_iid in v.kolon else None
+    return {"sim": sim, "olcut": olcut, "referans": ref}
+
+
+def islem_tablosu(sim, v):
+    """Simulasyon islemleri -> DataFrame (gun, yon AL/SAT, kod, ad, adet, fiyat, tutar, kz % yalniz satista)."""
+    satir = []
+    for x in sim["islemler"]:
+        j = v.kolon[x["iid"]]
+        kz = (x["fiyat"] / x["alis_fiyat"] - 1.0) * 100.0 if x["yon"] == "SAT" and x.get("alis_fiyat") else None
+        satir.append({"gun": pd.Timestamp(x["gun"]), "yon": x["yon"], "kod": v.ticker[j], "ad": v.ad[j], "adet": float(x["adet"]), "fiyat": float(x["fiyat"]),
+                      "tutar": float(x["adet"]) * float(x["fiyat"]), "kz": kz})
+    return pd.DataFrame(satir, columns=["gun", "yon", "kod", "ad", "adet", "fiyat", "tutar", "kz"])
+
+
+def referans_olcut(egri, sermaye):
+    """MSCI al-tut egrisi icin getiri / en buyuk dusus / volatilite / getiri-risk (olcutler ile ayni formuller; islem yok)."""
+    sonuc = SM.olcutler(egri, [], sermaye)
+    return sonuc
