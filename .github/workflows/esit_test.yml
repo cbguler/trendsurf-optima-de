@@ -1,0 +1,29 @@
+name: Esit Agirlik Sinamasi
+# Gecici: `esit-**` dallarina push'ta Esit Agirlik yonteminin gercekten daha karli olup olmadigini gercek veride sinar. Veriyi YALNIZ OKUR (tek yukleme); baglanti dizesi asla yazdirilmaz.
+on:
+  push:
+    branches: ["esit-**"]
+    paths: ["simulasyon_esit.py", ".github/workflows/esit_test.yml"]
+concurrency:
+  group: esit-test
+  cancel-in-progress: true
+jobs:
+  esit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy scipy psycopg2-binary
+      - run: python simulasyon_esit.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: esit-rapor
+          path: |
+            esit_rapor.txt
+            esit_ham.csv
