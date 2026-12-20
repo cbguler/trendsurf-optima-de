@@ -27,7 +27,7 @@ MAX_VERI_YASI_GUN = 7
 SAT_ESIK = 0.98
 # Yontemler (19.12.2026 simulasyon ve saglamlik calismasinin 8 yontemi; ayrinti: PROJE_NOTLARI.md). KLASIK: kategori kisitsiz Trend-Risk havuzundan agirlik hesaplayanlar.
 KLASIK = ("maks_sharpe", "risk_paritesi", "min_varyans", "esit_agirlik")
-STRATEJILER = ("maks_sharpe", "risk_paritesi", "min_varyans", "kuresel", "kategori_guvenceli", "trend_risk", "esit_agirlik", "optima_skor")   # sira = saglamlik calismasindaki genel sira (en verimliden)
+STRATEJILER = ("maks_sharpe", "risk_paritesi", "min_varyans", "kuresel", "esit_agirlik", "trend_risk", "kategori_guvenceli", "optima_skor")   # sira = saglamlik calismasinda (1.200 kosu) ortalama getiri, en yuksekten en dusuge (komisyon/vergi yok)
 VARSAYILAN_STRATEJI = "maks_sharpe"      # URUN varsayilani: saglamlik calismasinda en iyi ortalama sira (1,8 / 8). Degistirmek icin tek satir.
 MOTOR_VARSAYILANI = "trend_risk"         # optimize() cagrisinda strateji verilmezse ya da gecersizse (eski davranis; kullanici varsayilani degil)
 AGIRLIK_TAVAN = 0.40                     # klasik yontemlerde tek varligin azami agirligi

@@ -171,6 +171,7 @@ import numpy as _np
 import de_simulasyon as _SM
 ok(_SM.agirliklar is O.agirliklar and _SM._sinirla is O._sinirla, "klasik yontemlerin agirlik hesabi simulasyonla ortak (ayni fonksiyon)")
 ok(O.VARSAYILAN_STRATEJI == "maks_sharpe" and O.STRATEJILER[0] == "maks_sharpe" and len(O.STRATEJILER) == 8 and set(O.KLASIK) <= set(O.STRATEJILER), "urun varsayilani: Maksimum Sharpe (listenin ilki), sekiz yontem")
+ok(O.STRATEJILER == ("maks_sharpe", "risk_paritesi", "min_varyans", "kuresel", "esit_agirlik", "trend_risk", "kategori_guvenceli", "optima_skor"), "yontem sirasi: saglamlik calismasinda ortalama getiriye gore en yuksekten en dusuge")
 ok(O.optimize(dsk, 10000.0, agirl, 10, GUN)["strateji"] == "trend_risk", "motor varsayilani (strateji verilmezse) eski davranis: trend_risk")
 _rng = _np.random.default_rng(7)
 _kl = []
