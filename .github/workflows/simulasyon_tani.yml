@@ -1,0 +1,22 @@
+name: Simulasyon Tani
+# Gecici tani: `tani-sim-**` dallarina push'ta uygulamadaki simulasyon ayarlarini gercek veride (YALNIZ OKUR) tekrarlar, ayrintili dokum loga basilir. Baglanti dizesi asla yazdirilmaz.
+on:
+  push:
+    branches: ["tani-sim-**"]
+    paths: ["simulasyon_tani.py", ".github/workflows/simulasyon_tani.yml"]
+concurrency:
+  group: simulasyon-tani
+  cancel-in-progress: true
+jobs:
+  tani:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy scipy psycopg2-binary
+      - run: python simulasyon_tani.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
