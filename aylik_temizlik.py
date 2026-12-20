@@ -69,6 +69,11 @@ def calistir(url, uygula, zorla, bugun=None):
             silinen += cur.rowcount
             conn.commit()
         print(f"SILINDI {tab}: {silinen} satir")
+    cur.execute("select to_regclass('prices_intraday') is not null")
+    if cur.fetchone()[0]:      # gun ici fiyat deposu yil bazlidir: kesim yilindan onceki yillar silinir (kesim yilinin kendisi kismen kalabilir, kucuk)
+        cur.execute("delete from prices_intraday where yil < %s", (kesim.year,))
+        print(f"SILINDI prices_intraday: {cur.rowcount} enstruman-yil")
+        conn.commit()
     cur.execute("update price_status s set first_date = x.m, updated_at = now() from "
                 "(select instrument_id, min(d) m from prices group by 1) x where x.instrument_id = s.instrument_id and s.first_date < %s", (kesim,))
     print(f"price_status.first_date guncellendi: {cur.rowcount} enstruman")

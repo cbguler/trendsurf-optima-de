@@ -19,6 +19,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 
+import de_gunici as GI
 from saklama import kesim_tarihi
 
 BERLIN = ZoneInfo("Europe/Berlin")
@@ -72,7 +73,7 @@ def _gun(ts, gmtoffset):
 
 
 def yahoo_ayristir(j, beklenen_para, bugun, kapanis_sonrasi):
-    """Yahoo chart yanitindan {'durum','not','bars','dividends','splits'} uretir. bars: [(tarih, close, volume)]."""
+    """Yahoo chart yanitindan {'durum','not','bars','dividends','splits','gunici'} uretir. bars: [(tarih, close, volume)]; gunici: [(tarih, o_bp, h_bp, l_bp)] (de_gunici.kodla)."""
     ch = (j or {}).get("chart") or {}
     res = (ch.get("result") or [None])[0]
     if not res:
@@ -90,7 +91,8 @@ def yahoo_ayristir(j, beklenen_para, bugun, kapanis_sonrasi):
     ts = res.get("timestamp") or []
     q = ((res.get("indicators") or {}).get("quote") or [{}])[0]
     kap, hac = q.get("close") or [], q.get("volume") or []
-    bars = {}
+    aci, yuk, dus = q.get("open") or [], q.get("high") or [], q.get("low") or []
+    bars, gunici = {}, {}
     for i, t in enumerate(ts):
         c = kap[i] if i < len(kap) else None
         if c is None:
@@ -100,6 +102,9 @@ def yahoo_ayristir(j, beklenen_para, bugun, kapanis_sonrasi):
             continue
         h = hac[i] if i < len(hac) else None
         bars[g] = (g, round(float(c), 4), int(h) if h is not None else None)
+        kod = GI.kodla(round(float(c), 4), aci[i] if i < len(aci) else None, yuk[i] if i < len(yuk) else None, dus[i] if i < len(dus) else None)
+        if kod is not None:
+            gunici[g] = (g,) + kod
     ev = res.get("events") or {}
     div = [(_gun(e["date"], off), round(float(e["amount"]), 6)) for e in (ev.get("dividends") or {}).values()
            if e.get("amount") is not None and e.get("date")]
@@ -107,7 +112,7 @@ def yahoo_ayristir(j, beklenen_para, bugun, kapanis_sonrasi):
            if e.get("numerator") and e.get("denominator") and e.get("date")]
     if not bars:
         return dict(durum="no_data", **{"not": "bos seri"}, bars=[], dividends=div, splits=spl)
-    return dict(durum="ok", **{"not": ""}, bars=sorted(bars.values()), dividends=sorted(set(div)), splits=sorted(set(spl)))
+    return dict(durum="ok", **{"not": ""}, bars=sorted(bars.values()), dividends=sorted(set(div)), splits=sorted(set(spl)), gunici=sorted(gunici.values()))
 
 
 def ornekle(liste, adet):
@@ -178,6 +183,7 @@ def calistir(conn_url, pilot):
     conn = psycopg2.connect(conn_url, connect_timeout=30)
     cur = conn.cursor()
     cur.execute(SEMA_SQL)
+    cur.execute(GI.SEMA_SQL)
     conn.commit()
     simdi = dt.datetime.now(BERLIN)
     bugun = simdi.date()
@@ -211,6 +217,7 @@ def calistir(conn_url, pilot):
                 girdiler.append((mn + ".DE", p1))
             sonuclar = list(ex.map(_getir, girdiler))
             fiyat_satirlari, temettu_satirlari, bolunme_satirlari, durum_satirlari, not_satirlari = [], [], [], [], []
+            gunici_kayit = {}
             for (iid, mn, para, tur), (sym, _p1), (kod, j) in zip(parca, girdiler, sonuclar):
                 d = durum.get(iid)
                 if kod == 200:
@@ -224,6 +231,7 @@ def calistir(conn_url, pilot):
                 ardisik_429 = ardisik_429 + 1 if s["durum"] == "rate_limited" else 0
                 if s["durum"] == "ok":
                     fiyat_satirlari += [(iid, x[0], x[1], x[2]) for x in s["bars"]]
+                    gunici_kayit[iid] = [x for x in s.get("gunici", [])]
                     temettu_satirlari += [(iid, x[0], "dividend", x[1], None, None) for x in s["dividends"]]
                     bolunme_satirlari += [(iid, x[0], "split", None, x[1], x[2]) for x in s["splits"]]
                     durum_satirlari.append((iid, sym, "ok", s["bars"][0][0], s["bars"][-1][0], bugun, kapanis_sonrasi, None))
@@ -260,6 +268,12 @@ def calistir(conn_url, pilot):
                     execute_values(cur, "update price_status ps set note=v.note, updated_at=now() from (values %s) as v(iid, note) "
                                    "where ps.instrument_id=v.iid", not_satirlari)
                 conn.commit()
+                try:        # gun ici veri YAN ISLEVDIR: hata fiyat yuklemesini durdurmaz
+                    GI.toplu_yaz(cur, gunici_kayit)
+                    conn.commit()
+                except Exception as e2:
+                    conn.rollback()
+                    print("UYARI: gun ici veri yazilamadi (fiyatlar yazildi):", type(e2).__name__, str(e2).splitlines()[0][:160])
             except Exception as e:
                 conn.rollback()
                 print("HATA: toplu yazma basarisiz (bu parca geri alindi):", type(e).__name__, str(e).splitlines()[0][:200])

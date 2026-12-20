@@ -53,6 +53,20 @@ def kapali_gunler(mumlar, bugun_utc):
     return [cikti[g] for g in sorted(cikti)]
 
 
+def gunici_gunler(mumlar, bugun_utc):
+    """[(tarih, o_bp, h_bp, l_bp)] yalniz bugun_utc'den ONCEKI gunler (kapali_gunler ile ayni gun kumesi); de_gunici.kodla ile kodlanir."""
+    import de_gunici as GI
+    cikti = {}
+    for m in mumlar:
+        g = dt.datetime.fromtimestamp(int(m[0]) / 1000, dt.timezone.utc).date()
+        if g >= bugun_utc or float(m[4]) <= 0:
+            continue
+        kod = GI.kodla(float(m[4]), float(m[1]), float(m[2]), float(m[3]))
+        if kod is not None:
+            cikti[g] = (g,) + kod
+    return [cikti[g] for g in sorted(cikti)]
+
+
 def sicramalar(satirlar):
     """Tek gunluk buyuk hareketler: [(tarih, getiri, ani)] - ani=True: hareketin yarisindan fazlasi 2 gun icinde geri alindi.
     Geri donusun kendisi (ayni sicramanin ikinci yarisi) ayrica listelenmez."""
@@ -162,7 +176,7 @@ def main():
     print(f"Mevcut CRYPTO: {len(mevcut)}, yeni: {len(atama)}")
     t0 = time.time()
     satir_say, sorunlu, ani, kalici, kisa = 0, [], [], [], []
-    yazilacak = []
+    yazilacak, gunici_kayit = [], {}
     for market, base in evren:
         iid = idler[isin_of(market)]
         mumlar = mumlari_cek(market, son.get(iid), bugun_utc)
@@ -178,6 +192,8 @@ def main():
                 (ani if a else kalici).append((market, str(g), round(r, 2)))
         satir_say += len(satirlar)
         yazilacak.append((market, base, iid, satirlar))
+        gi = gunici_gunler(mumlar, bugun_utc)
+        gunici_kayit[iid] = [x for x in gi if x[0] >= son[iid] - dt.timedelta(days=9)] if son.get(iid) else gi
     print(f"Mum cekme: {time.time() - t0:.0f} sn; yazilacak pazar {len(yazilacak)}, satir {satir_say}; mumu olmayan {len(sorunlu)}: {sorunlu[:10]}")
     print(f"Yeni pazarlardan 30 gunden kisa gecmisli: {len(kisa)} {kisa[:8]}")
     print(f"Sicrama (+%300/-%75): ani (geri alinan) {len(ani)}: {ani[:12]}; kalici {len(kalici)}: {kalici[:12]}")
@@ -204,6 +220,14 @@ def main():
                             "on conflict (instrument_id, d) do update set close = excluded.close, volume = excluded.volume",
                        [(iid, g, k, c) for g, k, c in satirlar], page_size=1000)
     conn.commit()
+    try:        # gun ici veri YAN ISLEVDIR: hata fiyat yuklemesini bozmaz
+        import de_gunici as GI
+        cur.execute(GI.SEMA_SQL)
+        print("Gun ici (acilis/yuksek/dusuk) yazilan enstruman-yil:", GI.toplu_yaz(cur, gunici_kayit))
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        print("UYARI: gun ici veri yazilamadi (fiyatlar yazildi):", type(e).__name__, str(e).splitlines()[0][:160])
     cur.execute("select count(*), count(distinct instrument_id), min(d), max(d) from prices where instrument_id >= %s", (ID_TABAN,))
     print("YAZILDI: prices (CRYPTO) satir, pazar, ilk, son:", cur.fetchone())
     cur.execute("select pg_database_size(current_database())/1048576.0")

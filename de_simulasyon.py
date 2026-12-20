@@ -129,6 +129,7 @@ def veri_hazirla(fiyat, meta, onceki_gun=None):
     v.ad = m["name"].fillna("").astype(str).values
     v.guvenilir = m["guvenilir"].fillna(False).astype(bool).values
     v.kolon = {int(i): k for k, i in enumerate(ids)}
+    v.A = v.H = v.L = None          # gun ici acilis / yuksek / dusuk (gunici_ekle ile doldurulur; yoksa kapanis mantigina donulur)
     v.td = td
     return v
 
@@ -297,6 +298,58 @@ def hedef_sec(v, g, sk, i, equity, yontem, ciro_esik=None, mv=MAX_VARLIK, risk=R
 
 
 # ------------------------------------------------------------------ motor
+def gunici_ekle(v, kayitlar):
+    """kayitlar: [(instrument_id, tarih, o_bp, h_bp, l_bp)] (de_gunici.oku). v.A / v.H / v.L matrisleri (gun x enstruman; veri yoksa NaN) olusturulur.
+    Dondurur doldurulan (gozlenen) hucre sayisi."""
+    T, N = v.C.shape
+    v.A, v.H, v.L = (np.full((T, N), np.nan) for _ in range(3))
+    if not kayitlar:
+        return 0
+    iid = np.array([k[0] for k in kayitlar])
+    kol = np.array([v.kolon.get(int(x), -1) for x in iid])
+    gun = v.dates.get_indexer(pd.to_datetime([k[1] for k in kayitlar]))
+    o, h, l = (np.array([k[n] for k in kayitlar], dtype=float) for n in (2, 3, 4))
+    ok = (kol >= 0) & (gun >= 0)
+    kol, gun, o, h, l = kol[ok], gun[ok], o[ok], h[ok], l[ok]
+    ok = v.obs[gun, kol]
+    kol, gun, o, h, l = kol[ok], gun[ok], o[ok], h[ok], l[ok]
+    c = v.C[gun, kol]
+    v.A[gun, kol] = c * (1.0 + o / 10000.0)
+    v.H[gun, kol] = c * (1.0 + h / 10000.0)
+    v.L[gun, kol] = c * (1.0 - l / 10000.0)
+    return int(len(kol))
+
+
+def stop_degerlendir(kapanis, acilis, yuksek, dusuk, tepe, stop):
+    """Bir gun icin otomatik stop: dondurur (satis_fiyati ya da None, yeni_tepe). esik = zirve x (1 - stop).
+    Gun ici veri yoksa (NaN): kapanisi esigin altindaysa esikten satilir, zirve en yuksek kapanistir.
+    Gun ici veri varsa (kullanici karari 20.12.2026: esik asildigi andaki fiyattan satilir):
+      * acilis esigin altindaysa (bosluk) acilis fiyatindan satilir;
+      * gunun yolu bilinmedigi icin standart varsayim: yukselen gunde (kapanis >= acilis) once dusuk, sonra yuksek; dusen gunde once yuksek, sonra dusuk.
+        Yukselen gunde dusuk <= eski esik ise eski esikten; aksi halde zirve gunun yuksegiyle yukselir ve kapanis yeni esigin altindaysa yeni esikten satilir.
+        Dusen gunde zirve once yuksegiyle yukselir; dusuk yeni esigin altindaysa yeni esikten satilir."""
+    esik0 = (1.0 - stop) * tepe
+    if not (np.isfinite(acilis) and np.isfinite(yuksek) and np.isfinite(dusuk)):
+        if kapanis <= esik0:
+            return esik0, tepe
+        return None, max(tepe, kapanis)
+    if acilis <= esik0:
+        return acilis, tepe
+    if kapanis >= acilis:
+        if dusuk <= esik0:
+            return esik0, tepe
+        yeni = max(tepe, yuksek, kapanis)
+        esik1 = (1.0 - stop) * yeni
+        if kapanis <= esik1:
+            return esik1, yeni
+        return None, yeni
+    yeni = max(tepe, yuksek)
+    esik1 = (1.0 - stop) * yeni
+    if dusuk <= esik1:
+        return esik1, yeni
+    return None, yeni
+
+
 SECENEK = {"ciro_esik": None, "gecikme": 0, "bekleme": 0, "stop": STOP, "max_varlik": MAX_VARLIK, "risk": RISK, "turler": None}
 
 
@@ -392,14 +445,20 @@ def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=Non
             if not v.obs[i, j] or iid in bek_sat:
                 continue
             fiyat = float(v.C[i, j])
-            if stop is not None and fiyat <= (1.0 - stop) * p["tepe"]:
-                if gecikme:
+            if stop is None:
+                p["tepe"] = max(p["tepe"], fiyat)
+            elif gecikme:       # karar kapanista verilir (kapanis mantigi), islem ertesi gunun kapanisinda
+                if fiyat <= (1.0 - stop) * p["tepe"]:
                     bek_sat.append(iid)
                 else:
-                    sat(iid, i, gun, (1.0 - stop) * p["tepe"])      # otomatik stop: esik fiyatindan satilir (kapanis esigin altindaysa); gun ici veri yok
-                    satilan.add(iid)
+                    p["tepe"] = max(p["tepe"], fiyat)
             else:
-                p["tepe"] = max(p["tepe"], fiyat)
+                nan = np.nan
+                sf, p["tepe"] = stop_degerlendir(fiyat, v.A[i, j] if v.A is not None else nan, v.H[i, j] if v.H is not None else nan,
+                                                 v.L[i, j] if v.L is not None else nan, p["tepe"], stop)
+                if sf is not None:
+                    sat(iid, i, gun, sf)        # otomatik stop: esik asildigi andaki fiyattan (gun ici veri varsa), yoksa esik fiyatindan
+                    satilan.add(iid)
         toplam = deger_hesapla(i)
         bos = mv - len(pozlar)
         if bos > 0 and st["hazir"] >= MIN_NAKIT:

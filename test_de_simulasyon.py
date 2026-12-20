@@ -131,6 +131,56 @@ ok(_esik_n > 0 and _esik_ihlal == 0, f"stop satisi esik fiyatindan (zirve x 0,92
 for _mv in (2, 3):
     _r = SM.simule_et(v, g, sk, "maks_sharpe", bas, bit, None, None, secenek={"max_varlik": _mv})
     ok(_acik_sayisi(_r) <= _mv and _r["islemler"], f"max_varlik={_mv}: ayni anda en fazla {_mv} varlik ({_acik_sayisi(_r)})")
+# Gun ici (acilis/yuksek/dusuk) ile stop: esik asildigi andaki fiyattan satis (Bahri, 20.12.2026)
+_nan = float("nan")
+_sd = SM.stop_degerlendir
+# kapanis verisi yok -> eski mantik
+ok(_sd(90.0, _nan, _nan, _nan, 100.0, 0.08) == (92.0, 100.0), "stop: gun ici yok, kapanis esigin altinda -> esik fiyatindan, zirve ayni")
+ok(_sd(95.0, _nan, _nan, _nan, 100.0, 0.08) == (None, 100.0) and _sd(105.0, _nan, _nan, _nan, 100.0, 0.08) == (None, 105.0), "stop: gun ici yok, zirve en yuksek kapanis")
+# bosluk: acilis esigin altinda -> acilis fiyati
+ok(_sd(88.0, 90.0, 91.0, 87.0, 100.0, 0.08) == (90.0, 100.0), "stop: acilis esigin altinda (bosluk) -> acilis fiyatindan satis")
+# yukselen gun: dusuk esigi deler (kapanis esigin ustunde) -> esik fiyatindan
+_r = _sd(99.0, 96.0, 101.0, 91.0, 100.0, 0.08)
+ok(_r[0] == 92.0 and _r[1] == 100.0, "stop: yukselen gun, gun ici dusuk esigi deldi, kapanis ustunde -> esik fiyatindan satis")
+# yukselen gun: esik delinmedi, zirve gun yuksegiyle yukselir, kapanis yeni esigin ustunde -> satis yok
+_r = _sd(104.0, 100.0, 110.0, 97.0, 100.0, 0.08)
+ok(_r == (None, 110.0), "stop: yukselen gun, esik delinmedi -> satis yok, zirve gun yuksegi")
+# yukselen gun: zirve yukselir ve kapanis yeni esigin altinda -> yeni esik
+_r = _sd(100.0, 99.0, 120.0, 98.0, 100.0, 0.08)
+ok(abs(_r[0] - 110.4) < 1e-9 and _r[1] == 120.0, "stop: yukselen gun, yeni zirveden dusen kapanis -> yeni esikten satis")
+# dusen gun: once yuksek (zirve yukselir), sonra dusuk yeni esigi deler
+_r = _sd(100.0, 118.0, 120.0, 105.0, 100.0, 0.08)
+ok(abs(_r[0] - 110.4) < 1e-9 and _r[1] == 120.0, "stop: dusen gun, zirve once yukselir, dusuk yeni esigi deler -> yeni esikten satis")
+# dusen gun: dusuk eski esigi deler ama yeni esigi delmez (zirve yukseldi) -> yuksek once oldugu icin satis yok kabul edilir
+_r = _sd(100.0, 118.0, 120.0, 111.0, 100.0, 0.08)
+ok(_r == (None, 120.0), "stop: dusen gun, dusuk yeni esigin ustunde -> satis yok")
+# motor: gun ici veri ekle, satis fiyati o gunun [dusuk, yuksek] araliginda; veri yokken sonuc degismez
+_rg = np.random.default_rng(11)
+_kay = []
+for _t, _d in enumerate(v.dates):
+    for _k, _iid in enumerate(v.ids):
+        if v.obs[_t, _k]:
+            _o = float(_rg.normal(0, 60))
+            _kay.append((int(_iid), _d.date(), int(_o), int(max(_o, 0) + abs(_rg.normal(0, 120))), int(max(-_o, 0) + abs(_rg.normal(0, 120)))))
+_r0 = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"stop": 0.05})
+SM.gunici_ekle(v, [])
+_r_bos = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"stop": 0.05})
+ok(_r_bos["islemler"] == _r0["islemler"] and abs(_r_bos["egri"].iloc[-1] - _r0["egri"].iloc[-1]) < 1e-9, "gun ici veri yokken (NaN matrisleri) sonuc kapanis mantigiyla ayni")
+_n_h = SM.gunici_ekle(v, _kay)
+ok(_n_h == len(_kay) and np.isfinite(v.H).sum() == _n_h and np.all(v.H[np.isfinite(v.H)] >= v.C[np.isfinite(v.H)] - 1e-9), f"gunici_ekle: hucreler dolduruldu, yuksek >= kapanis ({_n_h})")
+_r_g = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"stop": 0.05})
+_arl, _n_s, _acilis_sat = 0, 0, 0
+for x in _r_g["islemler"]:
+    if x["yon"] == "SAT":
+        j = v.kolon[x["iid"]]
+        i_ = v.dates.get_loc(pd.Timestamp(x["gun"]))
+        if np.isfinite(v.H[i_, j]) and x["alis_gun"] != x["gun"]:
+            _n_s += 1
+            if not (v.L[i_, j] - 1e-6 <= x["fiyat"] <= v.H[i_, j] + 1e-6):
+                _arl += 1
+ok(_n_s > 0 and _arl == 0, f"gun ici veriyle stop satislari o gunun dusuk-yuksek araliginda ({_n_s} satis, {_arl} ihlal)")
+v.A = v.H = v.L = None     # diger testler kapanis mantigiyla calisir
+
 # Alim kurali (Bahri, 20.12.2026): stop satisindan gelen tutarla 'Onerilen Dagilim' listesinin en ustundeki varlik alinir.
 # Tek bos yer varken alim gununde kullanilabilir nakit, alinan varligin bir adet fiyatindan az kalana kadar harcanir (tum nakit o varliga gider).
 def _tek_yer_testi(yontem, secenek=None):

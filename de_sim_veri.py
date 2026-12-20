@@ -10,6 +10,7 @@ import datetime as dt
 
 import pandas as pd
 
+import de_gunici as GI
 import de_kategori as K
 import de_simulasyon as SM
 
@@ -60,6 +61,11 @@ def yukle(url, bas, bit, turler=None, on_ciro=ON_CIRO):
             if not k:
                 break
             parcalar.append(pd.DataFrame(k, columns=["instrument_id", "d", "close", "volume"]))
+        try:
+            gunici = GI.oku(cur, ids, bas, bit)      # tablo yoksa bos liste; gun ici veri yoksa motor kapanis mantigina doner
+        except Exception:
+            conn.rollback()
+            gunici = []
     finally:
         conn.close()
     fiyat = pd.concat(parcalar, ignore_index=True) if parcalar else pd.DataFrame(columns=["instrument_id", "d", "close", "volume"])
@@ -69,7 +75,8 @@ def yukle(url, bas, bit, turler=None, on_ciro=ON_CIRO):
         fiyat, _ = SM.bolunme_duzelt(fiyat, bolunme)
     v = SM.veri_hazirla(fiyat, m, onceki)
     g = SM.gostergeler(v)
-    return v, g, msci_iid, {"fiyat_satir": int(len(fiyat)), "enstruman": int(len(v.ids)), "on_ciro": on_ciro}
+    gunici_hucre = SM.gunici_ekle(v, gunici)
+    return v, g, msci_iid, {"fiyat_satir": int(len(fiyat)), "enstruman": int(len(v.ids)), "on_ciro": on_ciro, "gunici_hucre": gunici_hucre}
 
 
 def skorlar(v, g, bas, bit, ilerleme=None):

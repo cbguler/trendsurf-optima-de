@@ -1,0 +1,39 @@
+name: Gun Ici Fiyat Geri Doldurma
+# Bir kez (elle) calistirilir: Xetra evreni (Yahoo) ve kripto (Bitvavo) icin acilis / en yuksek / en dusuk fiyat gecmisini `prices_intraday` tablosuna yazar.
+# Yalniz bu tabloya ve prices_intraday_durum'a yazar; fiyat tablolarina dokunmaz. Devam edilebilir (yarida kesilirse tekrar calistirin).
+# Sonraki gunler gunluk yukleyiciler (Fiyat Gecmisi Yukle, Kripto Yukle) kendiliginden yazar.
+on:
+  workflow_dispatch:
+    inputs:
+      kaynak:
+        description: "yahoo | bitvavo | hepsi"
+        required: false
+        default: "hepsi"
+      limit:
+        description: "En fazla N enstruman (0 = hepsi; once 50 ile deneyin)"
+        required: false
+        default: "0"
+      yil:
+        description: "Kac yil geriye (en fazla 10; yer icin kucultulebilir)"
+        required: false
+        default: "10"
+concurrency:
+  group: gunici-yukle
+  cancel-in-progress: false
+jobs:
+  geri-doldur:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install psycopg2-binary requests
+      - run: python test_de_gunici.py
+      - run: python gunici_yukle.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
+          GUNICI_KAYNAK: ${{ github.event.inputs.kaynak }}
+          GUNICI_LIMIT: ${{ github.event.inputs.limit }}
+          GUNICI_YIL: ${{ github.event.inputs.yil }}
