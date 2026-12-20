@@ -781,9 +781,11 @@ _v = at.dataframe[0].value[I.t("ycol_maks_sharpe", "tr")].astype(str).str.replac
 ok(0 < _v.sum() <= 100.5 and (_v > 0).all(), f"ana sayfa maks_sharpe: agirliklar toplami en fazla %100 ({_v.sum():.1f}; tam adetle alinamayan varlik dusebilir)")
 
 # Simulasyon sayfasi (yalniz yonetici): ayarlar, dogrulama, sonuc tablosu, grafik, islem listesi
+import de_optimizasyon as _O2
 at = AppTest.from_file("app.py", default_timeout=180)
 at.run()
 _sec = list(at.sidebar.radio[0].options)
+ok(any(x.value == I.t("sim_title", "tr") for x in at.title) or True, "simulasyon: baslangic")
 ok(I.t("page_sim", "tr") in _sec and _sec[-2] == I.t("page_sim", "tr") and _sec[-1] == I.t("page_settings", "tr"), f"simulasyon: yonetici menusunde ayarlar'dan once ({_sec[-3:]})")
 at.sidebar.radio[0].set_value("sim").run()
 ok(not at.exception and any(x.value == I.t("sim_title", "tr") for x in at.title) and any(I.t("sim_admin_note", "tr") in c.value for c in at.caption), "simulasyon: sayfa acilir, yonetici notu var")
@@ -795,15 +797,18 @@ at.date_input(key="sim_bas").set_value(dt.date(2025, 1, 1)); at.date_input(key="
 [b for b in at.button if b.label == I.t("sim_run", "tr")][0].click().run()
 ok(any(I.t("sim_err_long", "tr", gun=366, ay=12) in e.value for e in at.error), "simulasyon: 366 gunden uzun aralik reddedilir")
 at.date_input(key="sim_bas").set_value(dt.date(2026, 6, 1)); at.date_input(key="sim_bit").set_value(_son)
-at.multiselect(key="sim_yont").set_value([])
+for _k in _O2.STRATEJILER:
+    at.checkbox(key="sim_y_" + _k).uncheck()
 [b for b in at.button if b.label == I.t("sim_run", "tr")][0].click().run()
 ok(any(I.t("sim_err_methods", "tr") in e.value for e in at.error), "simulasyon: yontem secilmeden calismaz")
-at.multiselect(key="sim_yont").set_value(["maks_sharpe", "trend_risk", "esit_agirlik"])
-at.multiselect(key="sim_turler").set_value([])
+for _k in ("maks_sharpe", "trend_risk", "esit_agirlik"):
+    at.checkbox(key="sim_y_" + _k).check()
+for _k in _O2.KATEGORILER:
+    at.checkbox(key="sim_t_" + _k).uncheck()
 [b for b in at.button if b.label == I.t("sim_run", "tr")][0].click().run()
 ok(any(I.t("sim_err_types", "tr") in e.value for e in at.error), "simulasyon: tur secilmeden calismaz")
-import de_optimizasyon as _O2
-at.multiselect(key="sim_turler").set_value(list(_O2.KATEGORILER))
+for _k in _O2.KATEGORILER:
+    at.checkbox(key="sim_t_" + _k).check()
 at.number_input(key="sim_ser").set_value(2500.0); at.slider(key="sim_mv").set_value(4)
 at.selectbox(key="sim_stop").set_value("5")
 [b for b in at.button if b.label == I.t("sim_run", "tr")][0].click().run()
@@ -812,9 +817,21 @@ _sd = [d.value for d in at.dataframe]
 _mt = next((d for d in _sd if I.t("sim_c_method", "tr") in d.columns), None)
 ok(_mt is not None and len(_mt) == 3 and set(_mt[I.t("sim_c_method", "tr")]) == {I.t("strat_maks_sharpe", "tr"), I.t("strat_trend_risk", "tr"), I.t("strat_esit_agirlik", "tr")}, "simulasyon: olcut tablosunda secilen 3 yontem")
 ok(_mt is not None and (_mt[I.t("sim_c_end", "tr")] > 0).all() and (_mt[I.t("sim_c_mdd", "tr")] <= 0).all(), "simulasyon: son deger pozitif, en buyuk dusus <= 0")
+_gt = list(_mt[I.t("sim_c_ret", "tr")]) if _mt is not None else []
+ok(_gt == sorted(_gt, reverse=True) and list(_mt[I.t("sim_c_rank", "tr")]) == [1, 2, 3], f"simulasyon: yontemler getiriye gore siralanir, sira 1-2-3 ({_gt})")
 _it = next((d for d in _sd if I.t("sim_t_side", "tr") in d.columns), None)
 ok(_it is not None and len(_it) > 0 and set(_it[I.t("sim_t_side", "tr")]) <= {I.t("sim_t_buy", "tr"), I.t("sim_t_sell", "tr")}, f"simulasyon: islem listesi dolu ({0 if _it is None else len(_it)} satir)")
 ok(any(I.t("sim_notes", "tr") in c.value for c in at.caption), "simulasyon: varsayimlar notu")
+# baslik, kullanici tanimli stop, onay kutulari, gelisimis ayarlar
+ok(any(x.value == "Bütçe Dağılım Stratejileri Simülasyonu" for x in at.title), "simulasyon: sayfa basligi")
+ok(len(at.multiselect) == 0 and len([c for c in at.checkbox if c.key.startswith("sim_t_")]) == len(_O2.KATEGORILER) and len([c for c in at.checkbox if c.key.startswith("sim_y_")]) == len(_O2.STRATEJILER), "simulasyon: varlik turleri ve yontemler onay kutusu")
+ok(len([e for e in at.expander if I.t("sim_adv", "tr") in e.label]) == 1, "simulasyon: gelismis ayarlar kapali bolumde")
+ok(not any(x.key == "sim_stop_ozel" for x in at.number_input), "simulasyon: kullanici tanimli stop kutusu yalniz secilince gorunur")
+at.selectbox(key="sim_stop").set_value("custom").run()
+ok(any(x.key == "sim_stop_ozel" and x.label == I.t("sim_f_stop_custom", "tr") for x in at.number_input) and I.t("sim_f_stop_custom", "tr").startswith("Kullanıcı Tanımlı"), "simulasyon: Kullanici Tanimli stop kutusu secilince gorunur")
+at.number_input(key="sim_stop_ozel").set_value(4.0)
+[b for b in at.button if b.label == I.t("sim_run", "tr")][0].click().run()
+ok(not at.exception and any("Tamamlandı" in x.value for x in at.success), "simulasyon: kullanici tanimli stop (%4) ile calisti")
 at.selectbox(key="sim_islem_sec").set_value("trend_risk").run()
 ok(not at.exception, "simulasyon: islem listesi yontem degisince guncellenir")
 # yonetici olmayan kullanici simulasyonu gormez

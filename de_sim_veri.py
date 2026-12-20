@@ -107,3 +107,33 @@ def referans_olcut(egri, sermaye):
     """MSCI al-tut egrisi icin getiri / en buyuk dusus / volatilite / getiri-risk (olcutler ile ayni formuller; islem yok)."""
     sonuc = SM.olcutler(egri, [], sermaye)
     return sonuc
+
+
+# Surec ici onbellek (en fazla 2 kayit, 30 dk): ayni donem ve turlerle yeniden calistirmada veri ve skorlar tekrar hesaplanmaz.
+# st.cache_resource kullanilmaz: ilerleme geri cagrisi Streamlit ogesi yazar, bu da onbellekli islevde izin verilmez.
+import threading
+import time as _time
+
+_ONBELLEK = {}
+_KILIT = threading.Lock()
+ONBELLEK_KAYIT = 2
+ONBELLEK_OMUR = 1800
+
+
+def veri_ve_skor(url, bas, bit, turler, ilerleme=None):
+    """Dondurur {'v','g','sk','msci','bilgi'} ya da veri yoksa None."""
+    anahtar = (url, pd.Timestamp(bas).date(), pd.Timestamp(bit).date(), tuple(sorted(turler or ())))
+    simdi = _time.time()
+    with _KILIT:
+        for k in [k for k, (z, _) in _ONBELLEK.items() if simdi - z > ONBELLEK_OMUR]:
+            _ONBELLEK.pop(k, None)
+        if anahtar in _ONBELLEK:
+            return _ONBELLEK[anahtar][1]
+    v, g, msci, bilgi = yukle(url, bas, bit, list(turler) or None)
+    sonuc = None if v is None else {"v": v, "g": g, "sk": skorlar(v, g, pd.Timestamp(bas).date(), pd.Timestamp(bit).date(), ilerleme=ilerleme), "msci": msci, "bilgi": bilgi}
+    if sonuc is not None:
+        with _KILIT:
+            _ONBELLEK[anahtar] = (_time.time(), sonuc)
+            while len(_ONBELLEK) > ONBELLEK_KAYIT:
+                _ONBELLEK.pop(min(_ONBELLEK, key=lambda k: _ONBELLEK[k][0]), None)
+    return sonuc

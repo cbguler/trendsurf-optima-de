@@ -908,3 +908,10 @@ Bahri'nin istegi: Doviz sayfasinda yapilan duzeltmeler tum varlik sayfalarina; o
 - Komisyon ve vergi bu adimda YOK (Bahri'nin ek ayar listesinde secilmedi); A2 (komisyon/vergi senaryolari) ayri adim olarak duruyor.
 - Testler: test_de_simulasyon 104/104 (parametreler, url=None esitligi), test_ekran 427/430 (3 haber testi onceden beri; simulasyon sayfasi: menu, dogrulamalar, calistirma, olcut ve islem tablosu, yonetici olmayana gorunmez), diger takimlar degismedi.
 - Siradaki: Adim 2 (kural kurucu: aday havuzu suzgeci, siralama olcutu, agirlik yontemi; yan yana karsilastirmaya eklenir).
+
+## sim-duzenleme (20 Aralik 2026) - Simulasyon sayfasi duzenlemeleri (Bahri'nin geri bildirimi)
+- Baslik "Butce Dagilim Stratejileri Simulasyonu"; giris metni Bahri'nin yazdigi metin (yalniz dilbilgisi duzeltmeleri: "Stratejisini ... yeniden degerlendirir", "maksimum", "sunulur"); "Ozel" yerine "Kullanici Tanimli" (secilince stop yuzdesi kutusu gorunur; sayfa artik st.form kullanmaz).
+- Varlik turleri ve yontemler cok secimli liste yerine onay kutulari (4 sutun). Gelismis ayarlar (az islem gorenleri ele, ertesi gun islem, stop sonrasi bekleme) kapali bir bolume tasindi; her biri sade dille aciklandi (kutu ipucu + aciklama satiri). Bunlar saglamlik calismasinin varyantlariydi (likit, gecikme, bekleme); kullanici icin gerekli degil, Bahri kaldirilmasini isterse yalniz arayuzden silinir (motor destegi kalir).
+- Olcut tablosu getiriye gore siralanir, "Sira" ve "MSCI farki (puan)" sutunlari eklendi (verimlilik raporu: giris metnindeki rapor sozunu karsilar); aciklama notu.
+- HATA DUZELTMESI: `st.cache_resource` icindeki ilerleme geri cagrisi Streamlit ogesi yazdigi icin ayni donemle ikinci calistirmada CacheReplayClosureError veriyordu. Onbellek `de_sim_veri.veri_ve_skor` (surec ici, 2 kayit, 30 dk) olarak yeniden yazildi.
+- Testler: test_ekran 435/438 (3 haber testi onceden beri), test_de_simulasyon 104/104, test_de_i18n 11/11.

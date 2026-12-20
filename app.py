@@ -1544,19 +1544,10 @@ def saglik_icerik():
 SIM_MAX_GUN = 366                 # uygulama ici simulasyonda en uzun donem (sure sinirini gercek veriyle olcup gevsetmek icin tek yer)
 
 
-@st.cache_resource(max_entries=2, ttl=1800, show_spinner=False)
-def c_sim_veri(u, bas, bit, turler, _ilerleme=None):
-    """Donem + isinma verisi, gostergeler ve Optima skorlari (ayni donem ve turlerle tekrar calistirmada yeniden hesaplanmaz)."""
-    v, g, msci, bilgi = SV.yukle(u, bas, bit, list(turler) or None)
-    if v is None:
-        return None
-    return {"v": v, "g": g, "sk": SV.skorlar(v, g, bas, bit, ilerleme=_ilerleme), "msci": msci, "bilgi": bilgi}
-
-
 def sim_calistir(bas, bit, sermaye, ayar, yontemler):
     t0 = time.time()
     bar = st.progress(0.0, text=t("sim_p_load"))
-    veri = c_sim_veri(URL, bas, bit, tuple(sorted(ayar["turler"])), lambda a, b: bar.progress(0.5 * a / max(b, 1), text=t("sim_p_score", a=a, b=b)))
+    veri = SV.veri_ve_skor(URL, bas, bit, ayar["turler"], lambda a, b: bar.progress(0.5 * a / max(b, 1), text=t("sim_p_score", a=a, b=b)))
     if veri is None:
         bar.empty()
         st.error(t("sim_err_nodata"))
@@ -1584,24 +1575,34 @@ def sayfa_sim():
     st.caption(t("sim_admin_note"))
     _, en_yeni = c_opt_evren(URL)
     son = en_yeni or dt.date.today()
-    with st.form("sim_form"):
-        c1, c2, c3 = st.columns(3)
-        bas = c1.date_input(t("sim_f_start"), value=son - dt.timedelta(days=182), max_value=son, key="sim_bas")
-        bit = c2.date_input(t("sim_f_end"), value=son, max_value=son, key="sim_bit")
-        sermaye = c3.number_input(t("sim_f_capital"), min_value=100.0, max_value=10_000_000.0, value=1000.0, step=100.0, key="sim_ser")
-        c4, c5, c6 = st.columns(3)
-        risk = c4.select_slider(t("bud_risk"), options=list(O.RISK_AGIRLIK), value="Orta", format_func=lambda k: t("risk_" + k), key="sim_risk")
-        mv = c5.slider(t("bud_max"), min_value=2, max_value=30, value=5, step=1, key="sim_mv")
-        stop_sec = c6.selectbox(t("sim_f_stop"), ["2", "5", "8", "10", "none", "custom"], index=0, key="sim_stop",
-                                format_func=lambda k: t("sim_stop_none") if k == "none" else t("sim_stop_custom") if k == "custom" else f"%{k}")
-        stop_ozel = st.number_input(t("sim_f_stop_custom"), min_value=0.5, max_value=50.0, value=3.0, step=0.5, key="sim_stop_ozel")
-        turler = st.multiselect(t("sim_f_types"), list(O.KATEGORILER), default=list(O.KATEGORILER), format_func=lambda k: t("cat_" + k), key="sim_turler")
-        yontemler = st.multiselect(t("sim_f_methods"), list(O.STRATEJILER), default=["maks_sharpe", "risk_paritesi", "trend_risk"], format_func=lambda k: t("strat_" + k), key="sim_yont")
-        liq = st.checkbox(t("sim_f_liq"), key="sim_liq")
-        gec = st.checkbox(t("sim_f_delay"), key="sim_gec")
-        bek = st.number_input(t("sim_f_wait"), min_value=0, max_value=30, value=0, step=1, key="sim_bek")
-        st.caption(t("sim_risk_note"))
-        git = st.form_submit_button(t("sim_run"), type="primary")
+    c1, c2, c3 = st.columns(3)
+    bas = c1.date_input(t("sim_f_start"), value=son - dt.timedelta(days=182), max_value=son, key="sim_bas")
+    bit = c2.date_input(t("sim_f_end"), value=son, max_value=son, key="sim_bit")
+    sermaye = c3.number_input(t("sim_f_capital"), min_value=100.0, max_value=10_000_000.0, value=1000.0, step=100.0, key="sim_ser")
+    c4, c5, c6 = st.columns(3)
+    risk = c4.select_slider(t("bud_risk"), options=list(O.RISK_AGIRLIK), value="Orta", format_func=lambda k: t("risk_" + k), key="sim_risk")
+    mv = c5.slider(t("bud_max"), min_value=2, max_value=30, value=5, step=1, key="sim_mv")
+    stop_sec = c6.selectbox(t("sim_f_stop"), ["2", "5", "8", "10", "none", "custom"], index=0, key="sim_stop",
+                            format_func=lambda k: t("sim_stop_none") if k == "none" else t("sim_stop_custom") if k == "custom" else f"%{k}")
+    if stop_sec == "custom":
+        stop_ozel = c6.number_input(t("sim_f_stop_custom"), min_value=0.5, max_value=50.0, value=3.0, step=0.5, key="sim_stop_ozel")
+    else:
+        stop_ozel = 3.0
+    st.markdown("**" + t("sim_f_types") + "**")
+    kolonlar = st.columns(4)
+    turler = [k for i, k in enumerate(O.KATEGORILER) if kolonlar[i % 4].checkbox(t("cat_" + k), value=True, key="sim_t_" + k)]
+    st.markdown("**" + t("sim_f_methods") + "**")
+    kolonlar = st.columns(4)
+    yontemler = [k for i, k in enumerate(O.STRATEJILER) if kolonlar[i % 4].checkbox(t("strat_" + k), value=k in ("maks_sharpe", "risk_paritesi", "trend_risk"), key="sim_y_" + k)]
+    st.caption(t("sim_risk_note"))
+    with st.expander(t("sim_adv")):
+        liq = st.checkbox(t("sim_f_liq"), key="sim_liq", help=t("sim_liq_help"))
+        gec = st.checkbox(t("sim_f_delay"), key="sim_gec", help=t("sim_delay_help"))
+        bek = st.number_input(t("sim_f_wait"), min_value=0, max_value=30, value=0, step=1, key="sim_bek", help=t("sim_wait_help"))
+        st.caption(t("sim_liq_help"))
+        st.caption(t("sim_delay_help"))
+        st.caption(t("sim_wait_help"))
+    git = st.button(t("sim_run"), type="primary", key="sim_calistir_btn")
     if git:
         if bas >= bit:
             st.error(t("sim_err_range"))
@@ -1640,18 +1641,22 @@ def sim_goster(res):
         st.caption(t("sim_ref_missing"))
     st.subheader(t("sim_metrics"))
     satir = []
-    for y, x in sonuc.items():
+    ref_getiri = res["ref_olcut"]["getiri"] if res["ref_olcut"] is not None else None
+    for y, x in sorted(sonuc.items(), key=lambda kv: -kv[1]["olcut"]["getiri"]):
         o = x["olcut"]
-        satir.append({t("sim_c_method"): t("strat_" + y), t("sim_c_end"): o["son"], t("sim_c_ret"): o["getiri"], t("sim_c_mdd"): o["mdd"], t("sim_c_vol"): o["vol"], t("sim_c_sharpe"): o["sharpe"],
+        satir.append({t("sim_c_rank"): len(satir) + 1, t("sim_c_method"): t("strat_" + y), t("sim_c_end"): o["son"], t("sim_c_ret"): o["getiri"],
+                      t("sim_c_diff"): (o["getiri"] - ref_getiri) if ref_getiri is not None else np.nan, t("sim_c_mdd"): o["mdd"], t("sim_c_vol"): o["vol"], t("sim_c_sharpe"): o["sharpe"],
                       t("sim_c_buys"): o["alim"], t("sim_c_sells"): o["satis"], t("sim_c_turn"): o["devir"], t("sim_c_win"): o["kazanan_oran"] if o["kazanan_oran"] is not None else np.nan})
     if res["ref_olcut"] is not None:
         o = res["ref_olcut"]
-        satir.append({t("sim_c_method"): t("sim_ref"), t("sim_c_end"): o["son"], t("sim_c_ret"): o["getiri"], t("sim_c_mdd"): o["mdd"], t("sim_c_vol"): o["vol"], t("sim_c_sharpe"): o["sharpe"],
-                      t("sim_c_buys"): np.nan, t("sim_c_sells"): np.nan, t("sim_c_turn"): np.nan, t("sim_c_win"): np.nan})
+        satir.append({t("sim_c_rank"): np.nan, t("sim_c_method"): t("sim_ref"), t("sim_c_end"): o["son"], t("sim_c_ret"): o["getiri"], t("sim_c_diff"): np.nan, t("sim_c_mdd"): o["mdd"],
+                      t("sim_c_vol"): o["vol"], t("sim_c_sharpe"): o["sharpe"], t("sim_c_buys"): np.nan, t("sim_c_sells"): np.nan, t("sim_c_turn"): np.nan, t("sim_c_win"): np.nan})
     tab = pd.DataFrame(satir)
-    bic = {t("sim_c_end"): lambda v: n(v), t("sim_c_ret"): lambda v: n(v), t("sim_c_mdd"): lambda v: n(v), t("sim_c_vol"): lambda v: n(v, 1), t("sim_c_sharpe"): lambda v: n(v),
-           t("sim_c_buys"): lambda v: n(v, 0), t("sim_c_sells"): lambda v: n(v, 0), t("sim_c_turn"): lambda v: n(v, 0), t("sim_c_win"): lambda v: n(v, 1)}
+    bic = {t("sim_c_rank"): lambda v: n(v, 0), t("sim_c_end"): lambda v: n(v), t("sim_c_ret"): lambda v: n(v), t("sim_c_diff"): lambda v: ("+" if v > 0 else "") + n(v), t("sim_c_mdd"): lambda v: n(v),
+           t("sim_c_vol"): lambda v: n(v, 1), t("sim_c_sharpe"): lambda v: n(v), t("sim_c_buys"): lambda v: n(v, 0), t("sim_c_sells"): lambda v: n(v, 0), t("sim_c_turn"): lambda v: n(v, 0),
+           t("sim_c_win"): lambda v: n(v, 1)}
     st.dataframe(tab.style.format({k: f for k, f in bic.items()}, na_rep=""), hide_index=True, width="stretch")
+    st.caption(t("sim_rank_note"))
     st.subheader(t("sim_trades"))
     sec = st.selectbox(t("sim_trades_pick"), list(sonuc), format_func=lambda k: t("strat_" + k), key="sim_islem_sec")
     d = sonuc[sec]["islem"]
