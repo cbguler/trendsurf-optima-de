@@ -1,5 +1,5 @@
 """Haber akisi: Almanya piyasasi icin ucretsiz RSS kaynaklarini okur, `news_feed` tablosuna yazar, baslik/ozeti ucretsiz cevirmenle TR/DE/EN'e cevirir.
-Ekran (SonDakika Haberleri sayfasi) yalniz OKUR. Turkiye uygulamasindaki haber_izleme.py'nin ilk katmani; anahtar kelime isareti, AI dogrulama ve onay/Optima Skor
+Ekran (SonDakika Haberleri sayfasi) yalniz OKUR. Turkiye uygulamasindaki haber_izleme.py'nin ilk katmani. Kalip suzgeci ve 'bekliyor' kuyrugu haber_kalip.py'dedir (Faz B, skora etkisiz); AI dogrulama ve onay/Optima Skor
 katmanlari sonraki adimlardir.
 
 Kurallar
@@ -293,6 +293,12 @@ def main():
                     print(f"Cevirmen denemesi {m[2]}>{hedef}: {m[4][:50]!r} -> {(cikti or 'BOS')[:60]!r}")
                 except Exception as e:
                     print(f"Cevirmen denemesi {m[2]}>{hedef} BASARISIZ: {type(e).__name__}: {str(e)[:200]}")
+        import haber_kalip as K
+        derlenmis = K.derle(K.TOHUM)
+        tespitler = K.tara(tum, derlenmis)
+        print(f"Kalip suzgeci (rapor, tohum kaliplari; hicbir sey yazilmaz): {len(derlenmis)} kalip, {len(tespitler)} eslesme")
+        for satir in K.rapor_satirlari(tespitler, derlenmis):
+            print(satir)
         print("Rapor modu: hicbir sey yazilmadi.")
         return
     if not any(x[1] == "ok" for x in durumlar):
@@ -311,6 +317,8 @@ def main():
                         "on conflict (source) do update set last_try = excluded.last_try, last_count = excluded.last_count, last_error = excluded.last_error, "
                         "last_ok = coalesce(excluded.last_ok, news_source_status.last_ok)",
                    [(ad, simdi, simdi if d == "ok" else None, n, hata) for ad, d, n, hata in durumlar])
+    import haber_kalip as K
+    K.guvenli_uygula(cur, tum, simdi)
     cur.execute("delete from news_feed where published < %s", (simdi - dt.timedelta(days=saklama),))
     adaylar, cevrilen = cevir_bekleyenler(cur, simdi, limit, varsayilan_cevirici, os.environ.get("GEMINI_API_KEY") or None)
     cur.execute("select count(*), count(*) filter (where title_tr is not null or lang = 'tr') from news_feed")

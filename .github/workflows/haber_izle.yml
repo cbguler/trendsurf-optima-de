@@ -10,8 +10,8 @@ on:
         description: "true ise news_feed ve news_source_status tablolarina yazar (varsayilan: yalniz rapor)"
         default: "false"
   push:
-    branches: [faz5-haberler]
-    paths: ["haber_izle.py", "test_haber_izle.py", ".github/workflows/haber_izle.yml"]
+    branches: [faz5-haberler, haber-kalip]
+    paths: ["haber_izle.py", "test_haber_izle.py", "haber_kalip.py", "test_haber_kalip.py", ".github/workflows/haber_izle.yml"]
 concurrency:
   group: haber-izle
   cancel-in-progress: false
@@ -26,6 +26,7 @@ jobs:
           python-version: "3.12"
       - run: pip install feedparser requests deep-translator psycopg2-binary
       - run: python test_haber_izle.py
+      - run: python test_haber_kalip.py
       - run: python haber_izle.py
         env:
           NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
