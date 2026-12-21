@@ -1595,9 +1595,11 @@ def sayfa_sim():
         liq = st.checkbox(t("sim_f_liq"), key="sim_liq", help=t("sim_liq_help"))
         gec = st.checkbox(t("sim_f_delay"), key="sim_gec", help=t("sim_delay_help"))
         bek = st.number_input(t("sim_f_wait"), min_value=0, max_value=30, value=0, step=1, key="sim_bek", help=t("sim_wait_help"))
+        kayma = st.number_input(t("sim_f_slip"), min_value=0.0, max_value=10.0, value=0.0, step=0.1, format="%.1f", key="sim_kayma", help=t("sim_slip_help"))
         st.caption(t("sim_liq_help"))
         st.caption(t("sim_delay_help"))
         st.caption(t("sim_wait_help"))
+        st.caption(t("sim_slip_help"))
     git = st.button(t("sim_run"), type="primary", key="sim_calistir_btn")
     if git:
         if bas >= bit:
@@ -1610,7 +1612,7 @@ def sayfa_sim():
             st.error(t("sim_err_types"))
         else:
             stop = None if stop_yok else float(stop_yuzde) / 100.0
-            ayar = {"stop": stop, "max_varlik": int(mv), "risk": risk, "turler": set(turler), "ciro_esik": 100000.0 if liq else None, "gecikme": 1 if gec else 0, "bekleme": int(bek)}
+            ayar = {"stop": stop, "max_varlik": int(mv), "risk": risk, "turler": set(turler), "ciro_esik": 100000.0 if liq else None, "gecikme": 1 if gec else 0, "bekleme": int(bek), "kayma": float(kayma) / 100.0}
             st.session_state["sim_sonuc"] = sim_calistir(bas, bit, float(sermaye), ayar, [y for y in O.STRATEJILER if y in yontemler])
     res = st.session_state.get("sim_sonuc")
     if res:

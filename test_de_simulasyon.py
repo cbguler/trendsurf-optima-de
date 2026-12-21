@@ -181,6 +181,17 @@ for x in _r_g["islemler"]:
 ok(_n_s > 0 and _arl == 0, f"gun ici veriyle stop satislari o gunun dusuk-yuksek araliginda ({_n_s} satis, {_arl} ihlal)")
 v.A = v.H = v.L = None     # diger testler kapanis mantigiyla calisir
 
+# Kayma (Bahri, 21.12.2026): stop satislari hesaplanan fiyatin kayma orani kadar altinda gerceklesir; ilk satis iki kosuda ayni gun ve ayni varlik, fiyat orani (1 - kayma)
+_k0 = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"stop": 0.05})
+_k2 = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"stop": 0.05, "kayma": 0.02})
+_s0 = [x for x in _k0["islemler"] if x["yon"] == "SAT"]
+_s2 = [x for x in _k2["islemler"] if x["yon"] == "SAT"]
+ok(len(_s0) > 0 and len(_s2) > 0 and _s0[0]["iid"] == _s2[0]["iid"] and _s0[0]["gun"] == _s2[0]["gun"] and abs(_s2[0]["fiyat"] / _s0[0]["fiyat"] - 0.98) < 1e-9, "kayma: ilk stop satisi %2 daha dusuk fiyattan")
+ok(_k2["egri"].iloc[-1] < _k0["egri"].iloc[-1], "kayma: son deger kaymasiz kosudan dusuk")
+_kg = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"stop": 0.05, "gecikme": 1, "kayma": 0.02})
+_kg0 = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"stop": 0.05, "gecikme": 1})
+ok(_kg["islemler"] == _kg0["islemler"], "kayma: gecikmeli modda uygulanmaz")
+
 # Alim kurali (Bahri, 20.12.2026): stop satisindan gelen tutarla 'Onerilen Dagilim' listesinin en ustundeki varlik alinir.
 # Tek bos yer varken alim gununde kullanilabilir nakit, alinan varligin bir adet fiyatindan az kalana kadar harcanir (tum nakit o varliga gider).
 def _tek_yer_testi(yontem, secenek=None):

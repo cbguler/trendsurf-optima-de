@@ -946,3 +946,11 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
   Onlem: `de_sim_veri.fiyat_parcalari` fiyatlari enstruman basina dizi (array_agg; tarih gun farki, kapanis real) olarak ceker; satir tabanli sorguyla BIREBIR ayni degerler (test_sim_veri.py), yerel olcumde ~3,2 kat az bayt (tahmin: COPY metin boyutu + protokol basligi; gercek ag baytlari olculmedi).
 - Simulasyon sayfasi: Risk Toleransi, Max Varlik, Stopsuz, Stop % dort oge yan yana (dar kaydiricilar, alt hizali).
 - Gozlem: "Az islem gorenleri ele" (100.000 EUR) isaretliyken Esit Agirlik %109,92 (+93 puan), yani ustunluk yalniz mikro varliklardan gelmiyor; gun ici veri anahtari (ac/kapat) ve en karli satislarin incelenmesi bekliyor.
+
+## karar-calismasi (21.12.2026): en verimli Butce Dagilim Stratejisini belirleme
+- Bahri'nin amaci: simulasyonu yalnizca BIR KEZ, en verimli stratejiyi belirleyip varsayilan yapmak ve menuyu verimden dusuge siralamak icin kullanmak. Sonrasinda simulasyona gerek yok.
+- Kararlar (Bahri): kovasiz, tek seferlik GitHub Actions calismasi (Supabase gerekmedi); siralama olcutu = yalnizca KAZANC (ortalama getiri); iki satis senaryosu birlikte: (1) ertesi gun islem (kapanisa gore karar, ertesi kapanista satis/alim) ve (2) gun ici esik fiyati + %2 kayma.
+- Motor: `kayma` secenegi (stop satislari hesaplanan fiyatin bu oran kadar altinda; gecikmeli modda uygulanmaz) + Gelismis ayarlarda "Kayma (%)" alani. Test: test_de_simulasyon 120/120.
+- Betik: `simulasyon_karar.py` (+ `.github/workflows/karar_calismasi.yml`): 15 kayan 6 aylik pencere x stop %1/2/3/5 x 2 senaryo x 8 yontem (+ likit evren duyarlilik, siralamaya girmez); ortak ayar: 10.000 EUR, risk Yuksek, 10 varlik, tum turler, bekleme 1 gun. Ana siralama = hucrelerin ortalama getirisi. Cikti: karar_rapor.txt, karar_sonuc.json, karar_ham.csv.
+- ONEMLI: Neon ucretsiz plan ag trafigi 21.12'de 4,77 / 5 GB; donem 7 Aralik'ta basladi, yenilenme tahminen 7 Ocak 2027 (teyitsiz). Calisma ~0,4 GB cekebilir (olculmedi); yenilenmeden CALISTIRMA. Calistirmak icin `hazir-karar` dalindan `karar-1` gibi bir dal acip simulasyon_karar.py'ye dokunan bir commit push edilir (dal adi `karar-**` ile eslesince tetiklenir).
+- Sonuca gore yapilacak: O.STRATEJILER sirasini (menu) en verimliden dusuge guncelle, varsayilan yontemi ilk siradaki yap, PROJE_NOTLARI'na sonucu yaz.

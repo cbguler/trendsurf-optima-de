@@ -350,16 +350,18 @@ def stop_degerlendir(kapanis, acilis, yuksek, dusuk, tepe, stop):
     return None, yeni
 
 
-SECENEK = {"ciro_esik": None, "gecikme": 0, "bekleme": 0, "stop": STOP, "max_varlik": MAX_VARLIK, "risk": RISK, "turler": None}
+SECENEK = {"ciro_esik": None, "gecikme": 0, "bekleme": 0, "kayma": 0.0, "stop": STOP, "max_varlik": MAX_VARLIK, "risk": RISK, "turler": None}
 
 
 def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=None, gun_sonu=None):
     """Tek yontem, tek donem. Muhasebe: de_portfoy (url, uid). Dondurur {'egri': Series(gunluk toplam deger), 'islemler': [...], 'son': {...}}.
     gun_sonu: istege bagli geri cagri gun_sonu(i, gun, durum) her gunun sonunda (muhasebe denetimi icin); durum = {'hazir','bekleyen','pozlar','toplam','islemler'}.
-    secenek: ciro_esik (EUR, None=yok), gecikme (0: karar gunu kapanisi; 1: karar bir gun, islem ertesi islem gunu kapanisinda), bekleme (stop satisindan sonra ayni varligi yeniden almadan once beklenecek islem gunu)."""
+    secenek: ciro_esik (EUR, None=yok), gecikme (0: karar gunu kapanisi; 1: karar bir gun, islem ertesi islem gunu kapanisinda), bekleme (stop satisindan sonra ayni varligi yeniden almadan once beklenecek islem gunu),
+    kayma (oran, ornegin 0.02: gunici/esik fiyatindan yapilan stop satislari hesaplanan fiyatin bu oran kadar altinda gerceklesmis sayilir; gecikmeli modda uygulanmaz, orada satis ertesi kapanistadir)."""
     sc = dict(SECENEK)
     sc.update(secenek or {})
     gecikme, bekleme, esik = int(sc["gecikme"]), int(sc["bekleme"]), sc["ciro_esik"]
+    kayma = float(sc.get("kayma") or 0.0)
     stop, mv, risk, turler = sc["stop"], int(sc["max_varlik"]), sc["risk"], sc["turler"]       # stop: kesir (0,02 = %2), None = stopsuz
     kayit = url is not None                                                                       # url yoksa Portfoyum muhasebesine yazilmaz (uygulama ici kullanim)
     gunler = [i for i, d in enumerate(v.dates) if bas <= d.date() <= bit]
@@ -457,7 +459,7 @@ def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=Non
                 sf, p["tepe"] = stop_degerlendir(fiyat, v.A[i, j] if v.A is not None else nan, v.H[i, j] if v.H is not None else nan,
                                                  v.L[i, j] if v.L is not None else nan, p["tepe"], stop)
                 if sf is not None:
-                    sat(iid, i, gun, sf)        # otomatik stop: esik asildigi andaki fiyattan (gun ici veri varsa), yoksa esik fiyatindan
+                    sat(iid, i, gun, sf * (1.0 - kayma))        # otomatik stop (kayma: hesaplanan fiyatin altinda gerceklesme payi): esik asildigi andaki fiyattan (gun ici veri varsa), yoksa esik fiyatindan
                     satilan.add(iid)
         toplam = deger_hesapla(i)
         bos = mv - len(pozlar)

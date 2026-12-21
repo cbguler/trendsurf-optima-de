@@ -1,0 +1,31 @@
+name: Karar Calismasi
+# Tek seferlik karar calismasi: `karar-**` dallarina push'ta (yalniz simulasyon_karar.py degisince) en verimli Butce Dagilim Stratejisini gercek veride belirler.
+# Gercek veriyi YALNIZ OKUR (tek yukleme, Neon ag trafigi ~0,4 GB olabilir: Neon payi yenilenmeden calistirmayin). Baglanti dizesi asla yazdirilmaz.
+on:
+  push:
+    branches: ["karar-**"]
+    paths: ["simulasyon_karar.py", ".github/workflows/karar_calismasi.yml"]
+concurrency:
+  group: karar-calismasi
+  cancel-in-progress: true
+jobs:
+  karar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy scipy psycopg2-binary
+      - run: python simulasyon_karar.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: karar-rapor
+          path: |
+            karar_rapor.txt
+            karar_sonuc.json
+            karar_ham.csv
