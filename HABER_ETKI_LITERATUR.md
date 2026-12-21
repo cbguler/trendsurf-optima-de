@@ -10,7 +10,7 @@ Aşağıdaki tablo, çalışmaların hangi haber türünde ne kadar sağlam bir 
 
 | Haber türü | Etkilenen varlık | Yön | Kanıt gücü | Bildirilen büyüklük |
 |---|---|---|---|---|
-| ECB faiz sürprizi | Euro Stoxx 50, banka endeksi | Faizi yükselten sürpriz hisseyi düşürür, ama yaklaşık yarısında işaret ters | Güçlü (yön), büyüklük elde edilemedi | Bu çalışmada elde edilemedi |
+| ECB faiz sürprizi | Euro Stoxx 50, banka endeksi | Faizi yükselten sürpriz hisseyi düşürür, ama duyuruların yaklaşık yüzde 47'sinde faiz ve hisse aynı yönde hareket eder | Güçlü (yön), büyüklük elde edilemedi | Bu çalışmada elde edilemedi |
 | Şirket ad-hoc duyurusu | Tek hisse | Yön ayrımı yapılmadı, mutlak tepki büyük | Orta, 2003-04 örneği | (0,+10) penceresinde ortalama mutlak anormal getiri yüzde 6,49 |
 | Yönetici işlemleri | Tek hisse | Alım pozitif, satım negatif | Orta, 2002-04 örneği | 20 günde alım +3,60, satım -3,54 yüzde |
 | Ülke kredi notu indirimi | Devlet tahvili faizi, CDS | Faiz ve CDS yükselir | Güçlü | Üç günlük pencerede CDS yaklaşık +5 ila +12,5 bp |
@@ -24,7 +24,7 @@ Aşağıdaki tablo, çalışmaların hangi haber türünde ne kadar sağlam bir 
 
 ECB karar günlerinde hisse tepkisinin yönü, kararın ne söylediğine olduğu kadar neyi açığa çıkardığına da bağlıdır. Altavilla ve arkadaşları 258 ECB kararını (1999 - Eylül 2018) ve bunlara bağlı basın toplantılarını yüksek frekanslı verilerle inceledi; faiz beklentisini yükselten politika oranı sürprizinin Euro Stoxx 50'yi anlamlı biçimde düşürdüğünü, zamanlama ve ileriye dönük rehberlik sürprizlerinin ise yalnızca 2014 sonrası örnekte anlamlı biçimde negatif olduğunu, banka endeksinin benzer davrandığını buldu ([Altavilla ve ark. 2019](https://doi.org/10.1016/j.jmoneco.2019.08.016); okunan sürüm ECB Working Paper 2281'dir, katsayı büyüklükleri çıkarılan metinde yoktu). Aynı çalışma, getiri eğrisi üzerindeki etkilerin kalıcı olduğunu, asimetri testlerinin ise yalnızca faiz oranlarında yapıldığını ve belirgin bir asimetri bulunmadığını bildirir.
 
-Buradan çıkan pratik sonuç, haber başlığındaki "faiz indirimi" sözcüğünden hisse için sabit bir işaret türetmenin güvenli olmadığıdır. Jarociński ve Karadi, ECB'nin 283 karar duyurusunun (1999-2016) 136'sında, yani yaklaşık yüzde 48'inde faiz ve hisse sürprizinin aynı yönde hareket ettiğini, bunu da merkez bankasının ekonomik görünüm hakkında yeni bilgi vermesi şeklinde yorumladıklarını yazar; faizi düşüren bir "bilgi şoku" ardından düşen bir hisse piyasası ve kötüleşen kredi koşulları getirir ([Jarociński ve Karadi 2020](https://doi.org/10.1257/mac.20180090) (not read in full)). Euro bölgesi rakamları yazarların ECB Research Bulletin yazısından alınmıştır ([ECB Research Bulletin 2018](https://www.ecb.europa.eu//pub/economic-research/resbull/2018/html/ecb.rb180921.en.html)); dergi makalesinin kendisi okunmadı.
+Buradan çıkan pratik sonuç, haber başlığındaki "faiz indirimi" sözcüğünden hisse için sabit bir işaret türetmenin güvenli olmadığıdır. Jarociński ve Karadi, ECB duyurularının yüzde 47'sinde faiz ve Euro Stoxx 50 sürprizinin aynı yönde hareket ettiğini buldu (teori ters yön bekler; iki standart sapmadan uzak noktalarda oran yüzde 42, ABD'de yaklaşık üçte bir), ve bunu merkez bankasının ekonomik görünüm hakkında yeni bilgi vermesi olarak yorumladı. Ağustos 2011'de ECB faizi değiştirmeyip daha fazla artırım beklentisini geri çektiğinde, yani piyasa açısından bir gevşeme sürprizi olduğunda, Euro Stoxx 50 belirgin biçimde düştü; Temmuz 2012'de 25 baz puanlık indirim sonrası borsa yüzde 2'den fazla geriledi. Euro bölgesi örneğinde bilgi şokunun hisse üzerindeki etkisi büyük ve pozitif, ABD'de ise anlamsızdı ([Jarociński ve Karadi 2020](https://doi.org/10.1257/mac.20180090)). Euro bölgesi analizi Ocak 1998 - Aralık 2016 aylık verisine dayanır.
 
 ### Şirket Duyuruları
 
@@ -54,7 +54,7 @@ Kripto düzenleme haberleri için Auer ve Claessens, Reuters'ın aktardığı 15
 
 ### Haber Tonu
 
-Tetlock, ABD'de Wall Street Journal'ın bir köşe yazısındaki karamsarlığın düşüş baskısı yarattığını ve ardından temel değerlere dönüş geldiğini buldu ([Tetlock 2007](https://doi.org/10.1111/j.1540-6261.2007.01232.x) (not read in full)). Bu bulgu, yalnızca ton okuyan bir sistemin kalıcı bir sinyal üretmeyeceğine işaret eder; Avrupa haberleri için karşılığı bu taramada bulunmadı.
+Tetlock, 1984 - Eylül 1999 arasında Wall Street Journal'ın "Abreast of the Market" köşe yazısındaki karamsarlığı kelime sayımıyla ölçtü; karamsarlıktaki bir standart sapmalık artış ertesi gün Dow Jones getirisini 8,1 baz puan düşürdü, ancak 2-5. günlerde 6,8 baz puanı geri verildi, beş günlük net etki yaklaşık -1,3 baz puandı ve sıfırdan anlamlı farklı değildi ([Tetlock 2007](https://doi.org/10.1111/j.1540-6261.2007.01232.x); okunan sürüm yazarın kendi sayfasındaki makaledir). Bu bulgu, yalnızca ton okuyan bir sistemin kalıcı bir sinyal üretmeyeceğine işaret eder; çalışma yalnızca ABD verisi kullanır ve Avrupa haberleri için karşılığı bu taramada bulunmadı.
 
 ## Almanya ve AB Karşılıkları
 
@@ -87,4 +87,4 @@ Bu bölüm literatürden doğrudan okunan bilgi değil, benim çıkarımımdır 
 - Büyüklüklerin çoğu kendi örnekleminde geçerlidir; yeni dönemde aynı değerlerin tekrar edeceği garanti değildir.
 - Doğrulanamayan veya okunamayan kaynaklar rapora alınmadı.
 
-Coverage: Kaynakların çoğu bana web sayfası okuyucusunun özet hesabı olarak geldi, makale metninin kendisi olarak değil; bir sayıyı kodda veya kullanıcıya gösterilen metinde kullanmadan önce makaleden doğrulayın. "(not read in full)" işaretli kaynaklarda yalnızca özet veya yazarların kendi yazısı okundu; Jarociński ve Karadi için ücretsiz bir çalışma kâğıdına erişemedim. Ayrıca son haftaların önbaskıları taranmadı.
+Coverage: Kaynakların çoğu bana web sayfası okuyucusunun özet hesabı olarak geldi, makale metninin kendisi olarak değil; bir sayıyı kodda veya kullanıcıya gösterilen metinde kullanmadan önce makaleden doğrulayın. "(not read in full)" işaretli kaynaklarda yalnızca özet okundu. Jarociński ve Karadi makalesinin tam metni sizin gönderdiğiniz PDF'ten, Tetlock'un yazarın kendi sayfasındaki makaleden (araç özeti üzerinden) okundu. Son haftaların önbaskıları taranmadı.
