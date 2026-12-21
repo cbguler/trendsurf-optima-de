@@ -350,18 +350,24 @@ def stop_degerlendir(kapanis, acilis, yuksek, dusuk, tepe, stop):
     return None, yeni
 
 
-SECENEK = {"ciro_esik": None, "gecikme": 0, "bekleme": 0, "kayma": 0.0, "stop": STOP, "max_varlik": MAX_VARLIK, "risk": RISK, "turler": None}
+SECENEK = {"ciro_esik": None, "gecikme": 0, "bekleme": 0, "kayma": 0.0, "ucret": 0.0, "spread": 0.0, "stop": STOP, "max_varlik": MAX_VARLIK, "risk": RISK, "turler": None}
 
 
 def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=None, gun_sonu=None):
     """Tek yontem, tek donem. Muhasebe: de_portfoy (url, uid). Dondurur {'egri': Series(gunluk toplam deger), 'islemler': [...], 'son': {...}}.
     gun_sonu: istege bagli geri cagri gun_sonu(i, gun, durum) her gunun sonunda (muhasebe denetimi icin); durum = {'hazir','bekleyen','pozlar','toplam','islemler'}.
     secenek: ciro_esik (EUR, None=yok), gecikme (0: karar gunu kapanisi; 1: karar bir gun, islem ertesi islem gunu kapanisinda), bekleme (stop satisindan sonra ayni varligi yeniden almadan once beklenecek islem gunu),
-    kayma (oran, ornegin 0.02: gunici/esik fiyatindan yapilan stop satislari hesaplanan fiyatin bu oran kadar altinda gerceklesmis sayilir; gecikmeli modda uygulanmaz, orada satis ertesi kapanistadir)."""
+    kayma (oran, ornegin 0.02: gunici/esik fiyatindan yapilan stop satislari hesaplanan fiyatin bu oran kadar altinda gerceklesmis sayilir; gecikmeli modda uygulanmaz, orada satis ertesi kapanistadir),
+    ucret (EUR, her alim ve her satis emri basina sabit komisyon), spread (oran, taraf basina: alis piyasa fiyatinin (1+spread) kati, satis (1-spread) kati fiyattan gerceklesir). Acik pozisyonlar donem sonunda kapanis fiyatiyla
+    degerlenir, cikis maliyeti dusulmez. Maliyet secenekleri muhasebe kayitli modda (url verilmis) desteklenmez."""
     sc = dict(SECENEK)
     sc.update(secenek or {})
     gecikme, bekleme, esik = int(sc["gecikme"]), int(sc["bekleme"]), sc["ciro_esik"]
     kayma = float(sc.get("kayma") or 0.0)
+    ucret = float(sc.get("ucret") or 0.0)
+    spread = float(sc.get("spread") or 0.0)
+    if url is not None and (ucret or spread):
+        raise ValueError("ucret/spread secenekleri muhasebe kayitli modda desteklenmez")
     stop, mv, risk, turler = sc["stop"], int(sc["max_varlik"]), sc["risk"], sc["turler"]       # stop: kesir (0,02 = %2), None = stopsuz
     kayit = url is not None                                                                       # url yoksa Portfoyum muhasebesine yazilmaz (uygulama ici kullanim)
     gunler = [i for i, d in enumerate(v.dates) if bas <= d.date() <= bit]
@@ -383,7 +389,8 @@ def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=Non
             r = PF.sat(url, uid, p["satir"], p["adet"], fiyat, gun, 0.0, 0.0, f"stop %{stop * 100:g}", kimlik={"mnemonic": v.ticker[j], "name": v.ad[j], "tur": v.tur[j]})
             if not r.get("ok"):
                 raise RuntimeError(f"satis reddedildi: {r}")
-        tutar = p["adet"] * fiyat
+        fiyat = fiyat * (1.0 - spread)                                  # spread: satis alis fiyatinin altindan gerceklesir
+        tutar = max(p["adet"] * fiyat - ucret, 0.0)                     # sabit emir ucreti satis bedelinden duser
         if v.kat[j] in ANLIK_TAKAS:
             st["hazir"] += tutar
         else:
@@ -394,14 +401,17 @@ def simule_et(v, g, sk, yontem, bas, bit, url, uid, sermaye=SERMAYE, secenek=Non
 
     def al(iid, tutar, i, gun):
         j = v.kolon[iid]
-        fiyat = float(v.C[i, j])
-        tutar = min(tutar, st["hazir"])
+        piyasa = float(v.C[i, j])
+        fiyat = piyasa * (1.0 + spread)                                 # spread: alis piyasa fiyatinin ustunden gerceklesir
+        tutar = min(tutar, st["hazir"]) - ucret                          # sabit emir ucreti alim tutarindan once ayrilir
+        if tutar <= 0:
+            return False
         adet = math.floor(tutar / fiyat * 1e8) / 1e8 if v.kat[j] in O.KESIRLI else float(int(tutar / fiyat))
-        if adet <= 0 or adet * fiyat > st["hazir"] + 1e-9:
+        if adet <= 0 or adet * fiyat + ucret > st["hazir"] + 1e-9:
             return False
         satir = PF.ekle(url, uid, iid, adet, fiyat, gun, not_=yontem) if kayit else None
-        st["hazir"] -= adet * fiyat
-        pozlar[iid] = {"satir": satir, "adet": adet, "maliyet": fiyat, "tepe": fiyat, "alis_gun": gun}
+        st["hazir"] -= adet * fiyat + ucret
+        pozlar[iid] = {"satir": satir, "adet": adet, "maliyet": fiyat, "tepe": piyasa, "alis_gun": gun}
         islemler.append({"gun": gun, "yon": "AL", "iid": iid, "adet": adet, "fiyat": fiyat})
         return True
 

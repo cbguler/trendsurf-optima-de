@@ -192,6 +192,28 @@ _kg = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"stop"
 _kg0 = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"stop": 0.05, "gecikme": 1})
 ok(_kg["islemler"] == _kg0["islemler"], "kayma: gecikmeli modda uygulanmaz")
 
+# Islem maliyeti (Bahri, 21.12.2026): emir basi sabit ucret (EUR) + taraf basi spread (oran). Varsayilan 0 = eski sonuc.
+_m0 = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"stop": 0.05})
+_m0b = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"stop": 0.05, "ucret": 0.0, "spread": 0.0})
+ok(_m0["islemler"] == _m0b["islemler"] and _m0["egri"].equals(_m0b["egri"]), "maliyet: sifir ucret ve spread eski sonucla ayni")
+_mu = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"stop": 0.05, "ucret": 1.0})
+ok(_mu["egri"].iloc[-1] < _m0["egri"].iloc[-1], "maliyet: emir ucreti son degeri dusurur")
+_mu_al = [x for x in _mu["islemler"] if x["yon"] == "AL"]
+_m0_al = [x for x in _m0["islemler"] if x["yon"] == "AL"]
+ok(len(_mu_al) > 0 and abs(_mu_al[0]["fiyat"] - _m0_al[0]["fiyat"]) < 1e-9, "maliyet: ucret islem fiyatini degistirmez, nakitten duser")
+_ms = SM.simule_et(v, g, sk, "trend_risk", bas, bit, None, None, secenek={"stop": 0.05, "spread": 0.0025})
+_ms_al = [x for x in _ms["islemler"] if x["yon"] == "AL"]
+_ms_sat = [x for x in _ms["islemler"] if x["yon"] == "SAT"]
+ok(len(_ms_al) > 0 and abs(_ms_al[0]["fiyat"] / _m0_al[0]["fiyat"] - 1.0025) < 1e-9, "maliyet: alis fiyati spread kadar ustte")
+_s_m0 = [x for x in _m0["islemler"] if x["yon"] == "SAT"]
+ok(len(_ms_sat) > 0 and len(_s_m0) > 0 and _ms_sat[0]["iid"] == _s_m0[0]["iid"] and abs(_ms_sat[0]["fiyat"] / _s_m0[0]["fiyat"] - 0.9975) < 1e-9, "maliyet: satis fiyati spread kadar altta (ayni ilk satis)")
+ok(_ms["egri"].iloc[-1] < _m0["egri"].iloc[-1], "maliyet: spread son degeri dusurur")
+try:
+    SM.simule_et(v, g, sk, "trend_risk", bas, bit, "postgresql://x", 1, secenek={"ucret": 1.0})
+    ok(False, "maliyet: kayitli modda reddedilmeli")
+except ValueError:
+    ok(True, "maliyet: muhasebe kayitli modda reddedilir")
+
 # Alim kurali (Bahri, 20.12.2026): stop satisindan gelen tutarla 'Onerilen Dagilim' listesinin en ustundeki varlik alinir.
 # Tek bos yer varken alim gununde kullanilabilir nakit, alinan varligin bir adet fiyatindan az kalana kadar harcanir (tum nakit o varliga gider).
 def _tek_yer_testi(yontem, secenek=None):

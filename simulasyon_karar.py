@@ -4,7 +4,8 @@ Veri bir kez yuklenir, Optima skoru bir kez hesaplanir. Kayan 6 aylik pencereler
 Senaryolar (Bahri, 21.12.2026): "gecikme" = karar kapanisa gore verilir, alim ve satis ertesi islem gunu kapanisinda (esik fiyati ayricaligi yok);
 "gunici_kayma1" = gun ici en yuksek/en dusuk ile esik fiyatindan satis, satis fiyati %1 asagida gerceklesmis sayilir.
 Siralama olcutu (Bahri, 21.12.2026): ortalama getiri; yalniz stop %1 ve %2 hucrelerinin ortalamasi (stop %3 ve %5 bilgi olarak raporlanir).
-Ek (siralamaya girmez): likit evren (100.000 EUR) duyarlilik.
+Islem maliyeti (Bahri, 21.12.2026): ana siralamadaki tum hucrelerde emir basi 1 EUR (Trade Republic resmi fiyat listesi) + taraf basi %0,25 spread (Bahri'nin secimi, kaynakli degil); acik pozisyonlar donem sonunda kapanisla degerlenir.
+Ek (siralamaya girmez): likit evren (100.000 EUR) duyarlilik ve stop %1/%2 icin maliyetsiz referans (maliyetin her yontemi ne kadar dusurdugunu gostermek icin).
 Ortak ayar: 10.000 EUR, risk Yuksek, 10 varlik, tum varlik turleri, stop sonrasi bekleme 1 gun.
 Baglanti dizesi asla yazdirilmaz. Ortam: NEON_DB_URL; KARAR_BAS, KARAR_BIT, KARAR_PENCERE (deneme icin)."""
 import datetime as dt
@@ -26,6 +27,8 @@ SERMAYE = 10000.0
 YONTEMLER = list(O.STRATEJILER)
 STOPLAR = (0.01, 0.02, 0.03, 0.05)
 SIRALAMA_STOPLARI = (0.01, 0.02)
+UCRET = 1.0                # EUR, emir basina
+SPREAD = 0.0025            # taraf basina oran
 SENARYOLAR = {"gecikme": {"gecikme": 1, "kayma": 0.0}, "gunici_kayma1": {"gecikme": 0, "kayma": 0.01}}
 CIKTI = "karar_rapor.txt"
 _satirlar = []
@@ -37,8 +40,9 @@ def yaz(*a):
     _satirlar.append(s)
 
 
-def ayar(stop, senaryo, likit):
-    d = {"stop": stop, "max_varlik": 10, "risk": "Yüksek", "turler": set(O.KATEGORILER), "ciro_esik": 100000.0 if likit else None, "bekleme": 1}
+def ayar(stop, senaryo, likit, maliyetli=True):
+    d = {"stop": stop, "max_varlik": 10, "risk": "Yüksek", "turler": set(O.KATEGORILER), "ciro_esik": 100000.0 if likit else None, "bekleme": 1,
+         "ucret": UCRET if maliyetli else 0.0, "spread": SPREAD if maliyetli else 0.0}
     d.update(SENARYOLAR[senaryo])
     return d
 
@@ -69,22 +73,22 @@ def main():
     yaz(f"skor: {time.time() - t1:.0f} sn")
     pen = pencereler()
     yaz("=" * 100)
-    yaz(f"KARAR CALISMASI: {len(pen)} pencere (6 ay, 2 ay adim) x {len(STOPLAR)} stop x {len(SENARYOLAR)} senaryo x {len(YONTEMLER)} yontem (+ likit evren duyarlilik); sermaye {SERMAYE:.0f}")
+    yaz(f"KARAR CALISMASI: {len(pen)} pencere (6 ay, 2 ay adim) x {len(STOPLAR)} stop x {len(SENARYOLAR)} senaryo x {len(YONTEMLER)} yontem, emir basi {UCRET:g} EUR + taraf basi %{SPREAD * 100:g} spread (+ likit evren ve maliyetsiz referans); sermaye {SERMAYE:.0f}")
     tum = []
-    for likit in (False, True):
+    kosullar = [(False, True, st_) for st_ in STOPLAR] + [(True, True, st_) for st_ in STOPLAR] + [(False, False, st_) for st_ in SIRALAMA_STOPLARI]      # (likit, maliyetli, stop)
+    for likit, maliyetli, stop in kosullar:
         for senaryo in SENARYOLAR:
-            for stop in STOPLAR:
-                for etiket, bas, bit in pen:
-                    ref = SM.referans_al_tut(v, bas, bit, msci, SERMAYE) if msci is not None and msci in v.kolon else None
-                    ref_getiri = (float(ref.iloc[-1]) / SERMAYE - 1.0) * 100.0 if ref is not None else np.nan
-                    for y in YONTEMLER:
-                        sim = SM.simule_et(v, g, sk, y, bas, bit, None, None, sermaye=SERMAYE, secenek=ayar(stop, senaryo, likit))
-                        ol = SM.olcutler(sim["egri"], sim["islemler"], SERMAYE)
-                        tum.append({"likit": likit, "senaryo": senaryo, "stop": stop, "pencere": etiket, "yontem": y, "getiri": ol["getiri"], "mdd": ol["mdd"], "sharpe": ol["sharpe"], "alim": ol["alim"], "devir": ol["devir"], "msci": ref_getiri})
-                print(f"  likit={likit} {senaryo} stop={stop} bitti ({time.time() - t0:.0f} sn)", flush=True)
+            for etiket, bas, bit in pen:
+                ref = SM.referans_al_tut(v, bas, bit, msci, SERMAYE) if msci is not None and msci in v.kolon else None
+                ref_getiri = (float(ref.iloc[-1]) / SERMAYE - 1.0) * 100.0 if ref is not None else np.nan
+                for y in YONTEMLER:
+                    sim = SM.simule_et(v, g, sk, y, bas, bit, None, None, sermaye=SERMAYE, secenek=ayar(stop, senaryo, likit, maliyetli))
+                    ol = SM.olcutler(sim["egri"], sim["islemler"], SERMAYE)
+                    tum.append({"likit": likit, "maliyetli": maliyetli, "senaryo": senaryo, "stop": stop, "pencere": etiket, "yontem": y, "getiri": ol["getiri"], "mdd": ol["mdd"], "sharpe": ol["sharpe"], "alim": ol["alim"], "devir": ol["devir"], "msci": ref_getiri})
+            print(f"  likit={likit} maliyetli={maliyetli} {senaryo} stop={stop} bitti ({time.time() - t0:.0f} sn)", flush=True)
     df = pd.DataFrame(tum)
     df.to_csv("karar_ham.csv", index=False)
-    tum_stop = df[~df["likit"]]
+    tum_stop = df[(~df["likit"]) & df["maliyetli"]]
     ana = tum_stop[tum_stop["stop"].isin(SIRALAMA_STOPLARI)]
     yaz("=" * 100)
     yaz("ANA SIRALAMA (siralama olcutu: ortalama getiri %; tum pencere x stop (%1,%2) x senaryo hucrelerinin ortalamasi)")
@@ -117,8 +121,14 @@ def main():
         yaz(f"  {y:20s} ort_sira={sira[y].mean():.2f} en_iyi={int((sira[y] == 1).sum())}/{len(sira)} en_kotu_sira={int(sira[y].max())}")
     yaz("")
     yaz("DUYARLILIK (siralamaya girmez): likit evren (20 gunluk ort. ciro >= 100.000 EUR) ortalama getiri %")
-    lk = df[df["likit"]].groupby("yontem")["getiri"].mean().sort_values(ascending=False)
+    lk = df[df["likit"] & df["maliyetli"]].groupby("yontem")["getiri"].mean().sort_values(ascending=False)
     yaz("  " + " > ".join(f"{y}({v_:.1f})" for y, v_ in lk.items()))
+    yaz("")
+    yaz("MALIYETIN ETKISI (siralamaya girmez): stop %1 ve %2, iki senaryo, ortalama getiri % (maliyetsiz -> maliyetli, fark)")
+    mt = df[(~df["likit"]) & df["stop"].isin(SIRALAMA_STOPLARI)].groupby(["yontem", "maliyetli"])["getiri"].mean().unstack("maliyetli")
+    for y in genel.index:
+        mz, ml = float(mt.loc[y, False]), float(mt.loc[y, True])
+        yaz(f"  {y:20s} {mz:8.2f} -> {ml:8.2f}  ({ml - mz:+.2f})")
     sonuc = {"siralama": list(genel.index), "ortalama_getiri": {k: float(x) for k, x in genel.items()}, "msci_ortalama": float(ref_ort)}
     with open("karar_sonuc.json", "w", encoding="utf-8") as f:
         json.dump(sonuc, f, ensure_ascii=False, indent=1)
