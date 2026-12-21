@@ -2,8 +2,9 @@
 """Karar calismasi (GitHub Actions, gercek veriyi YALNIZ OKUR, muhasebe kaydi yok): hangi Butce Dagilim Stratejisi en cok kazanc getiriyor?
 Veri bir kez yuklenir, Optima skoru bir kez hesaplanir. Kayan 6 aylik pencereler (2 ay adim) x stop %1/%2/%3/%5 x iki satis senaryosu x 8 yontem.
 Senaryolar (Bahri, 21.12.2026): "gecikme" = karar kapanisa gore verilir, alim ve satis ertesi islem gunu kapanisinda (esik fiyati ayricaligi yok);
-"gunici_kayma2" = gun ici en yuksek/en dusuk ile esik fiyatindan satis, satis fiyati %2 asagida gerceklesmis sayilir.
-Siralama olcutu (Bahri): ortalama getiri (tum pencere, stop ve senaryo hucrelerinin ortalamasi). Ek (siralamaya girmez): likit evren (100.000 EUR) duyarlilik.
+"gunici_kayma1" = gun ici en yuksek/en dusuk ile esik fiyatindan satis, satis fiyati %1 asagida gerceklesmis sayilir.
+Siralama olcutu (Bahri, 21.12.2026): ortalama getiri; yalniz stop %1 ve %2 hucrelerinin ortalamasi (stop %3 ve %5 bilgi olarak raporlanir).
+Ek (siralamaya girmez): likit evren (100.000 EUR) duyarlilik.
 Ortak ayar: 10.000 EUR, risk Yuksek, 10 varlik, tum varlik turleri, stop sonrasi bekleme 1 gun.
 Baglanti dizesi asla yazdirilmaz. Ortam: NEON_DB_URL; KARAR_BAS, KARAR_BIT, KARAR_PENCERE (deneme icin)."""
 import datetime as dt
@@ -24,7 +25,8 @@ BIT = dt.date.fromisoformat(os.environ.get("KARAR_BIT", "2026-12-19"))
 SERMAYE = 10000.0
 YONTEMLER = list(O.STRATEJILER)
 STOPLAR = (0.01, 0.02, 0.03, 0.05)
-SENARYOLAR = {"gecikme": {"gecikme": 1, "kayma": 0.0}, "gunici_kayma2": {"gecikme": 0, "kayma": 0.02}}
+SIRALAMA_STOPLARI = (0.01, 0.02)
+SENARYOLAR = {"gecikme": {"gecikme": 1, "kayma": 0.0}, "gunici_kayma1": {"gecikme": 0, "kayma": 0.01}}
 CIKTI = "karar_rapor.txt"
 _satirlar = []
 
@@ -82,29 +84,30 @@ def main():
                 print(f"  likit={likit} {senaryo} stop={stop} bitti ({time.time() - t0:.0f} sn)", flush=True)
     df = pd.DataFrame(tum)
     df.to_csv("karar_ham.csv", index=False)
-    ana = df[~df["likit"]]
+    tum_stop = df[~df["likit"]]
+    ana = tum_stop[tum_stop["stop"].isin(SIRALAMA_STOPLARI)]
     yaz("=" * 100)
-    yaz("ANA SIRALAMA (siralama olcutu: ortalama getiri %; tum pencere x stop (%1,%2,%3,%5) x senaryo hucrelerinin ortalamasi)")
+    yaz("ANA SIRALAMA (siralama olcutu: ortalama getiri %; tum pencere x stop (%1,%2) x senaryo hucrelerinin ortalamasi)")
     genel = ana.groupby("yontem")["getiri"].mean().sort_values(ascending=False)
     ref_ort = ana.drop_duplicates(["pencere"])["msci"].mean()
-    yaz("  sira yontem               ort_getiri  gecikme  gunici_kayma2  MSCI_ustu%  en_kotu_hucre  ort_devir%")
+    yaz("  sira yontem               ort_getiri  gecikme  gunici_kayma1  MSCI_ustu%  en_kotu_hucre  ort_devir%")
     msci_sut = ana.drop_duplicates(["pencere"]).set_index("pencere")["msci"]
     for i, (y, ort) in enumerate(genel.items(), 1):
         d = ana[ana["yontem"] == y]
         s1 = d[d["senaryo"] == "gecikme"]["getiri"].mean()
-        s2 = d[d["senaryo"] == "gunici_kayma2"]["getiri"].mean()
+        s2 = d[d["senaryo"] == "gunici_kayma1"]["getiri"].mean()
         ustu = float((d["getiri"].values > d["msci"].values).mean() * 100.0)
         yaz(f"  {i:4d} {y:20s} {ort:9.2f} {s1:9.2f} {s2:14.2f} {ustu:10.0f} {d['getiri'].min():14.2f} {d['devir'].mean():11.0f}")
     yaz(f"  MSCI World al-tut ortalama getiri (ayni pencereler): {ref_ort:.2f}")
     yaz("")
-    yaz("SENARYO BAZINDA SIRALAMA (ortalama getiri %, stoplar ortalamasi):")
+    yaz("SENARYO BAZINDA SIRALAMA (ortalama getiri %, stop %1 ve %2 ortalamasi):")
     for sen in SENARYOLAR:
         o = ana[ana["senaryo"] == sen].groupby("yontem")["getiri"].mean().sort_values(ascending=False)
         yaz(f"  {sen}: " + " > ".join(f"{y}({v_:.1f})" for y, v_ in o.items()))
     yaz("")
-    yaz("STOP BAZINDA SIRALAMA (ortalama getiri %, iki senaryo ortalamasi):")
+    yaz("STOP BAZINDA SIRALAMA (ortalama getiri %, iki senaryo ortalamasi; %3 ve %5 yalniz bilgi):")
     for stop in STOPLAR:
-        o = ana[ana["stop"] == stop].groupby("yontem")["getiri"].mean().sort_values(ascending=False)
+        o = tum_stop[tum_stop["stop"] == stop].groupby("yontem")["getiri"].mean().sort_values(ascending=False)
         yaz(f"  stop %{stop * 100:.0f}: " + " > ".join(f"{y}({v_:.1f})" for y, v_ in o.items()))
     yaz("")
     yaz("TUTARLILIK: her (senaryo, stop) hucresinde yontemin sirasi (1=en iyi); ort_sira ve en_iyi_sayisi")
