@@ -22,23 +22,30 @@ UA = {"User-Agent": "Mozilla/5.0 (compatible; TrendSurfOptimaDE/1.0; +https://gi
 OZET_UZUNLUK = 400
 DILLER = ("tr", "de", "en")
 
-# (ad, url, dil, grup). Grup yalniz ekranda bilgi icindir: ozel / kamu / merkez / kuresel
-KAYNAKLAR = [
-    ("Handelsblatt", "https://feeds.cms.handelsblatt.com/finanzen", "de", "ozel"),
-    ("FAZ", "https://www.faz.net/rss/aktuell/finanzen/", "de", "ozel"),
-    ("Süddeutsche Zeitung", "https://rss.sueddeutsche.de/rss/Wirtschaft", "de", "ozel"),
-    ("Spiegel", "https://www.spiegel.de/wirtschaft/index.rss", "de", "ozel"),
-    ("Zeit", "https://newsfeed.zeit.de/wirtschaft/index", "de", "ozel"),
-    ("Investing.com DE", "https://de.investing.com/rss/news.rss", "de", "ozel"),
-    ("Tagesschau (ARD)", "https://www.tagesschau.de/wirtschaft/index~rss2.xml", "de", "kamu"),
-    ("Bundesbank", "https://www.bundesbank.de/service/rss/de/633288/feed.rss", "de", "merkez"),
-    ("EZB", "https://www.ecb.europa.eu/rss/press.html", "en", "merkez"),
-    ("BBC Business", "https://feeds.bbci.co.uk/news/business/rss.xml", "en", "kuresel"),
-    ("Sky News Business", "https://feeds.skynews.com/feeds/rss/business.xml", "en", "kuresel"),
-    ("NPR Business", "https://feeds.npr.org/1006/rss.xml", "en", "kuresel"),
-    ("CNBC", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664", "en", "kuresel"),
-    ("MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories", "en", "kuresel"),
-]
+from haber_kaynaklari import KAYNAKLAR as DOGRULANMIS
+
+
+def kaynak_listesi(dogrulanmis=None):
+    """Tek kaynak: haber_kaynaklari.py (dogrulanmis liste). [(ad, url, dil, grup, mod)]. BaFin kayitlari kendi hattindadir (bafin_izleme.py), burada okunmaz.
+    grup yalniz ekranda bilgi icindir: ozel / kamu / merkez / kuresel. mod: 'tam' veya 'baslik' (baslik: yalniz baslik+baglanti saklanir, ozet saklanmaz, yapay zekaya/cevirmene GONDERILMEZ)."""
+    cikti = []
+    for ad, url, dil, ulke, tur, mod in (DOGRULANMIS if dogrulanmis is None else dogrulanmis):
+        if ad.startswith("BaFin"):
+            continue
+        grup = "kamu" if tur == "kamu_yayinci" else "merkez" if tur == "resmi" else "ozel" if ulke == "DE" else "kuresel"
+        cikti.append((ad, url, dil, grup, mod))
+    return cikti
+
+
+KAYNAKLAR = kaynak_listesi()
+BASLIK_KAYNAKLARI = [k[0] for k in KAYNAKLAR if k[4] == "baslik"]
+
+# Eski haber_izle listesindeki adlarin dogrulanmis listedeki karsiligi (bir kerelik gecis: eski satirlarin kaynak adi guncellenir, gecmis ve ceviriler korunur)
+ESKI_AD = {"Handelsblatt": "Handelsblatt Finanzen", "FAZ": "FAZ Wirtschaft", "Süddeutsche Zeitung": "Sueddeutsche Wirtschaft", "Spiegel": "Spiegel Wirtschaft",
+           "Tagesschau (ARD)": "Tagesschau Wirtschaft", "EZB": "EZB Basin", "CNBC": "CNBC Markets"}
+# Dogrulanmis listede OLMAYANLAR: Zeit (robots.txt tum botlara yasak), Investing.com DE (listede yok); satirlari ve durum kayitlari silinir
+KALDIRILAN = ["Zeit", "Investing.com DE"]
+
 
 SEMA_SQL = """
 create table if not exists news_feed (
@@ -219,8 +226,8 @@ def gemini_toplu(maddeler, hedef, api_key, istek=None):
 
 
 # ---- veri ----
-def kaynagi_oku(ad, url, dil, simdi, saklama_gun):
-    """(durum, [madde], hata). Hata durumunda madde listesi bos ve hata metni dolu."""
+def kaynagi_oku(ad, url, dil, simdi, saklama_gun, mod="tam"):
+    """(durum, [madde], hata). Hata durumunda madde listesi bos ve hata metni dolu. mod='baslik': ozet atilir (yalniz baslik ve baglanti)."""
     import feedparser
     import requests
     try:
@@ -234,18 +241,20 @@ def kaynagi_oku(ad, url, dil, simdi, saklama_gun):
     except Exception as e:
         return "hata", [], f"ayristirma: {type(e).__name__}"
     maddeler = maddeleri_cikar(feed, ad, dil, simdi, saklama_gun)
+    if mod == "baslik":
+        maddeler = [(u, k, d, y, b, "") for u, k, d, y, b, _o in maddeler]
     if not feed.entries:
         return "hata", [], "madde yok"
     return "ok", maddeler, None
 
 
-def cevir_bekleyenler(cur, simdi, limit, cevirici_uret, gemini_anahtar=None, gemini_istek=None):
+def cevir_bekleyenler(cur, simdi, limit, cevirici_uret, gemini_anahtar=None, gemini_istek=None, haric_kaynaklar=()):
     """Son 2 gunun, ceviri eksigi olan ve 3 kereden az denenen maddelerini (en yeni once, en cok `limit` tane) cevirir.
     Once (anahtar varsa) hedef dil basina toplu Gemini istegi (20'serli), eksik kalanlar tek tek ucretsiz cevirmen zinciriyle. (denenen madde, alinan baslik cevirisi) doner."""
     cur.execute("""select url, lang, title, summary from news_feed
-                   where translate_tries < 3 and published >= %s
+                   where translate_tries < 3 and published >= %s and source <> all(%s)
                      and ((lang <> 'tr' and title_tr is null) or (lang <> 'de' and title_de is null) or (lang <> 'en' and title_en is null))
-                   order by published desc limit %s""", (simdi - dt.timedelta(days=2), limit))
+                   order by published desc limit %s""", (simdi - dt.timedelta(days=2), list(haric_kaynaklar), limit))
     adaylar = cur.fetchall()
     cevrilen = 0
     for hedef in DILLER:
@@ -269,6 +278,24 @@ def cevir_bekleyenler(cur, simdi, limit, cevirici_uret, gemini_anahtar=None, gem
     return len(adaylar), cevrilen
 
 
+def kaynak_gecisi(cur):
+    """Idempotent gecis (her turda calisir, ilk turdan sonra satir etkilemez): eski kaynak adlarini yeni adlara cevirir, listeden cikanlari siler,
+    'baslik' kaynaklarinin (yalniz baslik ve baglanti) saklanmis ozet ve cevirilerini temizler. Bildirilen: (adi degisen, silinen, temizlenen) satir sayisi."""
+    adi = 0
+    for eski, yeni in ESKI_AD.items():
+        cur.execute("update news_feed set source = %s where source = %s", (yeni, eski))
+        adi += cur.rowcount
+    cur.execute("delete from news_feed where source = any(%s)", (KALDIRILAN,))
+    silinen = cur.rowcount
+    cur.execute("delete from news_source_status where source <> all(%s)", ([k[0] for k in KAYNAKLAR],))
+    cur.execute("""update news_feed set summary = '', title_tr = null, summary_tr = null, title_de = null, summary_de = null, title_en = null, summary_en = null
+                   where source = any(%s) and (summary <> '' or title_tr is not null or title_de is not null or title_en is not null)""", (BASLIK_KAYNAKLARI,))
+    temiz = cur.rowcount
+    if adi or silinen or temiz:
+        print(f"Kaynak gecisi: {adi} satirin kaynak adi guncellendi, {silinen} satir listeden cikan kaynaktan silindi, {temiz} baslik-modu satirinin ozet/cevirisi temizlendi")
+    return adi, silinen, temiz
+
+
 def main():
     yaz = os.environ.get("YAZ", "0") == "1"
     limit = int(os.environ.get("CEVIRI_LIMIT", "40"))
@@ -276,8 +303,8 @@ def main():
     simdi = dt.datetime.now(dt.timezone.utc)
     print(f"Mod: {'YAZ' if yaz else 'YALNIZ RAPOR'}; simdi (UTC) {simdi:%Y-%m-%d %H:%M}; ceviri limiti {limit}; saklama {saklama} gun")
     tum, durumlar = [], []
-    for ad, url, dil, _grup in KAYNAKLAR:
-        d, maddeler, hata = kaynagi_oku(ad, url, dil, simdi, saklama)
+    for ad, url, dil, _grup, mod in KAYNAKLAR:
+        d, maddeler, hata = kaynagi_oku(ad, url, dil, simdi, saklama, mod)
         yeni = max((m[3] for m in maddeler), default=None)
         print(f"  {ad:20s} {d:5s} madde={len(maddeler):3d} en_yeni={yeni:%Y-%m-%d %H:%M}" if yeni else f"  {ad:20s} {d:5s} madde={len(maddeler):3d} {hata or ''}")
         tum.extend(maddeler)
@@ -317,10 +344,11 @@ def main():
                         "on conflict (source) do update set last_try = excluded.last_try, last_count = excluded.last_count, last_error = excluded.last_error, "
                         "last_ok = coalesce(excluded.last_ok, news_source_status.last_ok)",
                    [(ad, simdi, simdi if d == "ok" else None, n, hata) for ad, d, n, hata in durumlar])
+    kaynak_gecisi(cur)
     import haber_kalip as K
     K.guvenli_uygula(cur, tum, simdi)
     cur.execute("delete from news_feed where published < %s", (simdi - dt.timedelta(days=saklama),))
-    adaylar, cevrilen = cevir_bekleyenler(cur, simdi, limit, varsayilan_cevirici, os.environ.get("GEMINI_API_KEY") or None)
+    adaylar, cevrilen = cevir_bekleyenler(cur, simdi, limit, varsayilan_cevirici, os.environ.get("GEMINI_API_KEY") or None, haric_kaynaklar=BASLIK_KAYNAKLARI)
     cur.execute("select count(*), count(*) filter (where title_tr is not null or lang = 'tr') from news_feed")
     toplam, trli = cur.fetchone()
     print(f"Yazildi. Tabloda {toplam} madde (Turkce baslikli {trli}); bu turda {adaylar} madde cevrilmeye denendi, {cevrilen} baslik cevirisi alindi.")

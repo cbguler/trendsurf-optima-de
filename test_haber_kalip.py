@@ -57,7 +57,10 @@ kontrol(anahtarlar("EZB-Aufseherin warnt vor IT-Angriffen auf Banken", "de") == 
 kontrol(anahtarlar("EZB wählt Design der neuen Euro-Banknoten aus", "de") == set() and anahtarlar("ECB wage tracker at 2.7% in 2027", "en") == set(),
         "eslesme: yalniz 'EZB'/'ECB' gecmesi ezb_faiz sayilmaz (merkez bankasi yayinlarinin her haberi eslesmesin)")
 kontrol(anahtarlar("EZB-Rat hebt Leitzinsen an", "de") == {"ezb_faiz"} and "ezb_faiz" in anahtarlar("Monetary policy decisions", "en"), "eslesme: faiz karari basliklari ezb_faiz")
-kontrol("jeopolitik" in anahtarlar("Drone attack hits oil terminal", "en") and "jeopolitik" in anahtarlar("Russian missile strike", "en"), "eslesme: Ingilizce drone attack / missile")
+kontrol("jeopolitik" in anahtarlar("Drone attack hits oil terminal", "en") and "jeopolitik" in anahtarlar("Russian missile strike", "en"), "eslesme: Ingilizce drone attack / missile strike")
+kontrol(anahtarlar("Starship-Rakete von SpaceX startet erneut", "de") == set() and anahtarlar("Telekom baut Rechenzentrum auf US-Militärkaserne", "de") == set() and anahtarlar("Erneute Eskalation in Berlin: Polizisten verletzt", "de") == set(),
+        "eslesme: SpaceX roketi, kisla ve polis olayi jeopolitik sayilmaz")
+kontrol("jeopolitik" in anahtarlar("Raketenbeschuss auf Charkiw", "de") and "jeopolitik" in anahtarlar("Israel startet Militärschlag", "de"), "eslesme: Raketenbeschuss, Militaerschlag jeopolitik")
 kontrol(anahtarlar("Titel", "de", ozet="Die EZB hebt den Leitzins an") == {"ezb_faiz"}, "eslesme: ozet de taranir")
 kontrol(anahtarlar("Ad-hoc-Mitteilung: Gewinnwarnung bei Konzern", "de") == {"ad_hoc_duyuru"}, "eslesme: 'Ad-hoc' tireli yazim")
 kontrol(anahtarlar("Moody's stuft Frankreich herab", "de") == {"kredi_notu_dusurme"}, "eslesme: Moody's (kesme isaretli)")

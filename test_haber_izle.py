@@ -74,6 +74,26 @@ kontrol(H.gemini_toplu([("u", "T", "")], "tr", "K", lambda *a, **k: _yanit("json
 kontrol(H.gemini_toplu([("u", "T", "")], "tr", "K", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("ag"))) == {}, "gemini_toplu: ag hatasi -> bos")
 kontrol(H.gemini_toplu([("u", "T", "")], "tr", None) == {} and H.gemini_toplu([], "tr", "K") == {}, "gemini_toplu: anahtar veya madde yoksa istek atilmaz")
 
+# ---- kaynak listesi (dogrulanmis listeden) ----
+from haber_kaynaklari import KAYNAKLAR as _DOG, YASAK_ULKELER
+adlar = [k[0] for k in H.KAYNAKLAR]
+kontrol(len(H.KAYNAKLAR) == len(_DOG) - 3 == 28 and len(set(adlar)) == 28, f"kaynak listesi: dogrulanmis listeden BaFin disinda 28 kaynak, tekrar yok ({len(H.KAYNAKLAR)})")
+kontrol(not any(a.startswith("BaFin") for a in adlar) and "Zeit" not in adlar and "Investing.com DE" not in adlar, "kaynak listesi: BaFin kendi hattinda; Zeit ve Investing.com listede yok")
+kontrol(all(k[3] in ("ozel", "kamu", "merkez", "kuresel") for k in H.KAYNAKLAR) and {k[3] for k in H.KAYNAKLAR} == {"ozel", "kamu", "merkez", "kuresel"}, "kaynak listesi: grup alani gecerli")
+kontrol(set(H.BASLIK_KAYNAKLARI) == {"FAZ Wirtschaft", "Welt Wirtschaft", "n-tv Wirtschaft", "Bild", "Le Figaro Economie", "Le Monde Economie", "Franceinfo Economie", "BFM Business", "CNBC Markets", "RTE Business"},
+        f"kaynak listesi: 10 baslik-modu kaynagi ({sorted(H.BASLIK_KAYNAKLARI)})")
+kontrol(all(k[4] in ("tam", "baslik") for k in H.KAYNAKLAR) and not any(_DOG_ulke in YASAK_ULKELER for _DOG_ulke in (k[3] for k in _DOG)), "kaynak listesi: mod gecerli; Yunanistan/Israil kokenli kaynak yok")
+kontrol(all(v in adlar for v in H.ESKI_AD.values()) and not set(H.KALDIRILAN) & set(adlar), "kaynak gecisi: eski ad eslemesinin hedefleri listede, kaldirilanlar listede degil")
+
+import io, unittest.mock as _mock
+class _Yanit:
+    status_code = 200
+    content = b"""<rss version="2.0"><channel><item><title>Titel A</title><link>https://ex.de/a</link><description>Kurzfassung A</description><pubDate>Thu, 17 Dec 2026 11:00:00 +0000</pubDate></item></channel></rss>"""
+with _mock.patch("requests.get", return_value=_Yanit()):
+    _d1, _m1, _ = H.kaynagi_oku("X", "https://ex.de/feed", "de", simdi, 7)
+    _d2, _m2, _ = H.kaynagi_oku("X", "https://ex.de/feed", "de", simdi, 7, "baslik")
+kontrol(_m1[0][5] == "Kurzfassung A" and _m2[0][5] == "" and _m2[0][4] == "Titel A", f"baslik modu: ozet atilir, baslik ve baglanti kalir ({_m2[0][4]!r}, {_m2[0][5]!r})")
+
 DSN = os.environ.get("EKRAN_TEST_DSN", "")
 if not DSN:
     print("ATLANDI: EKRAN_TEST_DSN tanimli degil (DB testleri)")
@@ -127,6 +147,32 @@ else:
     g = {x[0]: x[1:] for x in cur.fetchall()}
     kontrol(g["https://ex.de/g1"] == ("G-tr 1", "G-tr ozet 1", None, "G-en 1"), f"gemini yolu: TR ve EN toplu gelir ({g['https://ex.de/g1']})")
     kontrol(g["https://ex.de/g2"][0] == "G-tr 2" and g["https://ex.de/g2"][2] == "[en>de] Title 2", f"gemini yolu: Almanca hedefte Gemini hata verince tek tek cevirmen devreye girer ({g['https://ex.de/g2']})")
+    # baslik-modu kaynaklari cevirmene/Gemini'ye gitmez (haric_kaynaklar)
+    cur.execute("delete from news_feed")
+    execute_values(cur, "insert into news_feed (url, source, lang, published, fetched_at, title, summary) values %s",
+                   [("https://ex.de/h1", "Bild", "de", simdi, simdi, "Bild Titel", ""), ("https://ex.de/h2", "Handelsblatt", "de", simdi, simdi, "HB Titel", "HB Ozet")])
+    den, al = H.cevir_bekleyenler(cur, simdi, 50, Sahte, haric_kaynaklar=["Bild"])
+    cur.execute("select source, title_tr is null from news_feed order by source")
+    kontrol(cur.fetchall() == [("Bild", True), ("Handelsblatt", False)] and den == 1, f"haric kaynak: 'Bild' cevrilmez, digeri cevrilir (denenen {den})")
+    den0, _ = H.cevir_bekleyenler(cur, simdi, 50, Sahte, haric_kaynaklar=[])
+    kontrol(den0 == 1, "haric kaynak: bos liste hicbir kaynagi dislamaz (Bild simdi aday)")
+    # kaynak gecisi
+    cur.execute("delete from news_feed")
+    cur.execute("insert into news_source_status (source, last_try, last_ok, last_count) values ('Zeit', %s, %s, 1), ('Handelsblatt Finanzen', %s, %s, 1), ('Eskici', %s, %s, 1)", (simdi, simdi, simdi, simdi, simdi, simdi))
+    execute_values(cur, "insert into news_feed (url, source, lang, published, fetched_at, title, summary, title_tr, summary_tr) values %s",
+                   [("https://ex.de/z1", "Zeit", "de", simdi, simdi, "Zeit", "x", None, None),
+                    ("https://ex.de/hb", "Handelsblatt", "de", simdi, simdi, "HB", "x", "HB tr", "x tr"),
+                    ("https://ex.de/f1", "FAZ Wirtschaft", "de", simdi, simdi, "FAZ", "faz ozet", "FAZ tr", "faz ozet tr"),
+                    ("https://ex.de/bd", "Bild", "de", simdi, simdi, "Bild", "bild ozet", None, None)])
+    g = H.kaynak_gecisi(cur)
+    cur.execute("select url, source, summary, title_tr from news_feed order by url")
+    r = {x[0]: x[1:] for x in cur.fetchall()}
+    kontrol("https://ex.de/z1" not in r and r["https://ex.de/hb"] == ("Handelsblatt Finanzen", "x", "HB tr"), f"kaynak gecisi: Zeit silinir, eski ad yeni ada gecer, gecmis ve ceviri korunur ({r.get('https://ex.de/hb')})")
+    kontrol(r["https://ex.de/f1"] == ("FAZ Wirtschaft", "", None) and r["https://ex.de/bd"] == ("Bild", "", None), "kaynak gecisi: baslik modu satirlarinin ozet ve cevirisi temizlenir (daha once yapay zekaya gitmisse)")
+    cur.execute("select source from news_source_status order by source")
+    kontrol(cur.fetchall() == [("Handelsblatt Finanzen",)], "kaynak gecisi: listede olmayan kaynak durum kayitlari silinir")
+    kontrol(g == (1, 1, 2), f"kaynak gecisi: (adi degisen, silinen, temizlenen) = (1, 1, 2) ({g})")
+    kontrol(H.kaynak_gecisi(cur) == (0, 0, 0), "kaynak gecisi: ikinci calistirma hicbir satiri etkilemez (idempotent)")
     cur.execute("drop schema haberlertest cascade")
 
 print(f"\n{ok}/{n} TAMAM")

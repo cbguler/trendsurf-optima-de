@@ -126,8 +126,8 @@ TOHUM = [
         "dayanak": f"{LIT}, Jeopolitik ve Enerji Şokları: Caldara ve Iacoviello 2022",
         "kelimeler": {
             "de": ["=krieg", "=kriege", "=krieges", "kriegsangst", "kriegsgefahr", "kriegsgebiet", "kriegsrisiko", "kriegsfolge", "kriegsende", "kriegsverlauf", "kriegsausbruch", "ukrainekrieg", "handelskrieg", "zollkrieg", "angriffskrieg", "luftangriff", "raketenangriff", "drohnenangriff", "terroranschlag",
-                   "invasion", "rakete", "militär", "waffenstillstand", "sanktion", "eskalation", "nahostkonflikt", "bewaffneter konflikt", "geopolit"],
-            "en": ["war", "military attack", "armed attack", "drone attack", "missile attack", "terror attack", "terrorist attack", "invasion", "missile", "military", "ceasefire", "airstrike",
+                   "invasion", "raketenbeschuss", "militärschlag", "militäreinsatz", "militäroffensive", "waffenstillstand", "sanktion", "nahostkonflikt", "bewaffneter konflikt", "geopolit"],
+            "en": ["war", "military attack", "armed attack", "drone attack", "missile attack", "terror attack", "terrorist attack", "invasion", "missile strike", "military strike", "military action", "military operation", "ceasefire", "airstrike",
                    "air strike", "sanction", "escalation", "armed conflict", "military conflict", "geopolitical", "geopolitics"],
         },
     },
