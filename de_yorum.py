@@ -285,6 +285,15 @@ def bicimci(dil, ondalik=None):
     return (lambda x: _sayi(float(x), dil, 6 if abs(float(x)) < 0.01 else ondalik)) if ondalik else (lambda x: fiyat_bicim(x, dil))
 
 
+def hacim_duzelt(t, dilim, bugun):
+    """Bugunun hacmi gun bitmeden eksiktir: son mum bugune aitse hacim orani, tamamlanmis son gunle hesaplanir."""
+    if t and t.get("hacim_var") and len(dilim) > 21 and dilim.index[-1].date() >= bugun:
+        v = dilim["Volume"].iloc[:-1]
+        ort = float(v.tail(20).mean())
+        t["hacim_guncel_ort20_orani"] = float(v.iloc[-1]) / ort if ort > 0 else None
+    return t
+
+
 def yorum(t, ad, dil="tr", birim="EUR", ondalik=None, ek=""):
     """analiz() sonucundan Markdown metni. t bos ise 'yeterli veri yok' mesaji. ek: uyaridan once eklenecek hazir bolum (grafik yontemleri)."""
     s = M.get(dil, M["tr"])

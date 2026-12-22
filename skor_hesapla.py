@@ -75,21 +75,22 @@ def veri_oku(cur, sinir=None):
 
 
 def seriler(cur, idler):
-    """Her enstruman icin son PENCERE kapanis (tarihe gore artan). Sunucu tarafli imlec: bellek tasmasin."""
+    """Her enstruman icin son PENCERE kapanis (tarihe gore artan). Sunucu tarafli imlec: bellek tasmasin.
+    Neon kotasi DISARI cikan bayti sayar: satir satir okumak her satirda enstruman no, tam tarih ve protokol basligi tasiyordu (~49 bayt/satir).
+    Enstruman basina TEK satirda dizi olarak okunur, tarih yerine onceki gune fark gonderilir; degerler ayni (test_skor_oku.py)."""
     cur2 = cur.connection.cursor(name="skor_imleci")
-    cur2.itersize = 50000
-    cur2.execute("""select instrument_id, d, close, volume from (
-                      select p.*, row_number() over (partition by instrument_id order by d desc) rn from prices p
-                      where instrument_id = any(%s)) z where rn <= %s order by instrument_id, d""", (idler, PENCERE))
-    mevcut, d, c, v = None, [], [], []
-    for iid, gun, kapanis, hacim in cur2:
-        if iid != mevcut:
-            if mevcut is not None:
-                yield mevcut, d, c, v
-            mevcut, d, c, v = iid, [], [], []
-        d.append(gun); c.append(kapanis); v.append(hacim)
-    if mevcut is not None:
-        yield mevcut, d, c, v
+    cur2.itersize = 500
+    cur2.execute("""select instrument_id, min(d), array_agg(fark order by d), array_agg(close order by d), array_agg(volume order by d) from (
+                      select instrument_id, d, close, volume, coalesce(d - lag(d) over (partition by instrument_id order by d), 0) as fark from (
+                        select p.*, row_number() over (partition by instrument_id order by d desc) rn from prices p
+                        where instrument_id = any(%s)) z where rn <= %s) y
+                    group by instrument_id order by instrument_id""", (idler, PENCERE))
+    for iid, ilk, fark, kapanis, hacim in cur2:
+        gun, d = ilk, []
+        for f in fark:
+            gun += dt.timedelta(days=f)
+            d.append(gun)
+        yield iid, d, kapanis, hacim
     cur2.close()
 
 

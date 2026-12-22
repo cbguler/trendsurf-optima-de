@@ -151,6 +151,18 @@ SAGLIK_SQL = {
 }
 
 
+SURUM_SQL = """select (select max(hesaplandi) from scores)::text, (select date_trunc('hour', max(updated_at)) from price_status)::text, (select max(last_date) from price_status)::text,
+       (select max(d) from fx_rates)::text"""
+
+
+def veri_surumu(url):
+    """Fiyat, skor ve kur verisinin surumu (tek kucuk satir); okunamazsa None (onbellek oldugu gibi kalir)."""
+    try:
+        return tuple(_sorgu(url, SURUM_SQL).iloc[0])
+    except Exception:
+        return None
+
+
 def ozet(url):
     return _sorgu(url, OZET_SQL).iloc[0].to_dict()
 

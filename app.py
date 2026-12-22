@@ -61,33 +61,34 @@ def _url():
 
 
 URL = _url()
+BUYUK_TTL = 6 * 3600                            # tum varlik listeleri (~6 MB): Neon ucretsiz plani ayda 5 GB cikis verir; veri degisince veri_surumu_denetle() hemen temizler
 
 
-@st.cache_data(ttl=1800, show_spinner=False)
+@st.cache_data(ttl=BUYUK_TTL, show_spinner=False)
 def c_ozet(u): return V.ozet(u)
-@st.cache_data(ttl=1800, show_spinner=False)
+@st.cache_data(ttl=BUYUK_TTL, show_spinner=False)
 def c_hisseler(u): return V.hisseler(u)
-@st.cache_data(ttl=1800, show_spinner=False)
+@st.cache_data(ttl=BUYUK_TTL, show_spinner=False)
 def c_fonlar(u): return V.fonlar(u)
-@st.cache_data(ttl=1800, show_spinner=False)
+@st.cache_data(ttl=BUYUK_TTL, show_spinner=False)
 def c_kripto(u): return V.kripto(u)
-@st.cache_data(ttl=1800, show_spinner=False)
+@st.cache_data(ttl=BUYUK_TTL, show_spinner=False)
 def c_temettu_liste(u): return V.temettu_listesi(u)
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_takvim(u): return V.temettu_takvimi(u)
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_ipo(u): return V.ipo_listesi(u)
-@st.cache_data(ttl=120, show_spinner=False)
+@st.cache_data(ttl=600, show_spinner=False)          # haber taramasi 10 dakikada bir; Yenile dugmesi onbellegi zaten temizler
 def c_haber(u, saat): return V.haber_akisi(u, saat)
 @st.cache_data(ttl=300, show_spinner=False)
 def c_olay(u, uid): return TS.durum(u, uid)
 @st.cache_data(ttl=600, show_spinner=False)
 def c_kalip_kelime(u): return KA.kelimeler(u)
-@st.cache_data(ttl=1800, show_spinner=False)
+@st.cache_data(ttl=BUYUK_TTL, show_spinner=False)
 def c_skorlar(u): return V.skorlar(u)
 @st.cache_data(ttl=86400, show_spinner=False)
 def c_sembol(u, i): return V.sembol(u, i)
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=BUYUK_TTL, show_spinner=False)
 def c_semboller(u): return V.semboller(u)
 
 
@@ -113,6 +114,23 @@ def c_ohlc(sembol):
     return d
 
 
+@st.cache_data(ttl=600, show_spinner=False)
+def c_surum(u): return V.veri_surumu(u)
+@st.cache_resource(show_spinner=False)
+def _son_surum(): return {"v": None}
+
+
+def veri_surumu_denetle():
+    """Buyuk listeler 6 saat onbellekte durur; 10 dakikada bir kucuk bir sorguyla (~0,2 KB) veri surumune bakilir, yeni fiyat / skor / kur yazildiysa onbellekler temizlenir."""
+    v, son = c_surum(URL), _son_surum()
+    if v is None or v == son["v"]:
+        return
+    if son["v"] is not None:
+        for f in (c_ozet, c_hisseler, c_fonlar, c_kripto, c_temettu_liste, c_skorlar, c_semboller, c_evren_ham, c_opt_evren, c_kategoriler, c_yontem_harita):
+            f.clear()
+    son["v"] = v
+
+
 ETKI = {}                                      # {kategori: puan}: bu kullanicinin onayladigi haber olaylarinin etkisi; her calistirmada sayfa cizilmeden once doldurulur (betigin sonu)
 
 
@@ -125,14 +143,14 @@ def skorla(df):
     if ETKI:
         sk["skor"], sk["haber_etki"] = TS.skor_uygula(sk["skor"], sk["instrument_id"].map(c_kategoriler(URL)), ETKI)
     return df.merge(sk, on="instrument_id", how="left")
-@st.cache_data(ttl=1800, show_spinner=False)
+@st.cache_data(ttl=BUYUK_TTL, show_spinner=False)
 def c_evren_ham(u): return OV.evren_oku(u)                                                       # tek okuma: butce evreni ve haber etkisi kategorileri ayni veriden
-@st.cache_data(ttl=1800, show_spinner=False)
+@st.cache_data(ttl=BUYUK_TTL, show_spinner=False)
 def c_opt_evren(u):
     """Butce optimizasyonu evreni (kategorili) ve evrenin en yeni fiyat gunu."""
     d = O.evren_hazirla(c_evren_ham(u))
     return d, O.en_yeni_gun(d)
-@st.cache_data(ttl=1800, show_spinner=False)
+@st.cache_data(ttl=BUYUK_TTL, show_spinner=False)
 def c_kategoriler(u):
     """{instrument_id: kategori}; haber etkisinin hangi varliga uygulanacagini belirler. Butce evreninden farki: avro disi islem goren hisse/ETF de kategorisini alir (fiyat kullanilmaz, yalniz skor puani)."""
     d = c_evren_ham(u)
@@ -626,7 +644,7 @@ def yorum_blogu(df, ad, para, anahtar, iid, aralik=None, gun=None):
             st.caption(t("ciz_yok", l=", ".join(CZM.ad(k, L) for k in bos)))
         with st.spinner(t("yorum_loading")):
             _t, dilim, g, s = yorum_hesap(df, aralik, gun)
-            sonuc = YRM.analiz(dilim)
+            sonuc = YRM.hacim_duzelt(YRM.analiz(dilim), dilim, dt_bugun())
             f, sayi, ond = yorum_bicim(anahtar)
             ek = ""
             if sonuc:
@@ -2532,6 +2550,7 @@ def sayfa_portfolio():
 
 
 st.session_state.setdefault("_strateji_sec", etkin_strateji())                               # varlik sayfalari ana sayfada secilen yontemi kullanir
+veri_surumu_denetle()                                                                              # yeni fiyat / skor yazildiysa buyuk listeler yenilenir
 OLAYLAR, KALIPLAR = c_olay(URL, KULLANICI["id"]) if KULLANICI else ([], {})                       # haber olaylari ve kullanicinin KENDI kalip ayarlari
 ETKI, _uygulanan = TS.etki(OLAYLAR, KALIPLAR)
 if KULLANICI:                                                                                     # sayfadan ONCE: uzun suren sayfa pencereyi geciktirmesin

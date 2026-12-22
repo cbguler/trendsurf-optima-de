@@ -1039,3 +1039,10 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - Grafigi Yorumla aciksa secilen yontemler grafige cizilir (de_grafik_cizim.py); kapaninca grafik sade halindedir. Secim, dugmenin altinda esit boyutlu 15 onay kutulu dugmeyle yapilir (Bahri istedi; de_tema ciz_kutular), yaninda Tumunu sec / Temizle; varsayilan Fibonacci, trend, yatay destek/direnc, grafik formasyonu. Secim oturum boyunca diger varliklarda da gecerli (veritabanina yazilmaz). RSI ve MACD'nin kendi paneli oldugu icin listede yok.
 - Cizim, figurden AYRI katman olarak bilesene gider (cizim_json): katman degisince grafik yeniden kurulmaz, yakinlastirma korunur; aralik degisince 0,7 sn sonra yeniden hesaplanir. Katman varken son mumun saginda etiket boslugu acilir (index.html ekPay; gorunen aralik hesabina katilmaz). Y ekseni cizim icin her yonde en cok %20 genisler, daha uzak seviyeler yalniz tabloda gorunur.
 - Yedek cizgi grafiginde (mum verisi yoksa) ayni izler Plotly figurune eklenir.
+
+## 22.12.2026: Neon aktarim kotasi (5 GB/ay) doldu, veri trafigi azaltildi
+- Neon 22.12.2026'da ucretsiz planin aylik disari aktarim kotasinin (5 GB) %100 doldugunu bildirdi. Kota VERITABANINDAN CIKAN bayti sayar. En buyuk duzenli tuketici gunluk Skor Hesapla idi (yaklasik 5.500 varlik x 300 satir; yerel olcumden TAHMIN: calisma basina ~80 MB); bu ayki simulasyonlar da buyuk pay aldi.
+- skor_hesapla.seriler(): enstruman basina tek satirda dizi ve gun farki. Yerel olcum (62 varlik, 18.600 satir): 914 KB yerine 330 KB (%64 az). Veri ve skorlar birebir ayni (test_skor_oku.py).
+- Uygulama: buyuk listeler 30 dakikada bir degil, veri degisince yeniden okunur. veri_surumu_denetle() 10 dakikada bir ~1 KB'lik sorguyla (scores, price_status, fx_rates) bakar; yeni veri varsa onbellekleri temizler, ust sinir 6 saat. Haber onbellegi 2 yerine 10 dakika.
+- KURAL: buyuk tabloyu satir satir cekme; toplama isini sunucuda yap ya da dizi olarak oku. Simulasyon/karar calismasindan once kota hesabi yap.
+- Grafigi Yorumla: bugunun yarim hacmi yerine tamamlanmis son gun kullanilir (TV'deki duzeltme tasindi).
