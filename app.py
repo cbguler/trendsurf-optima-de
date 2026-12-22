@@ -31,6 +31,7 @@ import doviz_yukle as DV
 import de_portfoy as PF
 import de_kiyas as KI
 import de_sim_veri as SV
+import de_tespit as TS
 
 st.set_page_config(page_title="TrendSurf Optima - DE", page_icon="favicon.png", layout="wide", initial_sidebar_state="expanded")
 st.markdown(T.CSS, unsafe_allow_html=True)
@@ -74,6 +75,8 @@ def c_takvim(u): return V.temettu_takvimi(u)
 def c_ipo(u): return V.ipo_listesi(u)
 @st.cache_data(ttl=120, show_spinner=False)
 def c_haber(u, saat): return V.haber_akisi(u, saat)
+@st.cache_data(ttl=300, show_spinner=False)
+def c_olay(u, uid): return TS.olaylar(u, uid)
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_skorlar(u): return V.skorlar(u)
 @st.cache_data(ttl=86400, show_spinner=False)
@@ -1338,6 +1341,8 @@ def sayfa_news():
     st.caption(t("news_note"))
     secenek = {24: t("news_h24"), 48: t("news_h48"), 168: t("news_h168")}
     saat = st.radio(t("news_hours"), list(secenek), index=1, format_func=lambda k: secenek[k], horizontal=True, key="news_saat")
+    if YONETICI:                                                                                  # Faz D1: onay katmani simdilik yalniz yoneticide (skora etkisi yok)
+        TS.liste_goster(URL, KULLANICI["id"], L, c_olay(URL, KULLANICI["id"]), c_olay.clear)
     d, kaynak = c_haber(URL, saat)
     if d.empty:
         c_haber.clear()
@@ -2422,6 +2427,8 @@ def sayfa_portfolio():
 
 
 st.session_state.setdefault("_strateji_sec", etkin_strateji())                               # varlik sayfalari ana sayfada secilen yontemi kullanir
+if YONETICI:                                                                                      # sayfadan ONCE: uzun suren sayfa pencereyi geciktirmesin
+    TS.pencere(URL, KULLANICI["id"], L, c_olay(URL, KULLANICI["id"]), c_olay.clear)
 BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10, "trend_risk")
 {"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "ipo": sayfa_ipo, "news": sayfa_news, "fx": sayfa_fx, "settings": sayfa_settings, "portfolio": sayfa_portfolio, "sim": sayfa_sim, "admin": sayfa_admin}[sayfa]()
 

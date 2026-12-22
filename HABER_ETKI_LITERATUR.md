@@ -79,6 +79,10 @@ Bu bölüm literatürden doğrudan okunan bilgi değil, benim çıkarımımdır 
 
 Üçüncü çıkarım büyüklüklerle ilgilidir. Bu raporda verilen yüzdelerin hiçbiri Beklenti Modu'na doğrudan katsayı olarak girmemeli; kullanıcı şiddeti seçmeli, literatür yalnızca hangi türün hangisinden güçlü olduğunu ve etkinin ne kadar sürdüğünü sınırlamalıdır.
 
+## 22.12.2026 Rakam Kontrolü
+
+Onay penceresinde gösterilen değerler çalışma kâğıtlarından yeniden kontrol edildi (araç özeti üzerinden). Betzer ve Theissen: +3,60 ve -3,54 (işlem gününden sonraki 20 gün) doğrulandı. Auer ve Claessens: +1,52 ve -3,12 (24 saat, ortalama) doğrulandı; bu ortalamalar için anlamlılık belirtilmiyor. Afonso ve ark.: [-1,+1] penceresinde CDS 12,5 bp, 10 yıllık faiz farkı 0,08 puan doğrulandı. Beber ve Pagano: 1,28 ve 1,98 yalnızca temel tahmindir; diğer belirtimlerde etki 0,23 ile 2,75 puan arasındadır. Ad-hoc duyurularındaki yüzde 6,49 pencerenin birimi doğrulanamadığı için ekranda gösterilmez.
+
 ## Sınırlar
 
 - Almanya için 2016 sonrası (MAR dönemi) ad-hoc ve yönetici işlemi büyüklükleri bu taramada bulunamadı; eldeki ölçümler 2002-2004 örneklerine dayanıyor.

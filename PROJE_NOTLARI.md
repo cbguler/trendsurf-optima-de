@@ -1011,3 +1011,10 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - Yon yapay zekadan alinmaz: kalibin literatur dayali yon_ipucu; olay kalibin tersiyse 'belirsiz'. Haberde olmayan sayi iceren cumle atilir. Cevap gelmezse tespit reddedilmez, 3 gecersiz cevaptan sonra 'atlandi'.
 - Bagimsizlik: ayni sahip, ayni ajans (metinde yaziyorsa) ve sozcuk ortusmesi 0,6+ olan ayni dildeki metin tek kaynak. SINIR: RSS ozetleri ajansi cogu zaman yazmaz; ajans haberi yeniden yazilmissa ya da baska dile cevrilmisse kopya oldugu anlasilmaz.
 - Canli deneme (rapor modu, son 7 gun, 37 tespit): 17 Aralik EZB karari ZDF + SRF + Irish Times (3 bagimsiz) ve resmi kaynakla dogrulandi; BoE karari resmi kaynakla; dort jeopolitik olay tek kaynakta kaldi. Yapay zekaya gidebilen tespit az oldugu icin orta olcekli olaylar 3 kaynaga ulasamayabilir; birkac hafta izlenmeli.
+
+## 22.12.2026: Haber etki sistemi Faz D1 (onay penceresi, skora etkisiz)
+- de_tespit.py: son 48 saatte dogrulanmis olaylar icin onay penceresi (st.dialog; yalniz yuksek siddet, karar verilmemis) ve Haberler sayfasinda "Dogrulanan olaylar" listesi (tum siddetler, karar degistirilebilir). Kararlar kisiye ozel: haber_olay_karar (user_id, olay_id); tablo ilk kararda olusur. Simdilik YALNIZ yoneticide gorunur; skor etkisi (D2) gelince tum kullanicilara acilacak.
+- Pencerede bilimsel bulgu: olculmus deger yalniz yonetici alim/satimi, kredi notu, aciga satis yasagi ve kripto duzenlemesi icin var (makalelerden yeniden kontrol edildi); digerlerinde "oran onerilmiyor" yazar.
+- TV'den fark: reddedilen kalibi 24 saat susturma yok (olaylar zaten kumeleniyor).
+- haber_izle.py Gemini cevirisi canlida hep JSONDecodeError ile yedek cevirmene dusuyordu; istek artik JSON bicimi istiyor.
+- D2 icin acik karar: onaylanan olayin Optima Skoruna kac puan yansiyacagi. Olculen yuzdeler skor puanina cevrilemez (literatur boyle bir donusum vermiyor).

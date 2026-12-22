@@ -206,7 +206,7 @@ def gemini_toplu(maddeler, hedef, api_key, istek=None, butce=None):
     try:
         r = istek("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
                   headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                  json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=60)
+                  json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0, "responseMimeType": "application/json"}}, timeout=60)
         if r.status_code != 200:
             print(f"Gemini ceviri ({hedef}): HTTP {r.status_code}; bu turda yedek cevirmene gecildi")
             if butce is not None:
@@ -335,6 +335,9 @@ def main():
         for satir in K.rapor_satirlari(tespitler, derlenmis):
             print(satir)
         import haber_dogrula as D
+        ornek = [(m[0], m[4], m[5]) for m in tum if m[2] == "de" and m[1] not in BASLIK_KAYNAKLARI][:3]
+        if os.environ.get("GEMINI_API_KEY"):
+            print(f"Gemini ceviri denemesi (de>tr, {len(ornek)} madde): {[v[0][:70] for v in gemini_toplu(ornek, 'tr', os.environ['GEMINI_API_KEY']).values()]}")
         D.rapor(tespitler, tum, {k["kalip_key"]: k["ad"] for k in K.TOHUM}, simdi, os.environ.get("GEMINI_API_KEY") or None)
         print("Rapor modu: hicbir sey yazilmadi.")
         return
