@@ -93,3 +93,18 @@ def eslestir(firma, enstrumanlar, en_cok=5) -> dict:
     if len(idler) > en_cok:
         return {"durum": "belirsiz", "idler": idler[:en_cok]}
     return {"durum": "tek" if len(idler) == 1 else "coklu", "idler": idler}
+
+
+# siniflandir()'in dondurdugu kural (duzenli ifade) -> ekrandaki tur adi (de_i18n 'ba_tur_...'). Sira onemli: ilk eslesen.
+_TUR_ANAHTAR = (("leerverkauf", "aciga_satis"), ("marktmanipulation", "manipulasyon"), ("insolvenz", "iflas"), ("moratorium", "odeme_yasagi"), ("zahlungsverbot", "odeme_yasagi"),
+                ("stark_gefaehrdet", "odeme_riski"), ("gefaehrdet", "odeme_riski"), ("sonderbeauftragt", "ozel_gorevli"), ("strafanzeige", "suc_duyurusu"), ("abwicklung", "tasfiye"), ("aufloesung", "tasfiye"),
+                ("aussetz", "islem_durdurma"), ("ausgesetzt", "islem_durdurma"), ("allgemeinverf", "genel_karar"), ("bussgeld", "para_cezasi"), ("geldbusse", "para_cezasi"),
+                ("fehler", "bilanco_hatasi"), ("pruefung_eingeleitet", "inceleme"), ("verwarnung", "uyari"), ("ruege", "uyari"), ("tuketici", "tuketici_uyarisi"))
+
+
+def tur_anahtari(tur) -> str:
+    """Kayitli kural metni -> 'para_cezasi', 'bilanco_hatasi' ...; bilinmeyen kural 'onlem', kuralsiz duyuru 'diger'."""
+    t_ = str(tur or "")
+    if t_ in ("", "diger"):
+        return "diger"
+    return next((v for k, v in _TUR_ANAHTAR if k in t_), "onlem")
