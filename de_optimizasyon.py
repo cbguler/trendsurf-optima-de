@@ -29,8 +29,6 @@ SAT_ESIK = 0.98
 KLASIK = ("maks_sharpe", "risk_paritesi", "min_varyans", "esit_agirlik")
 STRATEJILER = ("maks_sharpe", "risk_paritesi", "min_varyans", "kuresel", "esit_agirlik", "trend_risk", "kategori_guvenceli", "optima_skor")   # sira = saglamlik calismasinda (1.200 kosu) ortalama getiri, en yuksekten en dusuge (komisyon/vergi yok)
 VARSAYILAN_STRATEJI = "maks_sharpe"      # URUN varsayilani: saglamlik calismasinda en iyi ortalama sira (1,8 / 8). Degistirmek icin tek satir.
-# 19.12.2026 saglamlik calismasi (gercek fiyatlar, 1.200 kosu): yontem basina 6 aylik ortalama getiri %. Yeni calismada YALNIZ bu tablo (ve STRATEJILER sirasi) degisir.
-STRATEJI_GETIRI = {"maks_sharpe": 1.16, "risk_paritesi": 0.22, "min_varyans": 0.17, "kuresel": 0.15, "esit_agirlik": -0.99, "trend_risk": -1.36, "kategori_guvenceli": -1.38, "optima_skor": -2.56}
 MOTOR_VARSAYILANI = "trend_risk"         # optimize() cagrisinda strateji verilmezse ya da gecersizse (eski davranis; kullanici varsayilani degil)
 AGIRLIK_TAVAN = 0.40                     # klasik yontemlerde tek varligin azami agirligi
 HAVUZ = 20                               # klasik yontemlerin aday havuzu: Trend-Risk siralamasinin ilk HAVUZ'u (en az max_assets)
@@ -49,13 +47,6 @@ _ESKI_AGIRLIK = {
     "Çok Yüksek": {"Nakit": 0.00, "Tahvil": 0.05, "ETF": 0.05, "ETC": 0.10, "Hisse": 0.50, "Kripto": 0.30},
 }
 RISK_AGIRLIK = {r: {**{c: round(w * (1 - DOVIZ_PAYI[r]), 6) for c, w in a.items()}, "Döviz": DOVIZ_PAYI[r]} for r, a in _ESKI_AGIRLIK.items()}
-
-
-def strateji_puani(yontem, getiri=None) -> float:
-    """0-10 GORELI puan: calismadaki ortalama getiri, en dusuk yontem 0 ve en yuksek yontem 10 olacak sekilde dogrusal olceklenir."""
-    g = getiri or STRATEJI_GETIRI
-    en_az, en_cok = min(g.values()), max(g.values())
-    return 0.0 if en_cok == en_az else round(10.0 * (g[yontem] - en_az) / (en_cok - en_az), 1)
 
 
 def _sayi(x):

@@ -1,7 +1,8 @@
 """Grafigi Yorumla: gorunen tarih araligi icin kurala dayali teknik ozet (Turkiye surumundeki _grafik_teknik_analiz / _grafik_yorumu_sablon'un karsiligi).
 Saf pandas, Streamlit/ag/yapay zeka yok. Tum sayilar algoritmik hesaplanir, metin sabit sablondan uretilir (tr / de / en); hicbir sayi uydurulmaz.
 Hesap (analiz) Turkiye ile BIREBIR aynidir (test_de_yorum.py ayni veride karsilastirir). Farklar: (1) fiyat bicimi kucuk fiyatlarda (kripto) daha cok ondalik gosterir,
-(2) tarihler secilen dilde yazilir."""
+(2) tarihler secilen dilde yazilir,
+(3) metin, tepe/dip sirasi ya da ortalamalar kalip cumleyle celisince dogru cumleyi secer (Turkiye metni bu durumlarda yanlis soyluyor; 22.12.2026)."""
 import numpy as np
 import pandas as pd
 
@@ -20,6 +21,8 @@ def hazirla(df):
     h["High"] = pd.to_numeric(df["high"], errors="coerce").to_numpy() if "high" in df.columns else h["Close"]
     h["Low"] = pd.to_numeric(df["low"], errors="coerce").to_numpy() if "low" in df.columns else h["Close"]
     h["Volume"] = pd.to_numeric(df["volume"], errors="coerce").to_numpy() if "volume" in df.columns else 0.0
+    if "open" in df.columns:                 # mum formasyonlari icin (yalniz mum grafiginde var)
+        h["Open"] = pd.to_numeric(df["open"], errors="coerce").to_numpy()
     return h.sort_index()
 
 
@@ -141,6 +144,10 @@ M = {
         trend_yukari="Yükselen Trend", trend_asagi="Düşen Trend",
         trend_up=("**Trend Yapısı ({tr}):** {t_dip} tarihli ~{p_dip} {b} dip seviyesinden itibaren yükseliş kazanan {ad}, {t_zirve} tarihinde ~{p_zirve} {b} seviyesine kadar ivme kazanmıştır; güncel fiyat ~{p_son} {b}."),
         trend_down=("**Trend Yapısı ({tr}):** {t_zirve} tarihli ~{p_zirve} {b} zirve seviyesinden itibaren gerileyen {ad}, {t_dip} tarihinde ~{p_dip} {b} seviyesine kadar düşüş kaydetmiştir; güncel fiyat ~{p_son} {b}."),
+        trend_up2=("**Trend Yapısı ({tr}):** {t_zirve} tarihli ~{p_zirve} {b} zirvesinden {t_dip} tarihli ~{p_dip} {b} dibine gerileyen {ad}, bu dipten sonra toparlanmaktadır; güncel fiyat ~{p_son} {b}."),
+        trend_down2=("**Trend Yapısı ({tr}):** {t_dip} tarihli ~{p_dip} {b} dibinden {t_zirve} tarihli ~{p_zirve} {b} zirvesine yükselen {ad}, bu zirveden sonra gerilemektedir; güncel fiyat ~{p_son} {b}."),
+        ma_celiski=("**Hareketli Ortalamalar (MA20 & MA50):** Kısa vadeli MA20 (~{ma20} {b}), orta vadeli MA50'nin (~{ma50} {b}) {iliski} seyretmektedir; bu görünüm {trend_l}i henüz teyit etmemektedir.{kesisim} Fiyat {konum}."),
+        konum_ikisi_ust="iki ortalamanın da üzerindedir", konum_ikisi_alt="iki ortalamanın da altındadır", konum_arada="iki ortalamanın arasındadır",
         ma_ustunde="üzerinde", ma_altinda="altında",
         golden=" Kısa süre önce MA20, MA50'yi yukarı kesmiştir (Golden Cross).", death=" Kısa süre önce MA20, MA50'yi aşağı kesmiştir (Death Cross).",
         konum_up="üzerinde seyretmesi yükseliş trendinin gücünü göstermektedir", konum_down="altında seyretmesi düşüş trendinin baskısını göstermektedir",
@@ -176,6 +183,10 @@ M = {
         trend_yukari="Aufwärtstrend", trend_asagi="Abwärtstrend",
         trend_up=("**Trendstruktur ({tr}):** Ausgehend vom Tief bei ~{p_dip} {b} am {t_dip} hat {ad} bis zum {t_zirve} an Schwung gewonnen und ~{p_zirve} {b} erreicht; der aktuelle Kurs liegt bei ~{p_son} {b}."),
         trend_down=("**Trendstruktur ({tr}):** Ausgehend vom Hoch bei ~{p_zirve} {b} am {t_zirve} ist {ad} bis zum {t_dip} auf ~{p_dip} {b} gefallen; der aktuelle Kurs liegt bei ~{p_son} {b}."),
+        trend_up2=("**Trendstruktur ({tr}):** {ad} ist vom Hoch bei ~{p_zirve} {b} am {t_zirve} auf das Tief bei ~{p_dip} {b} am {t_dip} gefallen und erholt sich seitdem; der aktuelle Kurs liegt bei ~{p_son} {b}."),
+        trend_down2=("**Trendstruktur ({tr}):** {ad} ist vom Tief bei ~{p_dip} {b} am {t_dip} auf das Hoch bei ~{p_zirve} {b} am {t_zirve} gestiegen und gibt seitdem nach; der aktuelle Kurs liegt bei ~{p_son} {b}."),
+        ma_celiski=("**Gleitende Durchschnitte (MA20 & MA50):** Der kurzfristige MA20 (~{ma20} {b}) liegt {iliski} dem mittelfristigen MA50 (~{ma50} {b}); das bestätigt den {trend_l} noch nicht.{kesisim} Der Kurs liegt {konum}."),
+        konum_ikisi_ust="über beiden Durchschnitten", konum_ikisi_alt="unter beiden Durchschnitten", konum_arada="zwischen beiden Durchschnitten",
         ma_ustunde="über", ma_altinda="unter",
         golden=" Kürzlich hat der MA20 den MA50 nach oben geschnitten (Golden Cross).", death=" Kürzlich hat der MA20 den MA50 nach unten geschnitten (Death Cross).",
         konum_up="Ein Kurs über den Durchschnitten spricht für die Stärke des Aufwärtstrends", konum_down="Ein Kurs unter den Durchschnitten spricht für den Druck des Abwärtstrends",
@@ -211,6 +222,10 @@ M = {
         trend_yukari="Uptrend", trend_asagi="Downtrend",
         trend_up=("**Trend structure ({tr}):** Rising from a low of ~{p_dip} {b} on {t_dip}, {ad} gained momentum up to ~{p_zirve} {b} on {t_zirve}; the current price is ~{p_son} {b}."),
         trend_down=("**Trend structure ({tr}):** Falling from a high of ~{p_zirve} {b} on {t_zirve}, {ad} declined to ~{p_dip} {b} on {t_dip}; the current price is ~{p_son} {b}."),
+        trend_up2=("**Trend structure ({tr}):** {ad} fell from a high of ~{p_zirve} {b} on {t_zirve} to a low of ~{p_dip} {b} on {t_dip} and has been recovering since; the current price is ~{p_son} {b}."),
+        trend_down2=("**Trend structure ({tr}):** {ad} rose from a low of ~{p_dip} {b} on {t_dip} to a high of ~{p_zirve} {b} on {t_zirve} and has been declining since; the current price is ~{p_son} {b}."),
+        ma_celiski=("**Moving averages (MA20 & MA50):** The short-term MA20 (~{ma20} {b}) sits {iliski} the medium-term MA50 (~{ma50} {b}), which does not confirm the {trend_l} yet.{kesisim} The price is {konum}."),
+        konum_ikisi_ust="above both averages", konum_ikisi_alt="below both averages", konum_arada="between the two averages",
         ma_ustunde="above", ma_altinda="below",
         golden=" Recently the MA20 crossed the MA50 upward (Golden Cross).", death=" Recently the MA20 crossed the MA50 downward (Death Cross).",
         konum_up="sitting above the averages shows the strength of the uptrend", konum_down="sitting below the averages shows the pressure of the downtrend",
@@ -265,26 +280,37 @@ def fiyat_bicim(v, dil):
     return _sayi(v, dil, 0 if a >= 1000 else 2 if a >= 1 else 4 if a >= 0.01 else 6)
 
 
-def yorum(t, ad, dil="tr", birim="EUR", ondalik=None):
-    """analiz() sonucundan Markdown metni. t bos ise 'yeterli veri yok' mesaji."""
+def bicimci(dil, ondalik=None):
+    """Fiyat bicimi: ondalik verilirse (doviz) sabit hane, 0,01 alti 6 hane; yoksa buyukluge gore."""
+    return (lambda x: _sayi(float(x), dil, 6 if abs(float(x)) < 0.01 else ondalik)) if ondalik else (lambda x: fiyat_bicim(x, dil))
+
+
+def yorum(t, ad, dil="tr", birim="EUR", ondalik=None, ek=""):
+    """analiz() sonucundan Markdown metni. t bos ise 'yeterli veri yok' mesaji. ek: uyaridan once eklenecek hazir bolum (grafik yontemleri)."""
     s = M.get(dil, M["tr"])
     dil = dil if dil in M else "tr"
     if not t:
         return s["yetersiz"]
     b = birim
-    f = (lambda x: _sayi(float(x), dil, 6 if abs(float(x)) < 0.01 else ondalik)) if ondalik else (lambda x: fiyat_bicim(x, dil))     # doviz: sabit ondalik (0,9234; 0,01 alti 6 hane)
+    f = bicimci(dil, ondalik)
     td = lambda d: tarih_uzun(d, dil)
     up = t["fiyat_ma_ustunde"]
     trend = s["trend_yukari"] if up else s["trend_asagi"]
     gun = t.get("donem_gun_sayisi") or 90
     dip, zirve = t["donem_en_dusuk"], t["donem_en_yuksek"]
     kw = dict(tr=trend, ad=ad, b=b, p_dip=f(dip["fiyat"]), t_dip=td(dip["tarih"]), p_zirve=f(zirve["fiyat"]), t_zirve=td(zirve["tarih"]), p_son=f(t["son_fiyat"]))
-    trend_madde = s["trend_up" if up else "trend_down"].format(**kw)
+    ters = pd.Timestamp(zirve["tarih"]) < pd.Timestamp(dip["tarih"]) if up else pd.Timestamp(dip["tarih"]) < pd.Timestamp(zirve["tarih"])      # olay sirasi kalip cumleye uymuyor
+    trend_madde = s[("trend_up" if up else "trend_down") + ("2" if ters else "")].format(**kw)
 
     if t.get("ma50") is not None:
         iliski = s["ma_ustunde"] if t["ma20_ma50_iliski"] == "MA20_USTUNDE_MA50" else s["ma_altinda"]
         kesisim = s["golden"] if t.get("son_kesisim") == "golden_cross" else s["death"] if t.get("son_kesisim") == "death_cross" else ""
-        ma_madde = s["ma_tam"].format(ma20=f(t["ma20"]), ma50=f(t["ma50"]), b=b, iliski=iliski, trend_l=(trend if dil == "de" else trend.lower()), kesisim=kesisim, konum=s["konum_up" if up else "konum_down"])
+        kw_ma = dict(ma20=f(t["ma20"]), ma50=f(t["ma50"]), b=b, iliski=iliski, trend_l=(trend if dil == "de" else trend.lower()), kesisim=kesisim)
+        f_ustu = (t["son_fiyat"] > t["ma20"]) + (t["son_fiyat"] > t["ma50"])                          # fiyat kac ortalamanin uzerinde
+        if (t["ma20_ma50_iliski"] == "MA20_USTUNDE_MA50") == up and f_ustu == (2 if up else 0):
+            ma_madde = s["ma_tam"].format(konum=s["konum_up" if up else "konum_down"], **kw_ma)
+        else:                                                                                        # ortalamalar trendi teyit etmiyor
+            ma_madde = s["ma_celiski"].format(konum=s[("konum_ikisi_alt", "konum_arada", "konum_ikisi_ust")[f_ustu]], **kw_ma)
     else:
         ma_madde = s["ma_tek"].format(ma20=f(t["ma20"]), b=b, yon=s["ma_ustunde"] if up else s["ma_altinda"])
 
@@ -313,7 +339,10 @@ def yorum(t, ad, dil="tr", birim="EUR", ondalik=None):
     destek_hedef = hedef_cumle(t.get("asagi_kirilim_hedefi"))
     ma20_str = f"~{f(t['ma20'])} {b} (MA20)"
     kisa = s["kisa_destek" if up else "kisa_direnc"].format(ma=ma20_str)
-    if t.get("ma50") is not None:
+    if (t["ana_destek"]["fiyat"] >= t["ma20"]) if up else (t["ana_direnc"]["fiyat"] <= t["ma20"]):       # ana seviye MA20'den once geliyor: "once MA20, sonra ana seviye" cumlesi yanlis olur
+        kisa = ""
+    ma50_uygun = t.get("ma50") is not None and (t["ma50"] < t["son_fiyat"]) == up            # MA50 yalniz fiyatin altindaysa destek, ustundeyse direnc olabilir
+    if ma50_uygun:
         seviye = f"~{f(t['ma50'])} {b} (MA50)"
     elif up:
         seviye = f"~{f(t['ana_destek']['fiyat'])} {b} ({td(t['ana_destek']['tarih'])})"
@@ -325,9 +354,11 @@ def yorum(t, ad, dil="tr", birim="EUR", ondalik=None):
         ana_alt = s["ana_destek"].format(seviye=seviye, hedef=_buyuk(destek_hedef))
     elif seviye is not None:
         ana_alt = s["ana_direnc2"].format(seviye=seviye)
+    elif t.get("ma50") is not None:
+        ana_alt = ""                                                                             # MA50 var ama fiyatin altinda, ikinci direnc de yok: satir yazilmaz
     else:
         ana_alt = s["ana_direnc2_yok"]
     tablo = (f"{s['tbl_baslik']}\n\n{s['tbl_kolon']}\n|---|---|---|\n"
-             + s["satir_direnc"].format(p=f(t["ana_direnc"]["fiyat"]), b=b, t=td(t["ana_direnc"]["tarih"]), hedef=direnc_hedef) + f"\n{kisa}\n{ana_alt}")
+             + s["satir_direnc"].format(p=f(t["ana_direnc"]["fiyat"]), b=b, t=td(t["ana_direnc"]["tarih"]), hedef=direnc_hedef) + (f"\n{kisa}" if kisa else "") + (f"\n{ana_alt}" if ana_alt else ""))
     kapanis = s["kapanis"].format(a=s["a_destek"] if up else s["a_direnc"], b2=s["b_direnc"] if up else s["b_destek"])
-    return (f"{s['giris']}\n\n{s['baslik'].format(ad=ad, gun=gun)}\n\n- {trend_madde}\n- {ma_madde}\n- {hacim_madde}\n- {son_durum}\n\n{tablo}\n\n{kapanis}\n\n{s['uyari']}")
+    return (f"{s['giris']}\n\n{s['baslik'].format(ad=ad, gun=gun)}\n\n- {trend_madde}\n- {ma_madde}\n- {hacim_madde}\n- {son_durum}\n\n{tablo}\n\n{kapanis}\n\n{ek + chr(10) * 2 if ek else ''}{s['uyari']}")

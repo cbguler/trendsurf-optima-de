@@ -765,6 +765,10 @@ ok(all(60 <= v <= 100 for v in _h.values()), f"yontem_haritasi optima_skor: {len
 ok(_O.yontem_haritasi(_ev, 5000.0, 6, _gn, "trend_risk", _O.RISK_AGIRLIK["Orta"]) == {}, "yontem_haritasi trend_risk: bos (sayfalar kendi puanini kullanir)")
 ok(all(I.t(k, d) for k in ["ycol_" + x for x in _O.STRATEJILER if x != "trend_risk"] + ["yhelp_agirlik", "yhelp_skor", "ynote_agirlik", "ynote_skor", "yno_note"] for d in ("tr", "de", "en")), "yontem: tum yeni metinler 3 dilde")
 
+# Sol menu: her yontemin altinda sutunun olcegi yazar (0-100 puan mi, butce payi mi); simulasyon puani gosterilmez
+ok("strat_score" not in src and "strateji_puani" not in src and all(I.t(k, d) for k in ("strat_olcek_puan", "strat_olcek_pay", "strat_olcek_esit", "strat_olcek_note") for d in ("tr", "de", "en")), "sol menu: olcek aciklamasi 3 dilde, simulasyon puani yok")
+ok("GYN.hesapla(" in src and "GMT.bolum(" in src, "Grafigi Yorumla: belgedeki grafik yontemleri eklenir")
+
 # Ana sayfa onerisi: Sinyal'in solundaki sutun secili yontemin sutunu (varsayilan Maks. Sharpe %), Agirlik % sutunu ayri yok
 at = AppTest.from_file("app.py", default_timeout=90)
 at.run()

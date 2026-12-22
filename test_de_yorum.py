@@ -89,5 +89,23 @@ ok(g3 == 90, "dilimle: cok dar aralik (<5 satir) gun'e duser")
 mini = pd.DataFrame({"d": pd.date_range("2026-01-01", periods=60).date, "close": np.linspace(10, 20, 60)})
 hm = Y.hazirla(mini)
 ok(list(hm.columns) == ["Close", "High", "Low", "Volume"] and (hm["High"] == hm["Close"]).all() and Y.analiz(hm), "hazirla: yalniz kapanisla da analiz yapilir")
+
+# 7) metin gercekle celismez: tepe dipten onceyse 'dipten zirveye' demez; MA50 yalniz dogru taraftaysa destek/direnc; teyit yalniz ortalamalar uyunca
+gercek, dort = True, set()
+for tohum in range(400):
+    t = Y.analiz(Y.hazirla(seri(110, tohum)))
+    up, m5 = t["fiyat_ma_ustunde"], t["ma50"]
+    zd = t["donem_en_yuksek"]["tarih"] < t["donem_en_dusuk"]["tarih"]
+    for dil in ("tr", "de", "en"):
+        m = Y.yorum(t, "X", dil, "EUR")
+        uyum = (t["ma20_ma50_iliski"] == "MA20_USTUNDE_MA50") == up and (t["son_fiyat"] > m5) == up
+        gercek &= ("(MA50) |" in m) == ((m5 < t["son_fiyat"]) == up)
+        gercek &= any(x in m for x in ("teyit etmemektedir", "trend noch nicht", "does not confirm")) == (not uyum)
+        gercek &= any(x in m for x in ("sonra toparlanmaktadır", "erholt sich seitdem", "recovering since")) == (up and zd)
+        gercek &= any(x in m for x in ("sonra gerilemektedir", "gibt seitdem nach", "declining since")) == (not up and not zd)
+        gercek &= "{" not in m and ("(MA20) |" in m) == ((t["ana_destek"]["fiyat"] < t["ma20"]) if up else (t["ana_direnc"]["fiyat"] > t["ma20"]))
+    dort.add((up, zd, uyum))
+ok(gercek and len(dort) >= 6, f"metin tepe/dip sirasi, MA50 tarafi ve teyit ile celismez (400 seri, 3 dil, {len(dort)} durum)")
+ok("EKBOLUM\n\n*Bu otomatik" in Y.yorum(t, "X", "tr", "EUR", ek="EKBOLUM"), "ek bolum uyaridan once yazilir")
 print(f"{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

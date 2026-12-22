@@ -18,6 +18,8 @@ import bitvavo_ohlc as BV
 import de_grafik as G
 import de_mum as MUM
 import de_yorum as YRM
+import de_grafik_metin as GMT
+import de_grafik_yontem as GYN
 import de_giris as GIR
 import de_logo as LOGO
 import de_bayrak as BAYRAK
@@ -279,11 +281,11 @@ def butce_girisleri():
         if "strateji_v" not in st.session_state:
             st.session_state["strateji_v"] = st.session_state.get("_strateji_sec") or etkin_strateji()      # onceki secim, yoksa kayitli tercih ya da urun varsayilani
         strateji = st.radio("strateji", list(O.STRATEJILER), format_func=lambda k: t("strat_" + k) + (t("strat_default_tag") if k == O.VARSAYILAN_STRATEJI else ""),
-                            captions=[t("strat_cap_" + k) + "  \n" + t("strat_score", p=n(O.strateji_puani(k), 1), g=n(O.STRATEJI_GETIRI[k], 2)) for k in O.STRATEJILER], label_visibility="collapsed", key="strateji_v")
+                            captions=[t("strat_cap_" + k) + "  \n" + t("strat_olcek_esit" if k == "esit_agirlik" else "strat_olcek_pay" if k in O.KLASIK else "strat_olcek_puan") for k in O.STRATEJILER], label_visibility="collapsed", key="strateji_v")
         with st.expander(t("strat_help_title")):
             for k in O.STRATEJILER:
                 st.markdown(t("bud_note" if k == "trend_risk" else "bud_note_" + k))
-            st.markdown(t("strat_score_note"))
+            st.markdown(t("strat_olcek_note"))
             st.markdown(t("strat_study"))
     st.session_state["_strateji_sec"] = strateji                       # varlik sayfalari bu yontemi kullanir (sayfa degisince radyo durumu silinir, bu anahtar kalir)
     st.session_state["_ana_ayar"] = (butce, risk, max_varlik)
@@ -569,11 +571,17 @@ def yorum_blogu(df, ad, para, anahtar, iid, aralik=None, gun=None):
         st.session_state[k_ac] = not st.session_state.get(k_ac, False)
     if st.session_state.get(k_ac):
         with st.spinner(t("yorum_loading")):
-            dilim, g = YRM.dilimle(YRM.hazirla(df), aralik[0] if aralik else None, aralik[1] if aralik else None, gun)
+            tum = YRM.hazirla(df)
+            dilim, g = YRM.dilimle(tum, aralik[0] if aralik else None, aralik[1] if aralik else None, gun)
             sonuc = YRM.analiz(dilim)
+            ond, ek = 4 if anahtar == "fx" else None, ""
             if sonuc:
                 sonuc["donem_gun_sayisi"] = g
-            st.markdown(YRM.yorum(sonuc, ad or "", L, para, 4 if anahtar == "fx" else None))
+                try:                                # belgedeki grafik yontemleri (Fibonacci, Gann, Elliott, formasyonlar...); hata olursa temel ozet yine gosterilir
+                    ek = GMT.bolum(GYN.hesapla(tum, dilim, dt_bugun(), g), L, YRM.bicimci(L, ond), lambda v, o: YRM._sayi(float(v), L, o), lambda d: YRM.tarih_uzun(d, L), para)
+                except Exception as e:
+                    print(f"grafik yontemleri hatasi: {type(e).__name__}: {e}")
+            st.markdown(YRM.yorum(sonuc, ad or "", L, para, ond, ek))
 
 
 def mum_paneli(iid, para, anahtar, ad=None, yahoo=None, ters=False):

@@ -56,9 +56,6 @@ y, f = T.skor_uygula(pd.Series([50.0, 97.0, None, 3.0]), pd.Series(["Hisse", "ET
 kontrol(y.tolist()[:2] == [41.0, 100.0] and pd.isna(y[2]) and y[3] == 0.0 and f.tolist()[:2] == [-9.0, 3.0], "skor: 0-100 sinirinda kalir, bos skor bos kalir, fark gercekte uygulanandir")
 kontrol(T.puan_temizle({"Hisse": 99, "ETF": "x", "Uydurma": 3, "Kripto": 0, "Döviz": -2.5}) == {"Hisse": 20.0, "Döviz": -2.5}, "puan temizleme: sinir, bozuk deger, bilinmeyen kategori")
 kontrol(KA.kelime_duzelt("  Neue   KRISE ") == "neue krise" and KA.kelime_duzelt("=Krieg") == "=krieg" and KA.kelime_duzelt("ab") is None and KA.kelime_duzelt("=12 3") is None, "kelime: bicim duzeltme ve gecersiz kelime")
-import de_optimizasyon as O
-kontrol(set(O.STRATEJI_GETIRI) == set(O.STRATEJILER) and [O.strateji_puani(k) for k in O.STRATEJILER] == sorted((O.strateji_puani(k) for k in O.STRATEJILER), reverse=True) and O.strateji_puani("maks_sharpe") == 10.0 and O.strateji_puani("optima_skor") == 0.0,
-        "strateji puani: 8 yontem, menu sirasiyla uyumlu, 0-10")
 
 DSN = os.environ.get("EKRAN_TEST_DSN", "")
 if not DSN:
