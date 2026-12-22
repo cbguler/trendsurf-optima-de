@@ -46,13 +46,13 @@ kontrol(D.cumle_denetle("Faiz 25 baz puan arttı.", "Zins auf 2,75 Prozent") is 
 ts = [{"n": 1, "kalip_key": "ezb_faiz", "kaynak": "taz Oekonomie", "baslik": A, "ozet": ""}, {"n": 2, "kalip_key": "jeopolitik", "kaynak": "NZZ Wirtschaft", "baslik": "Krieg", "ozet": ""},
       {"n": 3, "kalip_key": "ezb_faiz", "kaynak": "SRF Wirtschaft", "baslik": A, "ozet": ""}]
 ol = [{"id": 7, "kalip_key": "jeopolitik", "tanim": "x"}]
-olay = {"category": "ezb_faiz", "label": "ECB raises rate", "severity": "high", "tr": "AMB faizi 2,75'e çıkardı.", "de": "EZB erhöht auf 9,99.", "en": "ECB raises to 2.75."}
-s, y = D.cevabi_cozumle({"items": [{"n": 1, "match": True, "event": "N1"}, {"n": 2, "match": True, "event": "E7", "reverse": True}, {"n": 3, "match": True, "event": "N1"}, {"n": 9, "match": True, "event": "N1"}], "events": {"N1": olay}}, ts, ol)
-kontrol(s[1]["olay"] == ("N", "N1") and s[2] == {"uygun": True, "olay": ("E", 7), "ters": True} and set(s) == {1, 2, 3}, "cevap: yeni ve bilinen olay, bilinmeyen satir numarasi atilir")
+olay = {"id": "N1", "category": "ezb_faiz", "label": "ECB raises rate", "severity": "high", "tr": "AMB faizi 2,75'e çıkardı.", "de": "EZB erhöht auf 9,99.", "en": "ECB raises to 2.75."}
+s, y = D.cevabi_cozumle({"items": [{"n": 1, "match": True, "event": "N1"}, {"n": 2, "match": True, "event": "E7", "reverse": True, "reason": "ateskes"}, {"n": 3, "match": True, "event": "N1"}, {"n": 9, "match": True, "event": "N1"}], "events": [olay]}, ts, ol)
+kontrol(s[1]["olay"] == ("N", "N1") and s[2] == {"uygun": True, "olay": ("E", 7), "ters": True, "gerekce": "ateskes"} and set(s) == {1, 2, 3}, "cevap: yeni ve bilinen olay, bilinmeyen satir numarasi atilir")
 kontrol(y["N1"]["cumle_tr"] and y["N1"]["cumle_de"] is None and y["N1"]["siddet"] == "yuksek" and y["N1"]["n"] == [1, 3], "cevap: uydurma sayili Almanca cumle atilir, digerleri kalir")
 s, y = D.cevabi_cozumle({"items": [{"n": 1, "match": True, "event": "E7"}, {"n": 2, "match": "yes", "event": "E7"}, {"n": 3, "match": True, "event": "N4"}]}, ts, ol)
 kontrol(s == {} and y == {}, "cevap: yanlis kategorideki olay, gecersiz match ve tanimsiz etiket cevapsiz sayilir")
-kontrol(D.cevabi_cozumle({"items": "x", "events": []}, ts, ol) == ({}, {}), "cevap: bozuk yapi hata firlatmaz")
+kontrol(D.cevabi_cozumle({"items": "x", "events": {"N1": 1}}, ts, ol) == ({}, {}), "cevap: bozuk yapi hata firlatmaz")
 
 
 class Y:
@@ -100,7 +100,7 @@ else:
         import re
         bilinen = re.search(r"^(E\d+) \(ezb_faiz\)", metin, re.M)
         satir = re.findall(r"^\[(\d+)\] category=(\w+)[^\n]*\n\s+title: ([^\n]*)", metin, re.M)
-        return Y({"items": [{"n": int(a), "match": "Leitzins" in b, "event": bilinen.group(1) if bilinen else "N1"} for a, _k, b in satir], "events": {"N1": {**olay, "de": "EZB erhöht."}}})
+        return Y({"items": [{"n": int(a), "match": "Leitzins" in b, "event": bilinen.group(1) if bilinen else "N1"} for a, _k, b in satir], "events": [{**olay, "de": "EZB erhöht."}]})
 
     ekle([("u1", "taz Oekonomie", A, "", "ezb_faiz", 1), ("u2", "Spiegel Wirtschaft", "Leitzins steigt: Notenbank reagiert auf hartnäckige Teuerung", "2,75", "ezb_faiz", 2),
           ("u3", "Bild", "Leitzins!", "", "ezb_faiz", 1), ("u4", "NZZ Wirtschaft", "Kommentar zur Geldpolitik", "", "ezb_faiz", 3), ("u5", "SRF Wirtschaft", "Leitzins alt", "", "ezb_faiz", 60)])
@@ -128,7 +128,7 @@ else:
     kontrol(cur.fetchall() == [(0, True, True)], "resmi kaynak: tek basina dogrular")
     # ters yon
     ekle([("u9", "NZZ Wirtschaft", "Waffenstillstand vereinbart", "", "jeopolitik", 0)])
-    D.dogrula(cur, simdi, "k", sahte(lambda m: Y({"items": [{"n": 1, "match": True, "reverse": True, "event": "N1"}], "events": {"N1": {**olay, "category": "jeopolitik"}}})))
+    D.dogrula(cur, simdi, "k", sahte(lambda m: Y({"items": [{"n": 1, "match": True, "reverse": True, "event": "N1"}], "events": [{**olay, "category": "jeopolitik"}]})))
     cur.execute("select yon from haber_olay where kalip_key = 'jeopolitik'")
     kontrol(cur.fetchall() == [("belirsiz",)], "ters olay (ateskes): olumsuz ipucu uygulanmaz, yon belirsiz")
     # hata: tespit reddedilmez

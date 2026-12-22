@@ -58,6 +58,7 @@ create index if not exists haber_olay_son_idx on haber_olay (son_yayin desc);
 alter table haber_tespit add column if not exists ai_durum text check (ai_durum in ('uygun', 'elendi', 'atlandi'));
 alter table haber_tespit add column if not exists ai_deneme integer not null default 0;
 alter table haber_tespit add column if not exists ai_zaman timestamptz;
+alter table haber_tespit add column if not exists ai_gerekce text;
 alter table haber_tespit add column if not exists ajans text;
 alter table haber_tespit add column if not exists olay_id bigint references haber_olay (id) on delete set null;
 alter table haber_olay enable row level security;
@@ -130,22 +131,32 @@ KNOWN EVENTS (already recorded in the last {PENCERE_SAAT} hours):
 NEWS ITEMS:
 {h}
 
-For EACH item decide "match". Set match=true ONLY if ALL of these hold:
-1. The item reports a concrete, new event or official decision that really belongs to its category. Comment, analysis, interviews, explainers, documentaries, reminders of past events, profiles and company results are match=false. A person's opinion, warning, forecast or demand is NOT an event, even if that person is important; an official decision or something that has actually happened is.
-2. The event is significant in scale, not routine.
+For EACH item first write "reason" (at most 15 words, English), then decide "match". Set match=true ONLY if ALL of these hold:
+1. The item reports a concrete event or official decision that really belongs to its category and has actually happened. Comment, analysis, interviews, explainers, advice for savers, documentaries, reminders of older events, profiles, schedules and company results are match=false. A person's opinion, warning, forecast or demand is NOT an event, even if that person is important.
+2. The event is significant in scale, not routine. A change of a key interest rate by a major central bank is always significant, whether or not it was expected.
 3. There is a direct and clear way in which it affects German or euro-area markets. "Something happened somewhere in the world" is not enough.
-The bar is high. When in doubt, match=false.
+The bar is high. When in doubt, match=false. But judge every item by the same standard: if two items report the same event as news, both match, no matter who publishes them. A central bank's own announcement of its decision is such a report.
 
 For each matching item set "event":
-- the id of a KNOWN EVENT ("E12") only if it reports the very same event (same actor, same action, same occasion) and has the same category;
+- the id of a KNOWN EVENT (for example "E12") if it reports the very same event (same actor, same action, same occasion) and has the same category;
 - otherwise a label "N1", "N2", ... Items in this list that report the very same event in the same category must share one label, also across languages. Different events must get different labels.
+For non-matching items set "event" to "".
 Set "reverse"=true if the event goes in the opposite sense of its category (for example a ceasefire in a conflict category, an upgrade in a downgrade category); otherwise false.
 
-For every new label give in "events": "category", "label" (one short English line that names actor, action and date or occasion), "severity" ("low", "medium" or "high") and one neutral factual sentence each in "tr" (Turkish), "de" (German) and "en" (English), at most 220 characters.
-Use only facts that are in the items. Copy figures exactly as they appear and never add a number that is not there. Do not predict prices and do not give advice.
+"events" lists ONLY the new labels (N1, N2, ...), each exactly once: "id", "category", "label" (one short English line that names actor, action and date or occasion), "severity" ("low", "medium" or "high") and one neutral factual sentence each in "tr" (Turkish), "de" (German) and "en" (English), at most 220 characters. In Turkish write AMB for the ECB and Fed for the Federal Reserve.
+Use only facts that are in the items. Copy figures exactly as they appear and never add a number that is not there. Do not predict prices and do not give advice."""
 
-Answer ONLY with JSON:
-{{"items": [{{"n": 1, "match": true, "reverse": false, "event": "N1"}}, {{"n": 2, "match": false}}], "events": {{"N1": {{"category": "...", "label": "...", "severity": "medium", "tr": "...", "de": "...", "en": "..."}}}}}}"""
+
+_S = {"type": "STRING"}
+CEVAP_SEMASI = {
+    "type": "OBJECT", "required": ["items", "events"], "propertyOrdering": ["items", "events"],
+    "properties": {
+        "items": {"type": "ARRAY", "items": {"type": "OBJECT", "required": ["n", "reason", "match", "reverse", "event"], "propertyOrdering": ["n", "reason", "match", "reverse", "event"],
+                                             "properties": {"n": {"type": "INTEGER"}, "reason": _S, "match": {"type": "BOOLEAN"}, "reverse": {"type": "BOOLEAN"}, "event": _S}}},
+        "events": {"type": "ARRAY", "items": {"type": "OBJECT", "required": ["id", "category", "label", "severity", "tr", "de", "en"], "propertyOrdering": ["id", "category", "label", "severity", "tr", "de", "en"],
+                                              "properties": {"id": _S, "category": _S, "label": _S, "severity": {"type": "STRING", "enum": ["low", "medium", "high"]}, "tr": _S, "de": _S, "en": _S}}},
+    },
+}
 
 
 def gemini_json(metin, anahtar, istek=None):
@@ -155,7 +166,7 @@ def gemini_json(metin, anahtar, istek=None):
         istek = requests.post
     try:
         r = istek(f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent", headers={"Content-Type": "application/json", "x-goog-api-key": anahtar},
-                  json={"contents": [{"parts": [{"text": metin}]}], "generationConfig": {"temperature": 0, "responseMimeType": "application/json"}}, timeout=90)
+                  json={"contents": [{"parts": [{"text": metin}]}], "generationConfig": {"temperature": 0, "responseMimeType": "application/json", "responseSchema": CEVAP_SEMASI, "maxOutputTokens": 8192}}, timeout=90)
     except Exception as e:
         return None, type(e).__name__
     if r.status_code != 200:
@@ -166,7 +177,11 @@ def gemini_json(metin, anahtar, istek=None):
         v = json.loads(re.sub(r"^```(?:json)?|```$", "", s).strip())
         return (v, None) if isinstance(v, dict) else (None, "gecersiz JSON")
     except Exception as e:
-        return None, f"gecersiz cevap ({type(e).__name__})"
+        try:
+            neden = r.json()["candidates"][0].get("finishReason")
+        except Exception:
+            neden = None
+        return None, f"gecersiz cevap ({type(e).__name__}, finishReason={neden})"
 
 
 def _sayilar(metin):
@@ -186,24 +201,24 @@ def cevabi_cozumle(cevap, tespitler, olaylar):
     """Dogrulanmis sonuc: ({n: {'uygun': bool, 'olay': ('E', id) | ('N', etiket) | None, 'ters': bool}}, {etiket: {...}}). Tutarsiz satirlar sonuca GIRMEZ (cevapsiz sayilir)."""
     kk = {t["n"]: t for t in tespitler}
     bilinen = {f"E{o['id']}": o for o in olaylar}
-    ham = cevap.get("events") if isinstance(cevap.get("events"), dict) else {}
+    ham = {str(e.get("id") or "").strip(): e for e in (cevap.get("events") if isinstance(cevap.get("events"), list) else []) if isinstance(e, dict)}
     sonuc, yeni = {}, {}
     for x in cevap.get("items") if isinstance(cevap.get("items"), list) else []:
         if not isinstance(x, dict) or x.get("n") not in kk or x.get("n") in sonuc or not isinstance(x.get("match"), bool):
             continue
-        n, kategori = x["n"], kk[x["n"]]["kalip_key"]
+        n, kategori, gerekce = x["n"], kk[x["n"]]["kalip_key"], str(x.get("reason") or "").strip()[:200]
         if not x["match"]:
-            sonuc[n] = {"uygun": False, "olay": None, "ters": False}
+            sonuc[n] = {"uygun": False, "olay": None, "ters": False, "gerekce": gerekce}
             continue
-        e = str(x.get("event") or "")
+        e = str(x.get("event") or "").strip()
         if e in bilinen:
             if bilinen[e]["kalip_key"] == kategori:
-                sonuc[n] = {"uygun": True, "olay": ("E", bilinen[e]["id"]), "ters": bool(x.get("reverse"))}
+                sonuc[n] = {"uygun": True, "olay": ("E", bilinen[e]["id"]), "ters": bool(x.get("reverse")), "gerekce": gerekce}
             continue
         o = ham.get(e)
         if not isinstance(o, dict) or not str(o.get("label") or "").strip() or o.get("category") != kategori:
             continue
-        sonuc[n] = {"uygun": True, "olay": ("N", e), "ters": bool(x.get("reverse"))}
+        sonuc[n] = {"uygun": True, "olay": ("N", e), "ters": bool(x.get("reverse")), "gerekce": gerekce}
         yeni.setdefault(e, {"kalip_key": kategori, "tanim": str(o["label"]).strip()[:200], "siddet": SIDDET.get(str(o.get("severity")).lower()), "ham": o, "n": []})["n"].append(n)
     for o in yeni.values():
         metin = " ".join(f"{kk[n]['baslik']} {kk[n]['ozet'] or ''}" for n in o["n"])
@@ -308,8 +323,8 @@ def dogrula(cur, simdi, anahtar, istek=None):
                 o["cevapsiz"] += 1
                 continue
             oid = None if not s["uygun"] else s["olay"][1] if s["olay"][0] == "E" else kimlik[s["olay"][1]]
-            cur.execute("update haber_tespit set ai_durum = %s, ai_zaman = %s, olay_id = %s, ajans = %s where id = %s",
-                        ("uygun" if s["uygun"] else "elendi", simdi, oid, ajans_bul(t["baslik"], t["ozet"], t["url"]), t["id"]))
+            cur.execute("update haber_tespit set ai_durum = %s, ai_zaman = %s, olay_id = %s, ai_gerekce = %s, ajans = %s where id = %s",
+                        ("uygun" if s["uygun"] else "elendi", simdi, oid, s["gerekce"], ajans_bul(t["baslik"], t["ozet"], t["url"]), t["id"]))
             o["uygun" if s["uygun"] else "elendi"] += 1
             if oid:
                 etkilenen.add(oid)
@@ -357,7 +372,7 @@ def rapor(tespitler, maddeler, kaliplar, simdi, anahtar, istek=None, cagri=5, sa
         for t in ts:
             s = sonuc.get(t["n"])
             oid = None if not s or not s["uygun"] else s["olay"][1] if s["olay"][0] == "E" else kimlik[s["olay"][1]]
-            print(f"  {'CEVAPSIZ' if s is None else ('uygun E%d%s' % (oid, ' TERS' if s['ters'] else '')) if s['uygun'] else 'elendi':12s} {t['kalip_key'][:16]:16s} {t['kaynak'][:22]:22s} {t['baslik'][:90]}")
+            print(f"  {'cevapsiz' if s is None else ('uygun E%d%s' % (oid, ' TERS' if s['ters'] else '')) if s['uygun'] else 'elendi':12s} {t['kalip_key'][:16]:16s} {t['kaynak'][:22]:22s} {t['baslik'][:80]} | {(s or {}).get('gerekce') or [x for x in cevap.get('items', []) if isinstance(x, dict) and x.get('n') == t['n']]}")
             if oid:
                 uyeler.setdefault(oid, []).append({**t, "ajans": ajans_bul(t["baslik"], t["ozet"], t["url"])})
     for ol in olaylar:
