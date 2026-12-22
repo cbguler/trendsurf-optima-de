@@ -359,7 +359,13 @@ def main():
                    [(ad, simdi, simdi if d == "ok" else None, n, hata) for ad, d, n, hata in durumlar])
     kaynak_gecisi(cur)
     import haber_kalip as K
-    K.guvenli_uygula(cur, tum, simdi)
+    resmi = []
+    if simdi.minute < 10:                                                                         # saatte bir: BaFin kararlari ve portfoylerdeki ABD/Kanada sirketlerinin SEC bildirimleri
+        import bafin_izleme
+        import sirket_bildirim
+        resmi = bafin_izleme.guvenli_saatlik(cur, simdi)
+        sirket_bildirim.guvenli_saatlik(cur, simdi, os.environ.get("SEC_USER_AGENT") or None)
+    K.guvenli_uygula(cur, tum + resmi, simdi)
     import haber_dogrula as D
     D.guvenli_dogrula(cur, simdi, os.environ.get("GEMINI_API_KEY") or None)                      # ceviriden ONCE: gunluk kotada oncelik dogrulamada
     cur.execute("delete from news_feed where published < %s", (simdi - dt.timedelta(days=saklama),))

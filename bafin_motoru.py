@@ -23,7 +23,7 @@ TUKETICI_UYARISI = re.compile(r"warnt (erneut )?vor|identitaetsmissbrauch|identi
 # Tuketici uyarisi: sahte yatirim siteleri. Borsa enstrumani ile ilgisi yok -> BILGI, eslestirme yapilmaz.
 SAHTE_SITE = re.compile(r"\(\.\)|\.(com|net|org|io|de|eu|app|xyz|online|trade)\b|bafin warnt vor (website|internetseite|webseite)", re.I)
 
-HUKUKI_SEKIL = {"AG", "SE", "GMBH", "KGAA", "KG", "OHG", "EG", "EV", "AKTIENGESELLSCHAFT", "CO", "&", "UG", "MBH", "PLC", "NV", "N.V.", "S.A.", "SA",
+HUKUKI_SEKIL = {"AG", "SE", "GMBH", "KGAA", "KG", "OHG", "EG", "EV", "AKTIENGESELLSCHAFT", "CO", "&", "UG", "MBH", "PLC", "NV", "N.V.", "S.A.", "SA", "N.V", "S.A", "S.P.A", "SPA",
                 "LTD", "INC", "CORP", "HOLDING", "GROUP", "GRUPPE"}
 # Xetra enstruman adi son ekleri (hisse cinsi): bunlar firma adinin parcasi degil
 HISSE_EKI = {"NA", "O.N.", "ON", "INH", "VZ", "VZO", "VORZ", "AKT", "EO", "DL", "SF", "NAMENS", "INHABER", "O.N", "ST", "STAMM", "RC", "REG", "ADR", "UNSP"}
@@ -44,7 +44,7 @@ def firma_adi(baslik) -> str:
     t = str(baslik or "")
     if ": " not in t:
         return ""
-    f = t.split(": ", 1)[0].strip()
+    f = re.sub(r"\b([A-Z])\. (?=[A-Z]\.)", r"\1.", t.split(": ", 1)[0].strip())          # 'Amundi S. A.' -> 'Amundi S.A.'
     # 'Bafin-Aufsichtsmitteilung: ...', 'Bafin warnt erneut vor ...' gibi basliklar firma degildir
     return "" if norm(f).startswith("bafin") else f
 
@@ -93,3 +93,18 @@ def eslestir(firma, enstrumanlar, en_cok=5) -> dict:
     if len(idler) > en_cok:
         return {"durum": "belirsiz", "idler": idler[:en_cok]}
     return {"durum": "tek" if len(idler) == 1 else "coklu", "idler": idler}
+
+
+# siniflandir()'in dondurdugu kural (duzenli ifade) -> ekrandaki tur adi (de_i18n 'ba_tur_...'). Sira onemli: ilk eslesen.
+_TUR_ANAHTAR = (("leerverkauf", "aciga_satis"), ("marktmanipulation", "manipulasyon"), ("insolvenz", "iflas"), ("moratorium", "odeme_yasagi"), ("zahlungsverbot", "odeme_yasagi"),
+                ("stark_gefaehrdet", "odeme_riski"), ("gefaehrdet", "odeme_riski"), ("sonderbeauftragt", "ozel_gorevli"), ("strafanzeige", "suc_duyurusu"), ("abwicklung", "tasfiye"), ("aufloesung", "tasfiye"),
+                ("aussetz", "islem_durdurma"), ("ausgesetzt", "islem_durdurma"), ("allgemeinverf", "genel_karar"), ("bussgeld", "para_cezasi"), ("geldbusse", "para_cezasi"),
+                ("fehler", "bilanco_hatasi"), ("pruefung_eingeleitet", "inceleme"), ("verwarnung", "uyari"), ("ruege", "uyari"), ("tuketici", "tuketici_uyarisi"))
+
+
+def tur_anahtari(tur) -> str:
+    """Kayitli kural metni -> 'para_cezasi', 'bilanco_hatasi' ...; bilinmeyen kural 'onlem', kuralsiz duyuru 'diger'."""
+    t_ = str(tur or "")
+    if t_ in ("", "diger"):
+        return "diger"
+    return next((v for k, v in _TUR_ANAHTAR if k in t_), "onlem")

@@ -35,4 +35,5 @@ assert siniflandir("VIVAT Investment GmbH: Bafin ordnet Einstellung und Abwicklu
 assert firma_adi("Bafin warnt erneut vor Plattformreihe: „Automatisierter Handel mit KI“") == ""
 assert firma_adi("Bafin-Aufsichtsmitteilung: Erhöhte Risiken bei Wohnimmobilienfinanzierungen") == ""
 assert eslestir("Deutsche Bank Aktiengesellschaft", ens)["durum"] == "tek"
+assert firma_adi("Amundi S. A.: Bafin setzt Geldbuße fest") == "Amundi S.A." and eslestir("Amundi S.A.", [(7, "AMUNDI S.A. EO 2,50")]) == {"durum": "tek", "idler": [7]}      # gercek baslik 11.11.2026
 print("test_bafin_motoru: tamam")

@@ -10,8 +10,8 @@ on:
         description: "true ise news_feed ve news_source_status tablolarina yazar (varsayilan: yalniz rapor)"
         default: "false"
   push:
-    branches: [faz5-haberler, haber-kalip, haber-kaynak-listesi, haber-kaynak-genisletme, haber-robots-uyumu, haber-ai-dogrulama, haber-onay-penceresi]
-    paths: ["haber_izle.py", "test_haber_izle.py", "haber_kalip.py", "test_haber_kalip.py", "haber_kaynaklari.py", "test_haber_kaynaklari.py", "haber_dogrula.py", "test_haber_dogrula.py", ".github/workflows/haber_izle.yml"]
+    branches: [faz5-haberler, haber-kalip, haber-kaynak-listesi, haber-kaynak-genisletme, haber-robots-uyumu, haber-ai-dogrulama, haber-onay-penceresi, faz-e-canli-test]
+    paths: ["haber_izle.py", "test_haber_izle.py", "haber_kalip.py", "test_haber_kalip.py", "haber_kaynaklari.py", "test_haber_kaynaklari.py", "haber_dogrula.py", "test_haber_dogrula.py", "bafin_izleme.py", "bafin_motoru.py", "sirket_bildirim.py", ".github/workflows/haber_izle.yml"]
 concurrency:
   group: haber-izle
   cancel-in-progress: false
@@ -29,9 +29,12 @@ jobs:
       - run: python test_haber_izle.py
       - run: python test_haber_kalip.py
       - run: python test_haber_dogrula.py
+      - run: python test_bafin_motoru.py
+      - run: python test_sirket_bildirim.py
       - run: python haber_izle.py
         env:
           NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}      # istege bagli: varsa toplu, kaliteli ceviri (ucretsiz kota)
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}      # SEC'in istedigi iletisim bilgisi; yoksa SEC bildirimleri okunmaz
           MYMEMORY_EMAIL: ${{ secrets.MYMEMORY_EMAIL }}      # istege bagli: MyMemory gunluk kotasini artirir
           YAZ: ${{ (github.event_name == 'schedule' || github.event.inputs.yaz == 'true') && '1' || '0' }}
