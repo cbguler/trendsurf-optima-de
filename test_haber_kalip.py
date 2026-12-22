@@ -134,26 +134,6 @@ else:
     cur.execute("insert into haber_kalip_kelime (kalip_key, dil, kelime) values ('jeopolitik', 'de', 'blockade')")
     s5 = K.uygula(cur, [("https://ex.de/6", "Spiegel", "de", t0, "Blockade der Häfen", "")], t0)
     kontrol(s5[0] == 0 and s5[3] == 1, f"yonetici duzenlemesi: eklenen kelime hemen eslesir, tohum ustune yazmaz ({s5})")
-    # kelime gecisi: onceden (eski kelimelerle) tohumlanmis veritabani
-    cur.execute("create schema kaliptest2"); cur.execute("set search_path to kaliptest2")
-    cur.execute(K.SEMA_SQL); K.tohumla(cur)
-    for d_, ks in K.JEO_YENI.items():
-        cur.execute("delete from haber_kalip_kelime where kalip_key = 'jeopolitik' and dil = %s and kelime = any(%s)", (d_, ks))
-    for d_, ks in K.JEO_ESKI.items():
-        for k_ in ks:
-            cur.execute("insert into haber_kalip_kelime (kalip_key, dil, kelime) values ('jeopolitik', %s, %s)", (d_, k_))
-    eskiler = [("https://ex.de/r1", "Welt", "de", t0, "SpaceX-Raketenmanöver geglückt", ""), ("https://ex.de/r2", "n-tv", "de", t0, "Umbau der US-Militärkaserne", ""),
-               ("https://ex.de/r3", "BBC", "en", t0, "War escalates", "")]
-    ilk = K.tespitleri_yaz(cur, K.tara(eskiler, K.derle(K.kaliplari_yukle(cur))))
-    cur.execute("update haber_tespit set durum = 'reddedildi' where haber_url = 'https://ex.de/r2'")
-    g1 = K.kelime_gecisi(cur)
-    cur.execute("select haber_url from haber_tespit order by 1")
-    kontrol(ilk == 3 and g1 == (5, 1) and [r[0] for r in cur.fetchall()] == ["https://ex.de/r2", "https://ex.de/r3"], f"kelime gecisi: 5 genis kelime kalkar, yalniz yanlis BEKLEYEN tespit silinir, karara baglanan korunur ({ilk}, {g1})")
-    cur.execute("select count(*) from haber_kalip_kelime")
-    kontrol(cur.fetchone()[0] == beklenen_kelime, "kelime gecisi: sonuc tohumla ayni kelime sayisi")
-    cur.execute("insert into haber_kalip_kelime (kalip_key, dil, kelime) values ('jeopolitik', 'de', 'rakete')")
-    kontrol(K.kelime_gecisi(cur) == (0, 0), "kelime gecisi: ikinci calistirma etkisiz, sonradan elle eklenen kelime silinmez")
-    cur.execute("drop schema kaliptest2 cascade"); cur.execute("set search_path to kaliptest")
     # eski bekleyenler silinir, onaylanan korunur
     eski = t0 - dt.timedelta(days=K.TESPIT_SAKLAMA_GUN + 1)
     cur.execute("update haber_tespit set tespit_zamani = %s where haber_url in ('https://ex.de/1', 'https://ex.de/2')", (eski,))

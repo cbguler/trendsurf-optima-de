@@ -32,6 +32,7 @@ import de_portfoy as PF
 import de_kiyas as KI
 import de_sim_veri as SV
 import de_tespit as TS
+import de_kalip_ayar as KA
 
 st.set_page_config(page_title="TrendSurf Optima - DE", page_icon="favicon.png", layout="wide", initial_sidebar_state="expanded")
 st.markdown(T.CSS, unsafe_allow_html=True)
@@ -76,7 +77,9 @@ def c_ipo(u): return V.ipo_listesi(u)
 @st.cache_data(ttl=120, show_spinner=False)
 def c_haber(u, saat): return V.haber_akisi(u, saat)
 @st.cache_data(ttl=300, show_spinner=False)
-def c_olay(u, uid): return TS.olaylar(u, uid)
+def c_olay(u, uid): return TS.durum(u, uid)
+@st.cache_data(ttl=600, show_spinner=False)
+def c_kalip_kelime(u): return KA.kelimeler(u)
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_skorlar(u): return V.skorlar(u)
 @st.cache_data(ttl=86400, show_spinner=False)
@@ -107,25 +110,46 @@ def c_ohlc(sembol):
     return d
 
 
+ETKI = {}                                      # {kategori: puan}: bu kullanicinin onayladigi haber olaylarinin etkisi; her calistirmada sayfa cizilmeden once doldurulur (betigin sonu)
+
+
 def skorla(df):
-    """Hisse/fon listesine scores tablosunu (instrument_id ile) ekler; tablo yoksa bos skor kolonlari."""
+    """Hisse/fon listesine scores tablosunu (instrument_id ile) ekler; tablo yoksa bos skor kolonlari. Kullanicinin onayladigi haber etkisi (ETKI) burada skora yansir; ortak onbellek DEGISMEZ."""
     sk = c_skorlar(URL)
     if sk.empty:
         return df.assign(**{k: None for k in SKOR_SUTUNLARI if k != "instrument_id"})
-    return df.merge(sk[SKOR_SUTUNLARI], on="instrument_id", how="left")
+    sk = sk[SKOR_SUTUNLARI].assign(haber_etki=0.0)
+    if ETKI:
+        sk["skor"], sk["haber_etki"] = TS.skor_uygula(sk["skor"], sk["instrument_id"].map(c_kategoriler(URL)), ETKI)
+    return df.merge(sk, on="instrument_id", how="left")
+@st.cache_data(ttl=1800, show_spinner=False)
+def c_evren_ham(u): return OV.evren_oku(u)                                                       # tek okuma: butce evreni ve haber etkisi kategorileri ayni veriden
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_opt_evren(u):
     """Butce optimizasyonu evreni (kategorili) ve evrenin en yeni fiyat gunu."""
-    d = O.evren_hazirla(OV.evren_oku(u))
+    d = O.evren_hazirla(c_evren_ham(u))
     return d, O.en_yeni_gun(d)
+@st.cache_data(ttl=1800, show_spinner=False)
+def c_kategoriler(u):
+    """{instrument_id: kategori}; haber etkisinin hangi varliga uygulanacagini belirler. Butce evreninden farki: avro disi islem goren hisse/ETF de kategorisini alir (fiyat kullanilmaz, yalniz skor puani)."""
+    d = c_evren_ham(u)
+    return {} if d.empty else {int(i): K.kategori(a, b, c)[0] for i, a, b, c in zip(d["instrument_id"], d["instrument_type"], d["product_group_desc"], d["name"])}
+def evren_kisisel(etki=None):
+    """c_opt_evren + kullanicinin haber etkisi (kopya uzerinde)."""
+    d, gun = c_opt_evren(URL)
+    etki = ETKI if etki is None else etki
+    if etki and not d.empty:
+        d = d.copy()
+        d["Skor"], _fark = TS.skor_uygula(d["Skor"], d["Kategori"], etki)
+    return d, gun
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_opt_gecmis(u, ids):
     """Klasik yontemlerin kovaryansi icin kapanis gecmisi (tarih x instrument_id)."""
     return OV.fiyat_gecmisi_oku(u, list(ids))
 @st.cache_data(ttl=900, show_spinner=False)
-def c_yontem_harita(u, strateji, butce, risk, max_varlik):
-    """Varlik sayfalarindaki yontem sutunu: {instrument_id: deger} (ana sayfa ayarlarina gore)."""
-    d, gun = c_opt_evren(u)
+def c_yontem_harita(u, strateji, butce, risk, max_varlik, etki=()):
+    """Varlik sayfalarindaki yontem sutunu: {instrument_id: deger} (ana sayfa ayarlarina gore). `etki`: kullanicinin haber etkisi (onbellek anahtarinin parcasi; baska kullaniciya sizmaz)."""
+    d, gun = evren_kisisel(dict(etki))
     return O.yontem_haritasi(d, float(butce), int(max_varlik), gun, strateji, O.RISK_AGIRLIK[risk], gecmis_fn=lambda ids: c_opt_gecmis(u, tuple(sorted(ids))))
 @st.cache_data(ttl=600, show_spinner=False)
 def c_fiyat(u, i, gun): return V.fiyat_gecmisi(u, i, gun)
@@ -255,10 +279,11 @@ def butce_girisleri():
         if "strateji_v" not in st.session_state:
             st.session_state["strateji_v"] = st.session_state.get("_strateji_sec") or etkin_strateji()      # onceki secim, yoksa kayitli tercih ya da urun varsayilani
         strateji = st.radio("strateji", list(O.STRATEJILER), format_func=lambda k: t("strat_" + k) + (t("strat_default_tag") if k == O.VARSAYILAN_STRATEJI else ""),
-                            captions=[t("strat_cap_" + k) for k in O.STRATEJILER], label_visibility="collapsed", key="strateji_v")
+                            captions=[t("strat_cap_" + k) + "  \n" + t("strat_score", p=n(O.strateji_puani(k), 1), g=n(O.STRATEJI_GETIRI[k], 2)) for k in O.STRATEJILER], label_visibility="collapsed", key="strateji_v")
         with st.expander(t("strat_help_title")):
             for k in O.STRATEJILER:
                 st.markdown(t("bud_note" if k == "trend_risk" else "bud_note_" + k))
+            st.markdown(t("strat_score_note"))
             st.markdown(t("strat_study"))
     st.session_state["_strateji_sec"] = strateji                       # varlik sayfalari bu yontemi kullanir (sayfa degisince radyo durumu silinir, bu anahtar kalir)
     st.session_state["_ana_ayar"] = (butce, risk, max_varlik)
@@ -321,7 +346,7 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
     st.subheader(t("bud_title", butce=n(butce, 0), risk=t("risk_" + risk), max=max_varlik))
     st.caption(t("bud_note" if strateji == "trend_risk" else "bud_note_" + strateji))
     with st.spinner(t("loading")):
-        d, gun = c_opt_evren(URL)
+        d, gun = evren_kisisel()
     s = O.optimize(d, float(butce), O.RISK_AGIRLIK[risk], max_varlik, gun, strateji, gecmis_fn=lambda ids: c_opt_gecmis(URL, tuple(sorted(ids))))
     rows = s["secilenler"]
     if strateji in O.KLASIK or strateji == "optima_skor":
@@ -529,9 +554,11 @@ def skor_paneli(r, ondalik=None):
                 st.caption(t("sc_nofund"))
         with sag:
             st.markdown(f"**{t('sc_steps')}**")
-            adimlar = pd.DataFrame({"": [t("sc_base"), t("sc_volume_adj"), t("sc_dd_adj"), t("sc_age"), t("sc_final")],
+            he = r.get("haber_etki")
+            haber_ek = "" if he is None or pd.isna(he) or not float(he) else ("+" if he > 0 else "") + n(he, 1)
+            adimlar = pd.DataFrame({"": [t("sc_base"), t("sc_volume_adj"), t("sc_dd_adj"), t("sc_age")] + ([t("sc_news")] if haber_ek else []) + [t("sc_final")],
                                     t("col_value"): [n(r["taban_skor"], 1), I.yuzde(r["skor_duz"], 0, L), I.yuzde(r["dd_duz"], 0, L),
-                                                     "x " + n(r["yas_carpan"], 2), n(r["skor"], 1)]})
+                                                     "x " + n(r["yas_carpan"], 2)] + ([haber_ek] if haber_ek else []) + [n(r["skor"], 1)]})
             st.dataframe(adimlar, hide_index=True, width="stretch")
 
 
@@ -861,7 +888,7 @@ def yontem_haritasi():
         return {}
     b, r, m = st.session_state.get("_ana_ayar", (500, "Orta", 5))
     try:
-        return c_yontem_harita(URL, s, int(b), r, int(m))
+        return c_yontem_harita(URL, s, int(b), r, int(m), tuple(sorted(ETKI.items())))
     except Exception:
         return {}
 
@@ -1341,8 +1368,8 @@ def sayfa_news():
     st.caption(t("news_note"))
     secenek = {24: t("news_h24"), 48: t("news_h48"), 168: t("news_h168")}
     saat = st.radio(t("news_hours"), list(secenek), index=1, format_func=lambda k: secenek[k], horizontal=True, key="news_saat")
-    if YONETICI:                                                                                  # Faz D1: onay katmani simdilik yalniz yoneticide (skora etkisi yok)
-        TS.liste_goster(URL, KULLANICI["id"], L, c_olay(URL, KULLANICI["id"]), c_olay.clear)
+    if KULLANICI:
+        TS.liste_goster(URL, KULLANICI["id"], L, OLAYLAR, KALIPLAR, c_olay.clear)
     d, kaynak = c_haber(URL, saat)
     if d.empty:
         c_haber.clear()
@@ -1797,6 +1824,10 @@ def sayfa_settings():
         st.session_state["_dil_bekle"] = dil_sec
         st.session_state["_ayar_ileti"] = I.t("set_pref_ok", dil_sec)
         st.rerun()
+
+    def temizle():
+        c_olay.clear(); c_kalip_kelime.clear()
+    KA.bolum(URL, uid, L, bool(KULLANICI["is_admin"]), KALIPLAR, c_kalip_kelime(URL), temizle)
 
 
 def pf_muhasebe(uid):
@@ -2259,7 +2290,7 @@ def sayfa_portfolio():
     d = PF.degerle(poz, var)
     sk = skorla(d[["instrument_id"]].drop_duplicates())
     d = d.merge(sk[["instrument_id", "skor", "sinyal"]], on="instrument_id", how="left")
-    evren, gun = c_opt_evren(URL)
+    evren, gun = evren_kisisel()
     tr_puan = {}
     kat_idler = evren[evren["instrument_id"].isin(d["instrument_id"])]
     for kat in kat_idler["Kategori"].unique():
@@ -2427,8 +2458,12 @@ def sayfa_portfolio():
 
 
 st.session_state.setdefault("_strateji_sec", etkin_strateji())                               # varlik sayfalari ana sayfada secilen yontemi kullanir
-if YONETICI:                                                                                      # sayfadan ONCE: uzun suren sayfa pencereyi geciktirmesin
-    TS.pencere(URL, KULLANICI["id"], L, c_olay(URL, KULLANICI["id"]), c_olay.clear)
+OLAYLAR, KALIPLAR = c_olay(URL, KULLANICI["id"]) if KULLANICI else ([], {})                       # haber olaylari ve kullanicinin KENDI kalip ayarlari
+ETKI, _uygulanan = TS.etki(OLAYLAR, KALIPLAR)
+if KULLANICI:                                                                                     # sayfadan ONCE: uzun suren sayfa pencereyi geciktirmesin
+    TS.pencere(URL, KULLANICI["id"], L, OLAYLAR, KALIPLAR, c_olay.clear)
+if ETKI:
+    st.info(t("ev_banner", l="; ".join(f"{TS.kalip_adi(o_, L)} ({t('ev_pow_' + o_['guc'])})" for o_ in _uygulanan), p=TS.puan_metni(ETKI, L)))
 BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10, "trend_risk")
 {"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "ipo": sayfa_ipo, "news": sayfa_news, "fx": sayfa_fx, "settings": sayfa_settings, "portfolio": sayfa_portfolio, "sim": sayfa_sim, "admin": sayfa_admin}[sayfa]()
 

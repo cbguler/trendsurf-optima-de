@@ -261,32 +261,6 @@ def tohumla(cur, tohum=None):
     return len(tohum)
 
 
-# 22.12.2026 kelime duzeltmesi: tohum yalniz BOS tabloya yazildigi icin, daha once tohumlanmis veritabanina ayrica tasinir (kelime_gecisi).
-JEO_ESKI = {"de": ["rakete", "militär", "eskalation"], "en": ["missile", "military"]}
-JEO_YENI = {"de": ["raketenbeschuss", "militärschlag", "militäreinsatz", "militäroffensive"], "en": ["missile strike", "military strike", "military action", "military operation"]}
-
-
-def kelime_gecisi(cur):
-    """TEK SEFERLIK: jeopolitik kalibinin genis kelimelerini somut ifadelerle degistirir ve genis kelimelerle dusmus BEKLEYEN tespitleri siler (onaylanan/reddedilen korunur;
-    hala gecerli olan haber akistaysa ayni turda yeniden bulunur). Yeni kelime zaten varsa hicbir sey yapmaz; boylece sonradan elle yapilan duzenlemeler ezilmez. (silinen kelime, silinen tespit) doner."""
-    cur.execute("select 1 from haber_kaliplari where kalip_key = 'jeopolitik'")
-    if cur.fetchone() is None:
-        return 0, 0
-    cur.execute("select 1 from haber_kalip_kelime where kalip_key = 'jeopolitik' and dil = 'de' and kelime = 'raketenbeschuss'")
-    if cur.fetchone() is not None:
-        return 0, 0
-    kelime = 0
-    for dil, eski in JEO_ESKI.items():
-        cur.execute("delete from haber_kalip_kelime where kalip_key = 'jeopolitik' and dil = %s and kelime = any(%s)", (dil, eski))
-        kelime += cur.rowcount
-    for dil, yeni in JEO_YENI.items():
-        for k in yeni:
-            cur.execute("insert into haber_kalip_kelime (kalip_key, dil, kelime) values ('jeopolitik', %s, %s) on conflict do nothing", (dil, k))
-    cur.execute("delete from haber_tespit where kalip_key = 'jeopolitik' and durum = 'bekliyor' and eslesen ~* %s", ("^(" + "|".join(x for v in JEO_ESKI.values() for x in v) + ")",))
-    print(f"Kelime gecisi (jeopolitik): {kelime} genis kelime kaldirildi, {cur.rowcount} bekleyen tespit silindi")
-    return kelime, cur.rowcount
-
-
 def kaliplari_yukle(cur):
     """Aktif kaliplar ve kelimeleri (2 kucuk sorgu). Yapi derle() girdisiyle aynidir."""
     cur.execute("select kalip_key, ad, yon_ipucu from haber_kaliplari where aktif order by olusturma, kalip_key")
@@ -319,7 +293,6 @@ def uygula(cur, maddeler, simdi):
     """Sema -> (bos ise) tohum -> kaliplari yukle -> maddeleri tara -> kuyruga yaz -> eskileri sil. (tohumlanan, aktif kalip, bulunan, yeni, silinen) doner."""
     cur.execute(SEMA_SQL)
     tohumlanan = tohumla(cur)
-    kelime_gecisi(cur)
     derlenmis = derle(kaliplari_yukle(cur))
     tespitler = tara(maddeler, derlenmis)
     yeni = tespitleri_yaz(cur, tespitler)

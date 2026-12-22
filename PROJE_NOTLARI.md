@@ -1018,3 +1018,13 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - TV'den fark: reddedilen kalibi 24 saat susturma yok (olaylar zaten kumeleniyor).
 - haber_izle.py Gemini cevirisi canlida hep JSONDecodeError ile yedek cevirmene dusuyordu; istek artik JSON bicimi istiyor.
 - D2 icin acik karar: onaylanan olayin Optima Skoruna kac puan yansiyacagi. Olculen yuzdeler skor puanina cevrilemez (literatur boyle bir donusum vermiyor).
+
+## 22.12.2026: Haber etki sistemi Faz D2 (skor etkisi, Kalip Yonetimi) ve strateji puani
+- KARAR (Bahri): onaylanan olay Optima Skorunu etkiler; etkinin gucunu kullanici secer (az 0,5 / orta 1 / cok 1,5). Kalip puanlari ve onaylar KISIYE OZEL; ozellik tum kullanicilara acik. TV'nin Admin sayfasindaki "Kalip Yonetimi (Beklenti Modu)" DE'de Abonelik Ayarlari'nda (de_kalip_ayar.py).
+- Kisiye ozel (haber_kalip_ayar): kalip acik/kapali ve kategori puanlari. Ortak ve yalniz yonetici: anahtar kelimeler, taramayi durdurma, kalip ekleme/silme (haber taramasi herkes icin tek). haber_olay_karar'a guc ve yon sutunlari eklendi. Tablolar ilk kayitta kurulur/guncellenir.
+- Puan = kategori puani x guc. Yon literaturde belliyse hazir; belirsizse (faiz, petrol, kripto) ya da olay kalibin tersiyse kullanici secmeden onaylayamaz. Olay dogrulandiktan 48 saat sonra etki biter. Ayni kaliptan yalniz en guclu onay sayilir. Skor 0-100'de kalir.
+- Baslangic puanlari (T.VARSAYILAN_PUAN) TV'nin tohum degerlerinden: jeopolitik Hisse -6, maden +8; petrol -3/+3; faiz -5/-5; not indirimi -7; kripto -8. Claude'un secimleri: endeks ETF hisse ile ayni; doviz 0 (TV'deki doviz puanlari TL'ye ozgu); aciga satis yasagi 0; yonetici islemleri ve ad-hoc tek sirketi ilgilendirdigi icin kategori puani almaz. Bilimsel olcum DEGILDIR.
+- Etki yalniz SKORA islenir (skorla, evren_kisisel); sinyal (AL/SAT) skordan bagimsizdir. Bu yuzden butce onerisi yalniz skor kullanan yontemlerde degisir (Optimal Dagilim, Kategorik Dagilim, Saf Optima); Maksimum Sharpe, Risk Paritesi, Minimum Varyans, Esit Agirlik ve Trend-Risk onerisi degismez. Simulasyon etkilenmez.
+- kelime_gecisi() kaldirildi (isi bitti; kalsaydi yoneticinin elle yaptigi kelime degisikligini ezebilirdi).
+- Strateji puani: sol menude her yontemin altinda 0-10 GORELI puan ve ortalama getiri. Kaynak 19.12.2026 saglamlik calismasi (O.STRATEJI_GETIRI); en iyi 10, en kotu 0, digerleri dogrusal. 7 Ocak karar calismasindan sonra bu tablo guncellenecek.
+- TV'de yapilacak (Bahri istedi): Kalip Yonetimi'nin Admin'den Abonelik sayfasina tasinmasi.
