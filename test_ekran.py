@@ -767,7 +767,7 @@ ok(all(I.t(k, d) for k in ["ycol_" + x for x in _O.STRATEJILER if x != "trend_ri
 
 # Sol menu: her yontemin altinda sutunun olcegi yazar (0-100 puan mi, butce payi mi); simulasyon puani gosterilmez
 ok("strat_score" not in src and "strateji_puani" not in src and all(I.t(k, d) for k in ("strat_olcek_puan", "strat_olcek_pay", "strat_olcek_esit", "strat_olcek_note") for d in ("tr", "de", "en")), "sol menu: olcek aciklamasi 3 dilde, simulasyon puani yok")
-ok("GYN.hesapla(" in src and "GMT.bolum(" in src, "Grafigi Yorumla: belgedeki grafik yontemleri eklenir")
+ok("GYN.hesapla(" in src and "GMT.bolum(" in src and "CZM.izler(" in src and "cizim=lambda a: yorum_cizimi(" in src, "Grafigi Yorumla: belgedeki grafik yontemleri yazilir ve grafige cizilir")
 
 # Ana sayfa onerisi: Sinyal'in solundaki sutun secili yontemin sutunu (varsayilan Maks. Sharpe %), Agirlik % sutunu ayri yok
 at = AppTest.from_file("app.py", default_timeout=90)

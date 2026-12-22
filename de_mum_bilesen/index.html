@@ -27,6 +27,7 @@ html,body{margin:0;padding:0;background:transparent;font-family:"Source Sans Pro
   }
   var div = document.getElementById("grafik"), tarihEl = document.getElementById("tarih"), modEl = document.getElementById("mod");
   var son = null;            // son cizilen figur metni
+  var sonCizim = "[]", katman = [];   // yorum cizimleri: figurden AYRI katman; degisince grafik yeniden kurulmaz, gorunen aralik korunur
   var fig, ayar, SON_MS, ILK_MS, MIN_MS, pencere, wheelAcik = false, kendim = false, seriler = [];
   var GUN = 86400000;
   var sonGun = null, bildirimZamani = null, bildirilen = false;
@@ -68,6 +69,17 @@ html,body{margin:0;padding:0;background:transparent;font-family:"Source Sans Pro
       var r = m[ek]; if (r.lo === null) return;
       var lo = r.lo, hi = r.hi;
       if (r.bar) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+      if (ek === "yaxis" && katman.length) {            // yakindaki cizim seviyeleri gorunsun: eksen her yonde en cok %20 genisler (uzaktakiler mumlari ezmesin)
+        var h = hi - lo, u = hi + 0.2 * h, a = lo - 0.2 * h;
+        katman.forEach(function (tr) {
+          for (var q = 0; q < tr.y.length; q++) {
+            var gx = new Date(tr.x[q]).getTime(), gy = tr.y[q];
+            if (gx < b || gx > s) continue;
+            if (gy > r.hi && gy <= u) hi = Math.max(hi, gy);
+            if (gy < r.lo && gy >= a) lo = Math.min(lo, gy);
+          }
+        });
+      }
       var pay = (hi - lo) * 0.05 || Math.abs(hi) * 0.01 || 1;
       cikis[ek + ".range"] = [r.bar && lo === 0 ? 0 : lo - pay, hi + pay];
       cikis[ek + ".autorange"] = false;
@@ -78,8 +90,11 @@ html,body{margin:0;padding:0;background:transparent;font-family:"Source Sans Pro
     var f = function (d) { return d.toLocaleDateString(ayar.lokal, {day: "2-digit", month: "short", year: "numeric"}); };
     tarihEl.textContent = f(new Date(b)) + " - " + f(new Date(s)) + "  (" + Math.round((s - b) / GUN) + " " + ayar.gun_metni + ")";
   }
+  var ekPay = 0;                                       // cizim etiketleri icin son mumun sagina eklenen bosluk (ms); gorunen aralik hesabina KATILMAZ
   function xAraligi(g, b, s) {                         // TUM x eksenlerine acikca yaz: alt eksenler "matches" ile bagli, yalniz ustteki eksene yazmak ilk cizimde bazi verilerde yok sayilabiliyor
-    var a = [new Date(b).toISOString(), new Date(s).toISOString()], bulundu = false;
+    var oran = Math.min(0.35, 130 / Math.max((div.clientWidth || 900) - 60, 100));
+    ekPay = katman.length && s >= SON_MS - GUN ? (s - b) * oran / (1 - oran) : 0;
+    var a = [new Date(b).toISOString(), new Date(s + ekPay).toISOString()], bulundu = false;
     Object.keys(fig.layout).forEach(function (k) { if (/^xaxis\d*$/.test(k)) { g[k + ".range"] = a; g[k + ".autorange"] = false; bulundu = true; } });
     if (!bulundu) { g["xaxis.range"] = a; g["xaxis.autorange"] = false; }
     return g;
@@ -104,18 +119,30 @@ html,body{margin:0;padding:0;background:transparent;font-family:"Source Sans Pro
     Plotly.relayout(div, g).then(function () { kendim = false; }, function () { kendim = false; });
     etiket(b, s);
   }
+  function veri() { return fig.data.concat(katman); }
+  function katmanGuncelle() {                          // ayni figur, yeni cizim: su anki gorunen aralik korunur
+    var xr = div.layout.xaxis.range, b = new Date(xr[0]).getTime(), s = new Date(xr[1]).getTime() - ekPay;
+    kendim = true;
+    Plotly.react(div, veri(), div.layout).then(function () {
+      var g = yAraliklari(b, s);
+      xAraligi(g, b, s);
+      return Plotly.relayout(div, g);
+    }).then(function () { kendim = false; }, function () { kendim = false; });
+  }
   function modMetni() { modEl.textContent = wheelAcik ? ayar.mod_acik : ayar.mod_kapali; }
 
   function ciz(arg) {
     ayar = arg.ayar;
-    var yeni = arg.fig_json;
+    var yeni = arg.fig_json, yeniCizim = arg.cizim_json || "[]", cizimDegisti = yeniCizim !== sonCizim;
+    if (cizimDegisti) { sonCizim = yeniCizim; katman = JSON.parse(yeniCizim); }
     if (yeni === son) {                      // ayni figur: kullanicinin yakinlastirmasini bozma; yalniz Donem secimi degistiyse pencereyi ona getir
       if (ayar.varsayilan_gun !== sonGun) {
         sonGun = ayar.varsayilan_gun;
         pencere = Math.min(sonGun * GUN, SON_MS - ILK_MS);
         bildirimiSifirla();
+        if (cizimDegisti) Plotly.react(div, veri(), div.layout);
         uygula(SON_MS - pencere);
-      }
+      } else if (cizimDegisti) katmanGuncelle();
       return;
     }
     son = yeni; sonGun = ayar.varsayilan_gun;
@@ -128,7 +155,7 @@ html,body{margin:0;padding:0;background:transparent;font-family:"Source Sans Pro
     pencere = Math.min(ayar.varsayilan_gun * GUN, SON_MS - ILK_MS);
     div.style.height = ayar.yukseklik + "px";
     fig.layout.dragmode = "pan";
-    Plotly.react(div, fig.data, fig.layout, {responsive: true, scrollZoom: false, displaylogo: false,
+    Plotly.react(div, veri(), fig.layout, {responsive: true, scrollZoom: false, displaylogo: false,
       modeBarButtonsToRemove: ["zoom2d", "select2d", "lasso2d", "autoScale2d", "resetScale2d"]}).then(function () {
       uygula(SON_MS - pencere);
       if (!div._bagli) {
@@ -137,7 +164,7 @@ html,body{margin:0;padding:0;background:transparent;font-family:"Source Sans Pro
           if (kendim || !e) return;
           var a = e["xaxis.range[0]"], z = e["xaxis.range[1]"];
           if (a === undefined || z === undefined) return;
-          var b = new Date(a).getTime(), s = new Date(z).getTime(), w = s - b;
+          var b = new Date(a).getTime(), s = new Date(z).getTime() - ekPay, w = s - b;
           if (b < ILK_MS) { b = ILK_MS; s = b + w; }
           if (s > SON_MS) { s = SON_MS; b = s - w; }
           pencere = w;
@@ -152,7 +179,7 @@ html,body{margin:0;padding:0;background:transparent;font-family:"Source Sans Pro
         div.addEventListener("wheel", function (ev) {
           if (!wheelAcik) return;
           ev.preventDefault();
-          var xr = div.layout.xaxis.range, bitis = new Date(xr[1]).getTime();
+          var xr = div.layout.xaxis.range, bitis = new Date(xr[1]).getTime() - ekPay;
           pencere = Math.max(MIN_MS, Math.min(SON_MS - ILK_MS, pencere * (ev.deltaY > 0 ? 1.15 : 0.87)));
           var s = Math.min(bitis, SON_MS), b = s - pencere;
           if (b < ILK_MS) { b = ILK_MS; s = Math.min(SON_MS, b + pencere); }

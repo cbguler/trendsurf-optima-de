@@ -133,12 +133,17 @@ GRUPLAR = (("g1", ("fibonacci", "harmonik", "gann", "dirgen", "elliott", "pivot"
            ("g4", ("ma200", "bollinger", "ichimoku", "hacim", "momentum")))
 
 
+def yuzde_bicim(dil, sayi):
+    """Yuzde metni: %38,2 / 38,2 % / 38.2%."""
+    return lambda v, o=1: ("%" + sayi(v, o)) if dil == "tr" else (sayi(v, o) + " %") if dil == "de" else (sayi(v, o) + "%")
+
+
 def bolum(s, dil, f, sayi, td, birim):
     """s: G.hesapla sonucu. f(fiyat) -> metin, sayi(v, ondalik) -> metin, td(tarih) -> uzun tarih. Markdown dondurur (s None ise bos)."""
     if not s:
         return ""
     m = M.get(dil, M["tr"])
-    yz = lambda v, o=1: ("%" + sayi(v, o)) if dil == "tr" else (sayi(v, o) + " %") if dil == "de" else (sayi(v, o) + "%")
+    yz = yuzde_bicim(dil if dil in M else "tr", sayi)
     ix = s["index"]
     p = lambda v: f"{f(v)} {birim}"
     ar = lambda a, u: f"{f(a)} - {f(u)} {birim}"

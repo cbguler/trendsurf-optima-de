@@ -97,14 +97,14 @@ def harmonik(nok, son):
             uygun = [k for k in HARMONIK if b_uyar(bo, k) and HARMONIK[k][2] - HARMONIK_PAY <= do <= HARMONIK[k][3] + HARMONIK_PAY]
             if uygun:
                 k = min(uygun, key=lambda k: abs(do - (HARMONIK[k][2] + HARMONIK[k][3]) / 2))
-                return {"durum": "tamam", "ad": k, "b": bo, "d_oran": do, "d": d[1], "i": d[0], "yon": 1 if boga else -1}
+                return {"durum": "tamam", "ad": k, "b": bo, "d_oran": do, "d": d[1], "i": d[0], "nokta": nok[-5:], "yon": 1 if boga else -1}
             bek = [k for k in HARMONIK if b_uyar(bo, k) and do < HARMONIK[k][2] - HARMONIK_PAY]
             if bek:                                     # D yonunde ilerliyor: en yakin hedef bolge
                 k = min(bek, key=lambda k: HARMONIK[k][2])
                 xa = a[1] - x[1]
                 h = sorted(a[1] - xa * o for o in HARMONIK[k][2:])
                 if h[0] > 0:
-                    return {"durum": "bekliyor", "ad": k, "b": bo, "d_alt": h[0], "d_ust": h[1], "boga": boga, "yon": 0}
+                    return {"durum": "bekliyor", "ad": k, "b": bo, "d_alt": h[0], "d_ust": h[1], "boga": boga, "nokta": nok[-5:-1], "yon": 0}
     return None
 
 
@@ -130,7 +130,7 @@ def gann(gor):
         yon = 1 if son >= a["1x1"] else -1 if son < a["1x2"] else 0
     else:
         yon = -1 if son <= a["1x1"] else 1 if "1x2" in a and son > a["1x2"] else 0
-    return {"yukari": yukari, "tarih": gor.index[i0], "baslangic": p0, "acilar": a, "ustunde": son >= a["1x1"], "yon": yon}
+    return {"yukari": yukari, "tarih": gor.index[i0], "baslangic": p0, "i0": i0, "birim": birim, "acilar": a, "ustunde": son >= a["1x1"], "yon": yon}
 
 
 def dirgen(nok, n, son):
@@ -152,7 +152,7 @@ def dirgen(nok, n, son):
     if son > ust + gen or son < alt - gen:              # cizgiler fiyattan kopmus: anlamsiz
         return None
     yer = "ust_disi" if son > ust else "alt_disi" if son < alt else "ust_yari" if son >= med else "alt_yari"
-    return {"nokta": (p1, p2, p3), "medyan": med, "alt": alt, "ust": ust, "yer": yer, "egim": 1 if e > 0 else -1, "yon": {"ust_disi": 1, "alt_disi": -1}.get(yer, 0)}
+    return {"nokta": (p1, p2, p3), "e": e, "medyan": med, "alt": alt, "ust": ust, "yer": yer, "egim": 1 if e > 0 else -1, "yon": {"ust_disi": 1, "alt_disi": -1}.get(yer, 0)}
 
 
 def elliott(nok):
@@ -173,13 +173,13 @@ def elliott(nok):
             r = nok[len(nok) - kalan:] if kalan else []
             if any(s * q[1] > s * bit for q in r) or any(s * q[1] < s * bas for q in r):
                 continue                                # duzeltme 5'in ucunu ya da itkinin baslangicini asti: sayim gecersiz
-            return {"durum": "duzeltme" if kalan else "bes", "s": s, "kalan": kalan, "bas": bas, "bit": bit, "i0": p[0][0], "i5": p[5][0], "bolge": z, "yon": (s if kalan == 3 else -s)}
+            return {"durum": "duzeltme" if kalan else "bes", "s": s, "kalan": kalan, "bas": bas, "bit": bit, "i0": p[0][0], "i5": p[5][0], "nokta": list(p) + list(r), "bolge": z, "yon": (s if kalan == 3 else -s)}
     if len(nok) >= 5:                                   # 1-2-3 tamam, 4 suruyor (son nokta gecici)
         p = nok[-5:]
         s = 1 if p[1][1] > p[0][1] else -1
         v = [s * q[1] for q in p]
         if v[2] > v[0] and v[3] > v[1] and v[4] > v[1] and (v[3] - v[2]) >= (v[1] - v[0]):
-            return {"durum": "dort", "s": s, "kalan": 0, "bas": p[0][1], "bit": p[3][1], "i0": p[0][0], "i5": p[3][0], "sinir": p[1][1], "yon": s}
+            return {"durum": "dort", "s": s, "kalan": 0, "bas": p[0][1], "bit": p[3][1], "i0": p[0][0], "i5": p[3][0], "nokta": list(p), "sinir": p[1][1], "yon": s}
     return None
 
 
@@ -273,7 +273,7 @@ def trend_cizgisi(gor, a):
     x = np.arange(p[0], n)
     kayma = s * (karsi[p[0]:] - (p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0])))
     kirik = s * (son - simdi) < -0.5 * a
-    return {"yukselen": s > 0, "temas": temas, "simdi": simdi, "kanal": simdi + s * float(kayma.max()), "bas": gor.index[p[0]], "kirik": bool(kirik), "yon": -s if kirik else s}
+    return {"yukselen": s > 0, "temas": temas, "simdi": simdi, "i0": p[0], "p0": p[1], "e": (q[1] - p[1]) / (q[0] - p[0]), "kayma": s * float(kayma.max()), "kanal": simdi + s * float(kayma.max()), "bas": gor.index[p[0]], "kirik": bool(kirik), "yon": -s if kirik else s}
 
 
 # ------------------------------------------------------------------ 3. grafik ve mum formasyonlari
@@ -305,7 +305,7 @@ def formasyonlar(gor, nok, a):
         kirik = s * (son - boyun) < 0
         if hedef <= 0 or (kirik and s * (son - hedef) < 0):    # hedef zaten gerceklesti
             continue
-        out.append({"ad": "obo" if s > 0 else "ters_obo", "boyun": boyun, "hedef": hedef, "kirik": bool(kirik), "yon": -s if kirik else 0})
+        out.append({"ad": "obo" if s > 0 else "ters_obo", "nokta": p, "boyun": boyun, "hedef": hedef, "kirik": bool(kirik), "yon": -s if kirik else 0})
         break
     # kama / ucgen: son donus noktalarinin tepeleri ve dipleri daralan iki cizgi
     son6 = nok[-6:]
@@ -324,7 +324,7 @@ def formasyonlar(gor, nok, a):
                   "yukselen_kama" if mt > 0 and md > 0 else "alcalan_kama" if mt < 0 and md < 0 else None)
             if ad:
                 y = 1 if son > ust else -1 if son < alt else 0
-                out.append({"ad": ad, "ust": float(ust), "alt": float(alt), "kirik": y, "yon": y})
+                out.append({"ad": ad, "i0": x0, "ust0": float(et * x0 + kt), "alt0": float(ed * x0 + kd), "ust": float(ust), "alt": float(alt), "kirik": y, "yon": y})
     # bayrak / flama: en cok 10 mumda en az 5 ATR'lik hareket (direk), ardindan 5-15 mumluk dar mola
     y_, d_ = gor["High"].values, gor["Low"].values
     for k in range(15, 4, -1):
@@ -338,7 +338,7 @@ def formasyonlar(gor, nok, a):
             yari = k // 2
             daralan = (y_[n - yari:].max() - d_[n - yari:].min()) < 0.6 * (y_[n - k:n - yari].max() - d_[n - k:n - yari].min())
             hedef = son + direk
-            out.append({"ad": "flama" if daralan else "bayrak", "yukari": s > 0, "ust": float(m_y), "alt": float(m_d), "hedef": float(hedef) if hedef > 0 else None, "yon": s})
+            out.append({"ad": "flama" if daralan else "bayrak", "yukari": s > 0, "k": k, "direk": ((n - 11 - k, float(c[n - 11 - k])), (n - 1 - k, float(c[n - 1 - k]))), "ust": float(m_y), "alt": float(m_d), "hedef": float(hedef) if hedef > 0 else None, "yon": s})
             break
     # fincan-kulp: iki kenar birbirine yakin (%5), yuvarlak dip, sag kenardan sonra sig bir geri cekilme
     t, _b = _yerel(gor)
@@ -363,7 +363,7 @@ def formasyonlar(gor, nok, a):
             if pf[0] <= 0 or r2 < 0.7 or (k2 - d_[i2:].min()) > 0.5 * (min(k1, k2) - dip):
                 continue
             kenar = max(k1, k2)
-            bul = {"ad": "fincan", "kenar": float(kenar), "hedef": float(kenar + (min(k1, k2) - dip)), "kirik": bool(son > kenar), "yon": 1 if son > kenar else 0}
+            bul = {"ad": "fincan", "i1": i1, "i2": i2, "egri": [float(v) for v in np.polyval(pf, xx)], "kenar": float(kenar), "hedef": float(kenar + (min(k1, k2) - dip)), "kirik": bool(son > kenar), "yon": 1 if son > kenar else 0}
             break
         if bul:
             out.append(bul)
@@ -487,7 +487,7 @@ def hacim_profili(gor):
             lo -= 1
     f, poc = float(gor["Close"].iloc[-1]), float(kenar[p] + gen / 2)
     dal, dust = float(kenar[lo]), float(kenar[hi + 1])
-    return {"poc": poc, "alt": dal, "ust": dust, "az_islem": bool((v == 0).mean() > 0.10), "yon": 1 if f > dust else -1 if f < dal else 0}
+    return {"poc": poc, "kenar": kenar.tolist(), "kutu": kutu.tolist(), "alt": dal, "ust": dust, "az_islem": bool((v == 0).mean() > 0.10), "yon": 1 if f > dust else -1 if f < dal else 0}
 
 
 def momentum(tum):

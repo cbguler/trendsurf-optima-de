@@ -19,6 +19,7 @@ import de_grafik as G
 import de_mum as MUM
 import de_yorum as YRM
 import de_grafik_metin as GMT
+import de_grafik_cizim as CZM
 import de_grafik_yontem as GYN
 import de_giris as GIR
 import de_logo as LOGO
@@ -564,21 +565,61 @@ def skor_paneli(r, ondalik=None):
             st.dataframe(adimlar, hide_index=True, width="stretch")
 
 
+def yorum_hesap(df, aralik, gun):
+    """Gorunen aralik icin (tum gecmis, dilim, takvim gunu, grafik yontemleri). Yontem hesabi hata verirse son oge None olur; temel ozet yine calisir."""
+    tum = YRM.hazirla(df)
+    dilim, g = YRM.dilimle(tum, aralik[0] if aralik else None, aralik[1] if aralik else None, gun)
+    try:
+        return tum, dilim, g, GYN.hesapla(tum, dilim, dt_bugun(), g)
+    except Exception as e:
+        print(f"grafik yontemleri hatasi: {type(e).__name__}: {e}")
+        return tum, dilim, g, None
+
+
+def yorum_bicim(anahtar):
+    """(fiyat bicimi, sayi bicimi, sabit ondalik): dovizde 4 hane."""
+    ond = 4 if anahtar == "fx" else None
+    return YRM.bicimci(L, ond), (lambda v, o: YRM._sayi(float(v), L, o)), ond
+
+
+def yorum_cizimi(df, anahtar, iid, aralik=None, gun=None):
+    """Grafigi Yorumla aciksa secili yontemlerin grafik izleri; kapaliysa bos (grafik sade kalir)."""
+    if not st.session_state.get(f"yorum_ac_{anahtar}_{iid}"):
+        return []
+    secim = st.session_state.get(f"ciz_{anahtar}_{iid}", st.session_state.get("_ciz_sec", list(CZM.VARSAYILAN)))
+    f, sayi, _o = yorum_bicim(anahtar)
+    try:
+        tum, _d, _g, s = yorum_hesap(df, aralik, gun)
+        iz, bos = CZM.izler(s, tum, secim, L, f, GMT.yuzde_bicim(L, sayi))
+        st.session_state["_ciz_bos"] = bos
+        return iz
+    except Exception as e:
+        print(f"grafik cizimi hatasi: {type(e).__name__}: {e}")
+        return []
+
+
 def yorum_blogu(df, ad, para, anahtar, iid, aralik=None, gun=None):
-    """'Grafigi Yorumla' dugmesi (ac/kapa). Gorunen araligi (kullanici yakinlastirdiysa) ya da secili donemi analiz eder; kurala dayali, yapay zeka yok."""
-    k_ac = f"yorum_ac_{anahtar}_{iid}"
-    if st.button(t("yorum_btn"), key=f"yorum_btn_{anahtar}_{iid}"):
-        st.session_state[k_ac] = not st.session_state.get(k_ac, False)
+    """'Grafigi Yorumla' dugmesi (ac/kapa) ve cizim secimi. Gorunen araligi (kullanici yakinlastirdiysa) ya da secili donemi analiz eder; kurala dayali, yapay zeka yok."""
+    k_ac, k_ciz = f"yorum_ac_{anahtar}_{iid}", f"ciz_{anahtar}_{iid}"
+    # on_click: durum, grafik cizilmeden ONCE degisir; boylece cizimler ayni calismada grafige girer
+    st.button(t("yorum_btn"), key=f"yorum_btn_{anahtar}_{iid}", on_click=lambda: st.session_state.update({k_ac: not st.session_state.get(k_ac, False)}))
     if st.session_state.get(k_ac):
+        if k_ciz not in st.session_state:
+            st.session_state[k_ciz] = list(st.session_state.get("_ciz_sec", CZM.VARSAYILAN))
+        secim = st.multiselect(t("ciz_sec"), list(CZM.YONTEMLER), format_func=lambda k: CZM.ad(k, L), placeholder=t("ciz_bos"), key=k_ciz)
+        st.session_state["_ciz_sec"] = list(secim)                     # secim diger varliklarda da gecerli
+        bos = [k for k in st.session_state.get("_ciz_bos", []) if k in secim]
+        if bos:
+            st.caption(t("ciz_yok", l=", ".join(CZM.ad(k, L) for k in bos)))
         with st.spinner(t("yorum_loading")):
-            tum = YRM.hazirla(df)
-            dilim, g = YRM.dilimle(tum, aralik[0] if aralik else None, aralik[1] if aralik else None, gun)
+            _t, dilim, g, s = yorum_hesap(df, aralik, gun)
             sonuc = YRM.analiz(dilim)
-            ond, ek = 4 if anahtar == "fx" else None, ""
+            f, sayi, ond = yorum_bicim(anahtar)
+            ek = ""
             if sonuc:
                 sonuc["donem_gun_sayisi"] = g
                 try:                                # belgedeki grafik yontemleri (Fibonacci, Gann, Elliott, formasyonlar...); hata olursa temel ozet yine gosterilir
-                    ek = GMT.bolum(GYN.hesapla(tum, dilim, dt_bugun(), g), L, YRM.bicimci(L, ond), lambda v, o: YRM._sayi(float(v), L, o), lambda d: YRM.tarih_uzun(d, L), para)
+                    ek = GMT.bolum(s, L, f, sayi, lambda d: YRM.tarih_uzun(d, L), para)
                 except Exception as e:
                     print(f"grafik yontemleri hatasi: {type(e).__name__}: {e}")
             st.markdown(YRM.yorum(sonuc, ad or "", L, para, ond, ek))
@@ -662,7 +703,8 @@ def mum_paneli(iid, para, anahtar, ad=None, yahoo=None, ters=False):
     fig.update_xaxes(hoverformat=HOVER_TARIH.get(L, "%d.%m.%Y"))
     fig.update_layout(height=380 + 130 * (len(paneller) - 1), margin=dict(l=10, r=10, t=10, b=10), xaxis_rangeslider_visible=False, hovermode="x unified", hoverlabel=dict(namelength=-1),
                       paper_bgcolor="#f0f4f8", plot_bgcolor="#ffffff", legend=dict(orientation="h", y=1.04))
-    aralik = MUM.goster(fig, MUM_DONEMLER[secim], 380 + 130 * (len(paneller) - 1), "mum_" + anahtar, L, t("zoom_days"), t("zoom_on"), t("zoom_off"))
+    aralik = MUM.goster(fig, MUM_DONEMLER[secim], 380 + 130 * (len(paneller) - 1), "mum_" + anahtar, L, t("zoom_days"), t("zoom_on"), t("zoom_off"),
+                        cizim=lambda a: yorum_cizimi(ohlc, anahtar, iid, a, MUM_DONEMLER[secim]))
     st.caption(f"{t('ccy_price', c=para)}  |  {t('candle_src_crypto') if pazar else t('candle_src')}")
     yorum_blogu(ohlc, ad, para, anahtar, iid, aralik, MUM_DONEMLER[secim])
 
@@ -687,6 +729,17 @@ def fiyat_grafigi(iid, para, anahtar, ad=None):
     fig.update_xaxes(hoverformat=HOVER_TARIH.get(L, "%d.%m.%Y"))
     fig.update_layout(height=430 if hacim_var else 340, margin=dict(l=10, r=10, t=10, b=10), showlegend=False, paper_bgcolor="#f0f4f8", plot_bgcolor="#ffffff",
                       hovermode="x unified")
+    izler = yorum_cizimi(g, anahtar, iid)
+    for iz in izler:
+        fig.add_trace(go.Scatter(iz), row=1, col=1)
+    if izler:                                                       # cizim etiketleri icin sagda bosluk
+        d0, d1 = pd.Timestamp(g["d"].min()), pd.Timestamp(g["d"].max())
+        fig.update_xaxes(range=[d0, d1 + (d1 - d0) * 0.14])
+        k_ = pd.to_numeric(g["close"], errors="coerce")
+        pay = (float(k_.max()) - float(k_.min())) * 0.2 or None
+        if pay:                                                     # uzaktaki seviyeler fiyat cizgisini ezmesin (mum grafigiyle ayni sinir)
+            fig.update_yaxes(range=[float(k_.min()) - pay, float(k_.max()) + pay], row=1, col=1)
+        fig.update_layout(showlegend=True, legend=dict(orientation="h", y=1.08))
     st.plotly_chart(fig, width="stretch", key="fig_" + anahtar)
     st.caption(t("ccy_price", c=para))
     yorum_blogu(g, ad, para, anahtar, iid)

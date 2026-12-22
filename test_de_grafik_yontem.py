@@ -175,5 +175,39 @@ ok(G.hesapla(tum, tum.tail(10)) is None and metin(None, "tr") == "", "20 mumdan 
 k = pd.DataFrame({"d": pd.bdate_range("2025-01-01", periods=300), "close": c[:300]})
 s = G.hesapla(Y.hazirla(k), Y.hazirla(k).tail(90))
 ok(s["mum"] is None and s["pivot"] is None and s["ichimoku"] is None and s["hacim"] is None and s["fibonacci"] and "{" not in metin(s, "de"), "yalniz kapanis varsa (yedek grafik) yuksek/dusuk isteyen yontemler atlanir")
+
+# --- grafige cizim (de_grafik_cizim)
+import json
+import de_grafik_cizim as C
+yz = T.yuzde_bicim("tr", lambda v, o: Y._sayi(float(v), "tr", o))
+gecerli, hepsi, cizilen, kaynak = True, True, set(), True
+for tohum in range(60):
+    r = np.random.default_rng(tohum)
+    c_ = 50 * np.exp(np.cumsum(r.normal(0, .02, 420)))
+    df = pd.DataFrame({"d": pd.bdate_range("2025-01-01", periods=420), "open": c_ * (1 + r.normal(0, .006, 420)), "close": c_, "volume": r.integers(1, 9999, 420).astype(float)})
+    df["high"], df["low"] = df[["open", "close"]].max(axis=1) * 1.006, df[["open", "close"]].min(axis=1) * .994
+    tum = Y.hazirla(df)
+    for gun in (90, 365):
+        dilim, k = Y.dilimle(tum.iloc[:380], gun=gun)
+        s = G.hesapla(tum, dilim, gun=k)
+        iz, yok = C.izler(s, tum, C.YONTEMLER, "de", Y.bicimci("de"), yz)
+        json.dumps(iz, allow_nan=False)
+        g_ = {x.strftime("%Y-%m-%d") for x in dilim.index}
+        gecerli &= all(len(z["x"]) == len(z["y"]) > 0 and set(z["x"]) <= g_ and min(z["y"]) > 0 and z["hoverinfo"] == "skip" for z in iz)
+        var = {z["legendgroup"] for z in iz} - {"etiket"}
+        hepsi &= var | set(yok) == set(C.YONTEMLER) and not var & set(yok) and all(sum(z["showlegend"] for z in iz if z["legendgroup"] == v) == 1 for v in var)
+        cizilen |= var
+        et = [z for z in iz if z["legendgroup"] == "etiket"]
+        kaynak &= len(et) <= 1 and all(b - a >= C.ETIKET_ARA * (dilim["High"].max() - dilim["Low"].min()) - 1e-9 for z in et for a, b in zip(z["y"], z["y"][1:]))
+        kaynak &= C.izler(G.hesapla(tum.iloc[:380], dilim, gun=k), tum.iloc[:380], C.YONTEMLER, "de", Y.bicimci("de"), yz)[0][:-1] == iz[:-1]
+        kaynak &= et[0]["textposition"] == "top left" and C.izler(G.hesapla(tum, tum.tail(90)), tum, C.YONTEMLER, "de", Y.bicimci("de"), yz)[0][-1]["textposition"] == "middle right"
+ok(gecerli, "cizim: izler yalniz gorunen aralikta, gecerli JSON, arti fiyat")
+ok(hepsi, "cizim: her yontem ya cizilir ya 'sonucu yok' listesindedir; efsanede bir kez")
+ok(cizilen == set(C.YONTEMLER), f"cizim: 15 yontemin hepsi en az bir grafikte cizilir {set(C.YONTEMLER) - cizilen}")
+ok(kaynak, "cizim: etiketler ust uste binmez; araligin sonrasindaki veri cizimi degistirmez")
+h = yol([(0, 110), (10, 100), (50, 200), (60, 161.8)])
+iz, _ = C.izler(G.hesapla(h, h), h, ["fibonacci"], "tr", Y.bicimci("tr"), yz)
+ok(any(yakin(z["y"][0], 150.0) and z["x"][0] == h.index[10].strftime("%Y-%m-%d") for z in iz) and any("%61,8" in x for x in iz[-1]["text"]), "cizim: Fibonacci seviyeleri hesaptaki fiyatta, hareketin basindan baslar")
+ok(C.izler(None, h, ["gann"], "tr", str, str) == ([], ["gann"]) and all(C.ad(k, d) for k in C.YONTEMLER for d in ("tr", "de", "en")), "cizim: kisa gorunumde bos; adlar 3 dilde")
 print(f"{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)
