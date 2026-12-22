@@ -37,6 +37,7 @@ _M = {
     "news_orig_en": ("orijinal dil: İngilizce, çeviri yok", "Originalsprache Englisch, ohne Übersetzung", "original language: English, not translated"),
     "news_orig_fr": ("orijinal dil: Fransızca, çeviri yok", "Originalsprache Französisch, ohne Übersetzung", "original language: French, not translated"),
     "news_more": ("Daha fazla göster", "Mehr anzeigen", "Show more"),
+    "news_limit": ("Seçili aralıkta daha fazla haber var; yalnızca en yeni {n} tanesi yüklenir. Arama ve kaynak filtresi de bunların içinde çalışır.", "Im gewählten Zeitraum gibt es weitere Meldungen; geladen werden nur die neuesten {n}. Suche und Quellenfilter wirken innerhalb dieser Auswahl.", "There are more items in the selected period; only the latest {n} are loaded. Search and the source filter work within these."),
     "news_shown": ("{n} / {total} haber gösteriliyor", "{n} von {total} Meldungen angezeigt", "{n} of {total} items shown"),
     "news_footer": ("Kaynaklar: {liste}. Akış 7 gün saklanır. Bir kaynak geçici olarak yanıt vermezse diğerleri etkilenmez.", "Quellen: {liste}. Der Strom wird 7 Tage gespeichert. Fällt eine Quelle zeitweise aus, sind die übrigen nicht betroffen.", "Sources: {liste}. The feed is kept for 7 days. If one source is temporarily down, the others are not affected."),
     "news_down": ("Yanıt vermeyen kaynak: {liste}", "Derzeit nicht erreichbar: {liste}", "Currently unreachable: {liste}"),

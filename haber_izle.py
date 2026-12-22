@@ -22,7 +22,7 @@ UA = {"User-Agent": "Mozilla/5.0 (compatible; TrendSurfOptimaDE/1.0; +https://gi
 OZET_UZUNLUK = 400
 DILLER = ("tr", "de", "en")
 
-from haber_kaynaklari import KAYNAKLAR as DOGRULANMIS
+from haber_kaynaklari import ATLANAN_ADRES, KAYNAKLAR as DOGRULANMIS
 
 
 def kaynak_listesi(dogrulanmis=None):
@@ -241,6 +241,8 @@ def kaynagi_oku(ad, url, dil, simdi, saklama_gun, mod="tam"):
     except Exception as e:
         return "hata", [], f"ayristirma: {type(e).__name__}"
     maddeler = maddeleri_cikar(feed, ad, dil, simdi, saklama_gun)
+    if ad in ATLANAN_ADRES:
+        maddeler = [m for m in maddeler if not re.search(ATLANAN_ADRES[ad], m[0])]
     if mod == "baslik":
         maddeler = [(u, k, d, y, b, "") for u, k, d, y, b, _o in maddeler]
     if not feed.entries:

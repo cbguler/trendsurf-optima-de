@@ -993,3 +993,12 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - haber_kalip.py: jeopolitik kalibindan genel kelimeler (rakete, militaer, eskalation) cikarildi; canli akista SpaceX roketi, kisla ve polis olaylari yanlis eslesiyordu. Yerine somut ifadeler (raketenbeschuss, militaerschlag, missile strike, military action vb.).
 - Fransizca kaynaklarin anahtar kelimesi henuz yok (hepsi baslik modunda).
 - Acik (Faz C2): 3 kaynak kurali icin olay kumeleme, ajans metni (dpa/Reuters) bagimsizlik sorunu, resmi kaynak istisnasi, baslik modundaki kaynaklarin sayilip sayilmayacagi, "oran" onerisi yalniz literaturde olcumu olan turler/piyasalar icin.
+
+## 22.12.2026: Kaynak listesi genisletme ve 3 kaynak kurali (Faz C2 hazirligi)
+- Bahri kararlari: ulke olcutu = Freedom House "Free" ve RSF 2026 puani 70+; ABD kaynaklari listede kalir ama dogrulama sayimina girmez; Euronews "baslik" moduna indi ve sayilmaz (Euractiv sorusturmasi, iddia duzeyinde); merkez bankasi ve denetleyiciler (EZB, Bundesbank, BaFin, ESMA, BoE, BIS) tek basina yeter, hukumet basin burolari sayilmaz; ayni sahibin kaynaklari ve ayni ajans metni tek sayilir; baslik modundakiler sayilmaz.
+- haber_kaynaklari.py: 14 yeni kaynak (toplam 45: 36 haber, 9 resmi; haber_izle 42'sini okur). Kurallar: SAHIP, SAYIM_DISI, ULKE_OLCUTU_DISI, sayim_turu(), bagimsiz_kaynaklar(), dogrulandi(). Bu fonksiyonlar henuz HICBIR akista kullanilmiyor (C2'de baglanacak); ajans metni ayrimi da C2'de.
+- Euractiv 29.09.2026'da Rapporteur adini aldi (sahibi Mediahuis). ATLANAN_ADRES: Tagesspiegel dpa metinleri, ZDF videolari, WDR ses baglantilari alinmaz.
+- DUZELTME: C1'deki jeopolitik kelime duzeltmesi canliya HIC gecmemisti (tohum yalniz bos tabloya yazilir). kelime_gecisi() bunu bir kez tasir ve yanlis bekleyen tespitleri siler. TOHUM'da yapilan her kelime degisikligi icin ayrica gecis gerekir.
+- ACIK KARAR: kaynak_yoklama4.py robots.txt'yi yalniz RSS alan adinda ariyordu. Haber baglantisinin alan adinda Google-Extended yasagi olan ama "tam" modunda duran 8 kaynak: Handelsblatt, Tagesschau, DW, Sueddeutsche, BBC, NPR, MarketWatch (tum botlara yasak), Yle. Baslik moduna inerlerse cevrilmezler; geriye 13 bagimsiz sayilan grup kalir. (Hukuki gorus degildir.)
+- Haber sayfasi en cok 300 haber yukler (V.HABER_LIMIT); 48 saatte bundan fazlasi var, ekranda not gosterilir. Siniri buyutmek Neon veri cikisini artirir.
+- Neon: resmi belgeye gore "public network transfer" yalniz DISARI cikan veriyi sayar; yazma (ingress) kotaya girmez.

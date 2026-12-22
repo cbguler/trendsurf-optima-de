@@ -77,11 +77,12 @@ kontrol(H.gemini_toplu([("u", "T", "")], "tr", None) == {} and H.gemini_toplu([]
 # ---- kaynak listesi (dogrulanmis listeden) ----
 from haber_kaynaklari import KAYNAKLAR as _DOG, YASAK_ULKELER
 adlar = [k[0] for k in H.KAYNAKLAR]
-kontrol(len(H.KAYNAKLAR) == len(_DOG) - 3 == 28 and len(set(adlar)) == 28, f"kaynak listesi: dogrulanmis listeden BaFin disinda 28 kaynak, tekrar yok ({len(H.KAYNAKLAR)})")
+kontrol(len(H.KAYNAKLAR) == len(_DOG) - 3 == 42 and len(set(adlar)) == 42, f"kaynak listesi: dogrulanmis listeden BaFin disinda 42 kaynak, tekrar yok ({len(H.KAYNAKLAR)})")
 kontrol(not any(a.startswith("BaFin") for a in adlar) and "Zeit" not in adlar and "Investing.com DE" not in adlar, "kaynak listesi: BaFin kendi hattinda; Zeit ve Investing.com listede yok")
 kontrol(all(k[3] in ("ozel", "kamu", "merkez", "kuresel") for k in H.KAYNAKLAR) and {k[3] for k in H.KAYNAKLAR} == {"ozel", "kamu", "merkez", "kuresel"}, "kaynak listesi: grup alani gecerli")
-kontrol(set(H.BASLIK_KAYNAKLARI) == {"FAZ Wirtschaft", "Welt Wirtschaft", "n-tv Wirtschaft", "Bild", "Le Figaro Economie", "Le Monde Economie", "Franceinfo Economie", "BFM Business", "CNBC Markets", "RTE Business"},
-        f"kaynak listesi: 10 baslik-modu kaynagi ({sorted(H.BASLIK_KAYNAKLARI)})")
+kontrol(set(H.BASLIK_KAYNAKLARI) == {"FAZ Wirtschaft", "Welt Wirtschaft", "n-tv Wirtschaft", "Bild", "Le Figaro Economie", "Le Monde Economie", "Franceinfo Economie", "BFM Business", "CNBC Markets", "RTE Business",
+                                         "WDR Wirtschaft", "Der Standard Wirtschaft", "ORF News", "Euronews"},
+        f"kaynak listesi: 14 baslik-modu kaynagi ({sorted(H.BASLIK_KAYNAKLARI)})")
 kontrol(all(k[4] in ("tam", "baslik") for k in H.KAYNAKLAR) and not any(_DOG_ulke in YASAK_ULKELER for _DOG_ulke in (k[3] for k in _DOG)), "kaynak listesi: mod gecerli; Yunanistan/Israil kokenli kaynak yok")
 kontrol(all(v in adlar for v in H.ESKI_AD.values()) and not set(H.KALDIRILAN) & set(adlar), "kaynak gecisi: eski ad eslemesinin hedefleri listede, kaldirilanlar listede degil")
 
@@ -93,6 +94,14 @@ with _mock.patch("requests.get", return_value=_Yanit()):
     _d1, _m1, _ = H.kaynagi_oku("X", "https://ex.de/feed", "de", simdi, 7)
     _d2, _m2, _ = H.kaynagi_oku("X", "https://ex.de/feed", "de", simdi, 7, "baslik")
 kontrol(_m1[0][5] == "Kurzfassung A" and _m2[0][5] == "" and _m2[0][4] == "Titel A", f"baslik modu: ozet atilir, baslik ve baglanti kalir ({_m2[0][4]!r}, {_m2[0][5]!r})")
+
+class _Dpa(_Yanit):
+    content = b"""<rss version="2.0"><channel><item><title>Ajans</title><link>https://www.tagesspiegel.de/wirtschaft/dpa-ajans-metni-1.html</link><pubDate>Thu, 17 Dec 2026 11:00:00 +0000</pubDate></item>
+    <item><title>Eigen</title><link>https://www.tagesspiegel.de/wirtschaft/eigener-text-2.html</link><pubDate>Thu, 17 Dec 2026 10:00:00 +0000</pubDate></item></channel></rss>"""
+with _mock.patch("requests.get", return_value=_Dpa()):
+    _d3, _m3, _ = H.kaynagi_oku("Tagesspiegel Wirtschaft", "https://ex.de/feed", "de", simdi, 7)
+    _d4, _m4, _ = H.kaynagi_oku("X", "https://ex.de/feed", "de", simdi, 7)
+kontrol([m[4] for m in _m3] == ["Eigen"] and len(_m4) == 2, "atlanan adres: Tagesspiegel'in dpa metinleri alinmaz, kendi haberi alinir; diger kaynaklar etkilenmez")
 
 DSN = os.environ.get("EKRAN_TEST_DSN", "")
 if not DSN:

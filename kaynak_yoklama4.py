@@ -2,7 +2,9 @@
 Bakilanlar: /rsl.xml (prohibits ai-input/ai-train), robots.txt'te 'User-agent: *' icin Disallow: / ve Google-Extended satiri.
 Not: bu bir HUKUKI GORUS DEGILDIR; yalniz sitelerin makine tarafindan okunabilir isaretlerini listeler."""
 import re
+from collections import Counter
 from urllib.parse import urlparse
+from urllib.robotparser import RobotFileParser
 
 import feedparser
 import requests
@@ -66,3 +68,21 @@ for ad, url, dil, ulke, tur, mod in KAYNAKLAR:
         gorulen[host] = (rsl_s, "EVET" if yildiz_tum else "hayir", ("yasak" if ge_tum else "var,kismi") if ge else "yok")
     rsl_s, yt, ge = gorulen[host]
     print(f"{ad:30} {rss:14} {rsl_s:22} {yt:18} {ge}  [{mod}]")
+
+# 22.12.2026: yukaridaki tablo RSS'in alan adina bakar; bircok kaynakta haberler BASKA alan adindadir (ornek: feeds.bbci.co.uk -> www.bbc.co.uk). Asil olcu haber baglantisinin kendisidir.
+print()
+print(f"{'KAYNAK':30} {'mod':7} {'haber':>5} {'G-Ext yasak':>11}  haber alan adi")
+okunan = {}
+for ad, url, dil, ulke, tur, mod in KAYNAKLAR:
+    r = al(url)
+    baglar = [e.get("link", "") for e in feedparser.parse(r.content).entries if e.get("link", "").startswith("http")] if r is not None and r.status_code == 200 else []
+    yasak = 0
+    for b in baglar:
+        h = urlparse(b).netloc
+        if h not in okunan:
+            rb = al(f"https://{h}/robots.txt")
+            okunan[h] = RobotFileParser()
+            okunan[h].parse(rb.text.splitlines() if rb is not None and rb.status_code == 200 else [])
+        yasak += not okunan[h].can_fetch("Google-Extended", b)
+    isaret = "  <-- 'tam' modunda ama yasak var" if yasak and mod == "tam" else ""
+    print(f"{ad:30} {mod:7} {len(baglar):5d} {yasak:11d}  {', '.join(h for h, _ in Counter(urlparse(b).netloc for b in baglar).most_common(2))}{isaret}")

@@ -186,7 +186,10 @@ def temettu_takvimi(url):
         return pd.DataFrame({"instrument_id": pd.Series(dtype="int64"), "ex_date": [], "pay_date": [], "fetched_on": []})
 
 
-def haber_akisi(url, saat=48, limit=300):
+HABER_LIMIT = 300                                                                                 # bir sayfa yuklemesinde okunan en cok haber (Neon veri cikisi icin sinirli)
+
+
+def haber_akisi(url, saat=48, limit=HABER_LIMIT):
     """Son `saat` saatin haberleri (en yeni once) + kaynak durumlari. Tablo yoksa (haber_izle.py hic calismadiysa) bos cerceveler."""
     try:
         d = _sorgu(url, "select url, source, lang, published, title, summary, title_tr, summary_tr, title_de, summary_de, title_en, summary_en from news_feed "

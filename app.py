@@ -1370,6 +1370,8 @@ def sayfa_news():
         st.info(t("news_none")); return
     goster = st.session_state.get("news_n", 60)
     st.caption(t("news_shown", n=min(goster, len(x)), total=len(x)))
+    if len(d) >= V.HABER_LIMIT:
+        st.caption(t("news_limit", n=V.HABER_LIMIT))
     yerel = {"tr": "Europe/Istanbul", "de": "Europe/Berlin", "en": "Europe/London"}[L]
     parcalar = []
     for _, r in x.head(goster).iterrows():
