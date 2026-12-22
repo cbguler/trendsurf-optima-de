@@ -8,7 +8,7 @@ ayri bir veri kaynagi eklemez: ECB kuru 1 EUR = `rate` XXX oldugundan fiyat = 1 
   * Kimlik: ID_TABAN + sira (sabit; Xetra kimlikleri ve kripto (2.000.000.000+) ile cakismaz). Tur 'FX', mnemonic 'USDEUR', ad 'USD/EUR',
     currency = 'EUR' (fiyat avro cinsindendir), isin = 'FX' + para + 'EUR' (benzersiz anahtar; gercek ISIN degildir).
   * Hacim yoktur (NULL): skor motoru hacim duzeltmesini 'YOK' sayar. Fiyat satiri yalniz ECB'nin yayimladigi gunler icindir (hafta sonu yok).
-  * Idempotent: ilk calismada saklama penceresindeki (10 yil) tum gecmis, sonrakilerde son kayitli gunden 10 gun geriden itibaren yazilir.
+  * Idempotent: ilk calismada saklama penceresindeki (saklama.py) tum gecmis, sonrakilerde son kayitli gunden 10 gun geriden itibaren yazilir.
 Mum (OHLC) verisi veritabanina YAZILMAZ; ekran secilen paritede Yahoo'dan EURUSD=X (Yahoo'nun standart cifti) ceker ve 1/x ile USD/EUR yonune cevirir.
 fx_yukle.py her ECB yuklemesinden sonra `yaz` cagirir."""
 import datetime as dt

@@ -1046,3 +1046,10 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - Uygulama: buyuk listeler 30 dakikada bir degil, veri degisince yeniden okunur. veri_surumu_denetle() 10 dakikada bir ~1 KB'lik sorguyla (scores, price_status, fx_rates) bakar; yeni veri varsa onbellekleri temizler, ust sinir 6 saat. Haber onbellegi 2 yerine 10 dakika.
 - KURAL: buyuk tabloyu satir satir cekme; toplama isini sunucuda yap ya da dizi olarak oku. Simulasyon/karar calismasindan once kota hesabi yap.
 - Grafigi Yorumla: bugunun yarim hacmi yerine tamamlanmis son gun kullanilir (TV'deki duzeltme tasindi).
+
+## 22.12.2026: Saklama suresi 5 yila indirildi (Bahri: "5 yila simdi gecelim")
+- saklama.SAKLAMA_YIL = 5. Onceki "karar calismasindan SONRA" siralamasi gereksizdi: calisma 2024-01'de baslar, 430 gun isinma ile en eski ihtiyaci Ekim 2022; kesim Aralik 2021.
+- BULUNAN SORUN VE COZUM: Optima skorundaki yas kademesi (260/520/780 islem gunu) `prices` satir sayisina bakiyordu. Silme sonrasi ince islem goren varliklar ve 2024 pencerelerindeki simulasyon gunleri yanlislikla "genc" sayilirdi. Yeni tablo `prices_silinen` (instrument_id, adet, ilk): silme ile AYNI islemde sayilir; skor_hesapla ve de_sim_veri kalan + silinen toplamini kullanir. test_saklama_db.py: silme oncesi/sonrasi butun skorlar birebir ayni.
+- Fiyat grafigi (yedek cizgi grafik) "Tumu (10 yil)" secenegi kaldirildi, en uzun donem 5 yil. EDGAR ve gun ici yukleyicileri de 5 yila uyar (silineni geri getirmesin). Simulasyon baslangic tarihi en erken kesim + 430 gun.
+- UYGULAMA: main'e birlesince 1 Ocak 2027 03:23 UTC'deki Aylik Temizlik kendiliginden siler; daha erken icin Actions > Aylik Temizlik > Run workflow, uygula=true. Dosya boyutu (Neon Storage ~910 MB) DUSMEZ; bosalan yer yeni verilerle dolar. Neon'da depolama siniri asilirsa yazmalar durur.
+- Neon kota donemi: konsol 22.12'de "9 gun sonra yenilenir" dedi (31 Aralik - 1 Ocak); yukaridaki 7 Ocak tahminleri GECERSIZ.

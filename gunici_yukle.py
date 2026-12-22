@@ -5,7 +5,7 @@ YALNIZ `prices_intraday` (ve kucuk `prices_intraday_durum`) tablosuna yazar; `pr
   * Kripto: Bitvavo gunluk mumlari (kripto_yukle.mumlari_cek, en fazla 1100 gun).
   * Doviz: gun ici veri YOK (ECB gunde bir referans kuru yayimlar); atlanir.
   * Devam edilebilir: `prices_intraday_durum`da kaydi olan enstruman atlanir (GUNICI_ZORLA=1 ile yeniden). Veritabani DB_ESIK_MB'ye ulasirsa durur.
-Ortam: NEON_DB_URL (zorunlu), GUNICI_KAYNAK = yahoo | bitvavo | hepsi (varsayilan hepsi), GUNICI_LIMIT = en fazla N enstruman (0 = hepsi), GUNICI_YIL = kac yil geriye (varsayilan 10)."""
+Ortam: NEON_DB_URL (zorunlu), GUNICI_KAYNAK = yahoo | bitvavo | hepsi (varsayilan hepsi), GUNICI_LIMIT = en fazla N enstruman (0 = hepsi), GUNICI_YIL = kac yil geriye (varsayilan 5)."""
 import datetime as dt
 import os
 import sys
@@ -19,7 +19,7 @@ from saklama import kesim_tarihi
 
 DB_ESIK_MB = float(os.environ.get("DB_ESIK_MB", "900"))
 PARCA = 60
-YIL = int(os.environ.get("GUNICI_YIL", "10") or 10)       # kac yil geriye (en fazla saklama penceresi); yer kisitliysa kucultun
+YIL = int(os.environ.get("GUNICI_YIL", "5") or 5)       # kac yil geriye (en fazla saklama penceresi); yer kisitliysa kucultun
 
 DURUM_SQL = """
 create table if not exists prices_intraday_durum (

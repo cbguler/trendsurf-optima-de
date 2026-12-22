@@ -13,6 +13,7 @@ import pandas as pd
 import psycopg2
 from psycopg2.extras import execute_values
 
+import saklama
 import skor_motoru as S
 
 PENCERE = 300
@@ -64,6 +65,8 @@ def veri_oku(cur, sinir=None):
     TURLER = {r[0]: r[1] for r in satir}
     cur.execute("select instrument_id, count(*) from prices group by 1")
     toplam = dict(cur.fetchall())
+    silinen = saklama.silinen_adet(cur)                    # 5 yil kuraliyla silinenler de enstrumanin yasina sayilir
+    toplam = {i: n + silinen.get(i, 0) for i, n in toplam.items()}
     cur.execute("select instrument_id, pe, pb from valuation_current where reliable")
     oran = {r[0]: (r[1], r[2]) for r in cur.fetchall()}
     cur.execute("""

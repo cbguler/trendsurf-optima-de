@@ -14,9 +14,9 @@ on:
         required: false
         default: "0"
       yil:
-        description: "Kac yil geriye (en fazla 10; yer icin kucultulebilir)"
+        description: "Kac yil geriye (en fazla 5; yer icin kucultulebilir)"
         required: false
-        default: "10"
+        default: "5"
 concurrency:
   group: gunici-yukle
   cancel-in-progress: false

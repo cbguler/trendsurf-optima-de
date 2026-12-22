@@ -34,6 +34,7 @@ import doviz_yukle as DV
 import de_portfoy as PF
 import de_kiyas as KI
 import de_sim_veri as SV
+import saklama
 import de_tespit as TS
 import de_kalip_ayar as KA
 
@@ -43,7 +44,7 @@ st.markdown(T.CSS_KENAR, unsafe_allow_html=True)
 
 SAYFALAR_TEMEL = ["home", "portfolio", "stocks", "funds", "metals", "crypto", "fx", "ipo", "news", "dividends", "settings"]
 HOVER_TARIH = {"tr": "%d.%m.%Y", "de": "%d.%m.%Y", "en": "%b %d, %Y"}
-DONEMLER = {"p_1m": 30, "p_3m": 90, "p_6m": 180, "p_1y": 365, "p_5y": 1825, "p_max": 3700}
+DONEMLER = {"p_1m": 30, "p_3m": 90, "p_6m": 180, "p_1y": 365, "p_5y": 1825}
 MUM_DONEMLER = {"p_1m": 30, "p_3m": 90, "p_6m": 180, "p_1y": 365, "p_5y": 1825}      # TV ile ayni secenekler; varsayilan 3 ay
 SINYALLER = ["AL", "TUT_IZLE", "SAT"]
 SINYAL_RENK = {"AL": "#0b6b2e", "TUT_IZLE": "#b8860b", "SAT": "#b71c1c"}
@@ -1702,7 +1703,8 @@ def sayfa_sim():
     _, en_yeni = c_opt_evren(URL)
     son = en_yeni or dt.date.today()
     c1, c2, c3 = st.columns(3)
-    bas = c1.date_input(t("sim_f_start"), value=son - dt.timedelta(days=182), max_value=son, key="sim_bas")
+    en_erken = saklama.kesim_tarihi(son) + dt.timedelta(days=SV.ISINMA_GUN)                         # saklanan veri + gosterge isinma suresi
+    bas = c1.date_input(t("sim_f_start"), value=son - dt.timedelta(days=182), min_value=en_erken, max_value=son, key="sim_bas")
     bit = c2.date_input(t("sim_f_end"), value=son, max_value=son, key="sim_bit")
     sermaye = c3.number_input(t("sim_f_capital"), min_value=100.0, max_value=10_000_000.0, value=1000.0, step=100.0, key="sim_ser")
     c4, c5, c6, c7 = st.columns([1.2, 1.2, 0.8, 1.2], vertical_alignment="bottom")      # dar kaydiricilar; Stopsuz kutusu stop yuzdesinin solunda, dort oge yan yana

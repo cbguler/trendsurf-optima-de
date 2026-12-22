@@ -12,11 +12,11 @@ def ok(k, ad):
 
 
 D = dt.date
-ok(S.kesim_tarihi(D(2026, 12, 10)) == D(2016, 12, 1), "10.12.2026: kesim 2016-12-01 (Ocak-Kasim 2016 silinir)")
-ok(S.kesim_tarihi(D(2027, 1, 1)) == D(2017, 1, 1), "01.01.2027: kesim 2017-01-01 (Aralik 2016 silinir)")
-ok(S.kesim_tarihi(D(2027, 2, 1)) == D(2017, 2, 1), "01.02.2027: kesim 2017-02-01 (Ocak 2017 silinir)")
+ok(S.kesim_tarihi(D(2026, 12, 10)) == D(2021, 12, 1), "10.12.2026: kesim 2021-12-01")
+ok(S.kesim_tarihi(D(2027, 1, 1)) == D(2022, 1, 1), "01.01.2027: kesim 2022-01-01 (Aralik 2021 silinir)")
+ok(S.kesim_tarihi(D(2027, 2, 1)) == D(2022, 2, 1), "01.02.2027: kesim 2022-02-01 (Ocak 2022 silinir)")
 ok(S.kesim_tarihi(D(2027, 2, 1)) == S.kesim_tarihi(D(2027, 2, 2)) == S.kesim_tarihi(D(2027, 2, 28)), "ayni ay icinde kesim ayni (gecikmeli calisma sonucu degistirmez)")
-ok(S.kesim_tarihi(D(2028, 2, 29)) == D(2018, 2, 1), "artik yil gunu sorun cikarmaz")
+ok(S.kesim_tarihi(D(2028, 2, 29)) == D(2023, 2, 1), "artik yil gunu sorun cikarmaz")
 # ardisik aylar: kesim her ay tam bir ay ilerler
 ok(all((S.kesim_tarihi(D(2027, m + 1, 1)) - S.kesim_tarihi(D(2027, m, 1))).days in (28, 29, 30, 31) for m in range(1, 12)), "kesim her ay tam bir ay ilerler")
 ok(T.guvenli_mi(100, 1000) and T.guvenli_mi(400, 1000) and not T.guvenli_mi(401, 1000), "guvenlik siniri %40")

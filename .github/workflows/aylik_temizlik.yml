@@ -1,5 +1,5 @@
 name: Aylik Temizlik
-# 10 yillik saklama kurali (saklama.py): her ayin 1'inde en eski ayi siler (10 yillik pencere, aylik takip). Elle calistirilirsa varsayilan RAPOR modudur (silmez); silmek icin uygula=true.
+# 5 yillik saklama kurali (saklama.py): her ayin 1'inde en eski ayi siler (5 yillik pencere, aylik takip). Elle calistirilirsa varsayilan RAPOR modudur (silmez); silmek icin uygula=true.
 # Dal tetiklemesi her zaman RAPOR modundadir. Zamanlanmis calisma yalniz main dalinda tetiklenir.
 on:
   schedule:

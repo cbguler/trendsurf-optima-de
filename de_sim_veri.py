@@ -14,6 +14,7 @@ import pandas as pd
 import de_gunici as GI
 import de_kategori as K
 import de_simulasyon as SM
+import saklama
 
 ISINMA_GUN = 430           # 300 islem gunu ~ 420 takvim gunu
 ON_CIRO = 2_000.0          # bugunku 20 gunluk ort. ciro (EUR) bunun altindaki varliklar yuklenmez (doviz haric)
@@ -76,6 +77,8 @@ def yukle(url, bas, bit, turler=None, on_ciro=ON_CIRO):
             return None, None, msci_iid, {"fiyat_satir": 0, "enstruman": 0, "on_ciro": on_ciro}
         cur.execute("select instrument_id, count(*) from prices where d < %s and instrument_id = any(%s) group by 1", (bas_yukle, ids))
         onceki = {int(i): int(n) for i, n in cur.fetchall()}
+        for i, n in saklama.silinen_adet(cur).items():      # saklama kuraliyla silinen eski gunler: yas kademesi degismesin
+            onceki[i] = onceki.get(i, 0) + n
         cur.execute("select instrument_id, d, numerator::float8, denominator::float8 from corporate_actions where kind = 'split' and d >= %s and instrument_id = any(%s)", (bas_yukle, ids))
         bolunme = [(int(a), b, c, d_) for a, b, c, d_ in cur.fetchall()]
         parcalar = fiyat_parcalari(conn, bas_yukle, bit, ids)

@@ -1,4 +1,4 @@
-"""Faz 1 - aylik temizlik: saklama.kesim_tarihi'nden eski satirlari siler (10 yillik pencere, her ayin 1'inde bir ay).
+"""Faz 1 - aylik temizlik: saklama.kesim_tarihi'nden eski satirlari siler (5 yillik pencere, her ayin 1'inde bir ay).
 Varsayilan RAPOR modudur (hicbir sey silmez, tablo basina silinecek satir sayisini yazdirir). Silmek icin ortam degiskeni UYGULA=1.
 Guvenlik: tek calismada toplam fiyat satirinin %40'indan fazlasi silinecekse durur (hata korumasi); bilincli ilk temizlik icin ZORLA=1.
 DELETE dosya boyutunu kuculmez; bos sayfalar sonraki eklemelerde yeniden kullanilir (VACUUM ile isaretlenir).
@@ -7,7 +7,7 @@ import datetime as dt
 import os
 import sys
 
-from saklama import kesim_tarihi
+from saklama import SILINEN_SQL, kesim_tarihi
 
 # (tablo, tarih sutunu): bir enstruman/sirket bazli zaman serisi tablolari
 TABLOLAR = [
@@ -60,13 +60,21 @@ def calistir(url, uygula, zorla, bugun=None):
     if not uygula:
         conn.close()
         return 0
+    cur.execute(SILINEN_SQL)
+    conn.commit()
     for tab, kol, toplam, silinecek, en_eski in plan:
         if not silinecek:
             continue
         silinen = 0
         for b, e in yil_araliklari(en_eski, kesim):
-            cur.execute(f"delete from {tab} where {kol} >= %s and {kol} < %s", (b, min(e, kesim)))
-            silinen += cur.rowcount
+            if tab == "prices":        # silme ve sayim ayni islemde: yarida kesilirse ikisi de geri alinir
+                cur.execute("with s as (delete from prices where d >= %s and d < %s returning instrument_id, d), "
+                            "y as (insert into prices_silinen select instrument_id, count(*), min(d) from s group by 1 on conflict (instrument_id) do update "
+                            "set adet = prices_silinen.adet + excluded.adet, ilk = least(prices_silinen.ilk, excluded.ilk)) select count(*) from s", (b, min(e, kesim)))
+                silinen += cur.fetchone()[0]
+            else:
+                cur.execute(f"delete from {tab} where {kol} >= %s and {kol} < %s", (b, min(e, kesim)))
+                silinen += cur.rowcount
             conn.commit()
         print(f"SILINDI {tab}: {silinen} satir")
     cur.execute("select to_regclass('prices_intraday') is not null")
