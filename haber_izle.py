@@ -1,5 +1,5 @@
 """Haber akisi: Almanya piyasasi icin ucretsiz RSS kaynaklarini okur, `news_feed` tablosuna yazar, baslik/ozeti ucretsiz cevirmenle TR/DE/EN'e cevirir.
-Ekran (SonDakika Haberleri sayfasi) yalniz OKUR. Turkiye uygulamasindaki haber_izleme.py'nin ilk katmani. Kalip suzgeci ve 'bekliyor' kuyrugu haber_kalip.py'dedir (Faz B, skora etkisiz); AI dogrulama ve onay/Optima Skor
+Ekran (SonDakika Haberleri sayfasi) yalniz OKUR. Turkiye uygulamasindaki haber_izleme.py'nin ilk katmani. Kalip suzgeci ve 'bekliyor' kuyrugu haber_kalip.py'dedir (Faz B, skora etkisiz); AI dogrulama ve 3 kaynak kurali haber_dogrula.py'dedir (Faz C2); onay/Optima Skor
 katmanlari sonraki adimlardir.
 
 Kurallar
@@ -185,7 +185,7 @@ def varsayilan_cevirici(kaynak, hedef):
     return ZincirCevirici(kaynak, hedef)
 
 
-def gemini_toplu(maddeler, hedef, api_key, istek=None):
+def gemini_toplu(maddeler, hedef, api_key, istek=None, butce=None):
     """Bir hedef dile TEK istekle toplu ceviri (Gemini ucretsiz kota; TV'deki anahtarla ayni). maddeler: [(url, baslik, ozet)] -> {url: (baslik, ozet)}.
     Her hata durumunda bos sozluk doner (cagiran tek tek cevirmene duser). Anahtar yalniz ortamdan gelir, yazdirilmaz."""
     import json
@@ -204,14 +204,18 @@ def gemini_toplu(maddeler, hedef, api_key, istek=None):
               "\n\nRULES: translate only, add no commentary and no information that is not in the text; keep proper names in their common form; keep titles short; "
               'leave "summary" empty ("") where no summary was given. Answer ONLY with JSON: {"t": {"1": {"title": "...", "summary": "..."}, "2": {...}}}')
     try:
-        r = istek("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        r = istek("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
                   headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
                   json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=60)
         if r.status_code != 200:
+            print(f"Gemini ceviri ({hedef}): HTTP {r.status_code}; bu turda yedek cevirmene gecildi")
+            if butce is not None:
+                butce.hata(f"HTTP {r.status_code}")
             return {}
         metin = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip().replace("```json", "").replace("```", "").strip()
         veri = json.loads(metin).get("t", {})
-    except Exception:
+    except Exception as e:
+        print(f"Gemini ceviri ({hedef}): {type(e).__name__}; bu parti yedek cevirmene dustu")
         return {}
     sonuc = {}
     for i, (u, _b, o) in enumerate(maddeler):
@@ -250,7 +254,7 @@ def kaynagi_oku(ad, url, dil, simdi, saklama_gun, mod="tam"):
     return "ok", maddeler, None
 
 
-def cevir_bekleyenler(cur, simdi, limit, cevirici_uret, gemini_anahtar=None, gemini_istek=None, haric_kaynaklar=()):
+def cevir_bekleyenler(cur, simdi, limit, cevirici_uret, gemini_anahtar=None, gemini_istek=None, haric_kaynaklar=(), butce=None):
     """Son 2 gunun, ceviri eksigi olan ve 3 kereden az denenen maddelerini (en yeni once, en cok `limit` tane) cevirir.
     Once (anahtar varsa) hedef dil basina toplu Gemini istegi (20'serli), eksik kalanlar tek tek ucretsiz cevirmen zinciriyle. (denenen madde, alinan baslik cevirisi) doner."""
     cur.execute("""select url, lang, title, summary from news_feed
@@ -265,8 +269,10 @@ def cevir_bekleyenler(cur, simdi, limit, cevirici_uret, gemini_anahtar=None, gem
         alinan = {}
         if gemini_anahtar:
             for i in range(0, len(eksik), 20):
+                if butce is not None and not butce.al():
+                    break
                 parca = [(u, b, o) for u, _d, b, o in eksik[i:i + 20]]
-                alinan.update(gemini_toplu(parca, hedef, gemini_anahtar, gemini_istek))
+                alinan.update(gemini_toplu(parca, hedef, gemini_anahtar, gemini_istek, butce))
         for u, dil, b, o in eksik:
             if u not in alinan:
                 bt, ot = cevir_madde(cevirici_uret, dil, b, o, [hedef]).get(hedef, (None, None))
@@ -328,6 +334,8 @@ def main():
         print(f"Kalip suzgeci (rapor, tohum kaliplari; hicbir sey yazilmaz): {len(derlenmis)} kalip, {len(tespitler)} eslesme")
         for satir in K.rapor_satirlari(tespitler, derlenmis):
             print(satir)
+        import haber_dogrula as D
+        D.rapor(tespitler, tum, {k["kalip_key"]: k["ad"] for k in K.TOHUM}, simdi, os.environ.get("GEMINI_API_KEY") or None)
         print("Rapor modu: hicbir sey yazilmadi.")
         return
     if not any(x[1] == "ok" for x in durumlar):
@@ -349,8 +357,13 @@ def main():
     kaynak_gecisi(cur)
     import haber_kalip as K
     K.guvenli_uygula(cur, tum, simdi)
+    import haber_dogrula as D
+    D.guvenli_dogrula(cur, simdi, os.environ.get("GEMINI_API_KEY") or None)                      # ceviriden ONCE: gunluk kotada oncelik dogrulamada
     cur.execute("delete from news_feed where published < %s", (simdi - dt.timedelta(days=saklama),))
-    adaylar, cevrilen = cevir_bekleyenler(cur, simdi, limit, varsayilan_cevirici, os.environ.get("GEMINI_API_KEY") or None, haric_kaynaklar=BASLIK_KAYNAKLARI)
+    cur.execute(D.SAYAC_SQL)                                                                      # dogrulama katmani hata vermis olsa da sayac tablosu bulunsun
+    butce = D.Butce(cur, "ceviri", D.CEVIRI_BUTCE, simdi)
+    adaylar, cevrilen = cevir_bekleyenler(cur, simdi, limit, varsayilan_cevirici, os.environ.get("GEMINI_API_KEY") or None, haric_kaynaklar=BASLIK_KAYNAKLARI, butce=butce)
+    print(f"Gemini ceviri butcesi: {butce.ozet()}")
     cur.execute("select count(*), count(*) filter (where title_tr is not null or lang = 'tr') from news_feed")
     toplam, trli = cur.fetchone()
     print(f"Yazildi. Tabloda {toplam} madde (Turkce baslikli {trli}); bu turda {adaylar} madde cevrilmeye denendi, {cevrilen} baslik cevirisi alindi.")
