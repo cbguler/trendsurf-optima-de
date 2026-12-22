@@ -12,6 +12,7 @@ Kurallar (Bahri, 22.12.2026)
 import datetime as dt
 import json
 import re
+import time
 
 from haber_kaynaklari import EN_AZ_KAYNAK, KAYNAKLAR, SAHIP, sayim_turu, yapay_zekaya_gidebilir
 
@@ -159,11 +160,19 @@ CEVAP_SEMASI = {
 }
 
 
-def gemini_json(metin, anahtar, istek=None):
-    """(cevap sozlugu veya None, hata metni veya None). Anahtar asla yazdirilmaz."""
+def gemini_json(metin, anahtar, istek=None, bekle=15):
+    """(cevap sozlugu veya None, hata metni veya None). Anahtar asla yazdirilmaz. Google tarafindaki gecici hatada (500/503) `bekle` saniye sonra BIR kez yeniden dener; 429'da denemez."""
     if istek is None:
         import requests
         istek = requests.post
+    for deneme in (1, 2):
+        cevap, hata = _gemini_tek(metin, anahtar, istek)
+        if hata not in ("HTTP 500", "HTTP 503") or deneme == 2:
+            return cevap, hata
+        time.sleep(bekle)
+
+
+def _gemini_tek(metin, anahtar, istek):
     try:
         r = istek(f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent", headers={"Content-Type": "application/json", "x-goog-api-key": anahtar},
                   json={"contents": [{"parts": [{"text": metin}]}], "generationConfig": {"temperature": 0, "responseMimeType": "application/json", "responseSchema": CEVAP_SEMASI, "maxOutputTokens": 8192}}, timeout=90)

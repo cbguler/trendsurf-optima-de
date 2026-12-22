@@ -67,6 +67,10 @@ def _patla(*a, **k): raise TimeoutError("anahtar-gizli")
 
 kontrol(D.gemini_json("x", "k", lambda *a, **k: Y(kod=429)) == (None, "HTTP 429") and D.gemini_json("x", "k", lambda *a, **k: Y(ham="[1"))[1].startswith("gecersiz")
         and D.gemini_json("x", "k", _patla) == (None, "TimeoutError"), "gemini: 429, bozuk JSON ve zaman asimi yakalanir")
+_sira = [Y(kod=503), Y({"items": []})]
+_hep = []
+kontrol(D.gemini_json("x", "k", lambda *a, **k: _sira.pop(0), 0) == ({"items": []}, None) and D.gemini_json("x", "k", lambda *a, **k: _hep.append(1) or Y(kod=503), 0) == (None, "HTTP 503") and len(_hep) == 2,
+        "gemini: 503'te bir kez yeniden denenir, ikinci 503'te birakilir")
 kontrol(D.gemini_json("x", "k", lambda *a, **k: Y(ham='```json\n{"items": []}\n```'))[0] == {"items": []}, "gemini: kod blogu icindeki JSON okunur")
 kontrol(D.kota_gunu(dt.datetime(2026, 12, 22, 7, 59, tzinfo=dt.timezone.utc)) == dt.date(2026, 12, 21) and D.kota_gunu(dt.datetime(2026, 12, 22, 8, 0, tzinfo=dt.timezone.utc)) == dt.date(2026, 12, 22), "kota gunu: Pasifik gece yarisi")
 kontrol(D.GUNLUK_BUTCE == 120 and not {"Bild", "Handelsblatt Finanzen", "Euronews"} & set(D._AI_KAYNAK) and "EZB Basin" in D._AI_KAYNAK, "butce 120; baslik kaynaklari yapay zekaya gitmez")
