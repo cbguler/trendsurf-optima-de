@@ -131,7 +131,7 @@ NEWS ITEMS:
 {h}
 
 For EACH item decide "match". Set match=true ONLY if ALL of these hold:
-1. The item reports a concrete, new event or official decision that really belongs to its category. Comment, analysis, interviews, explainers, documentaries, reminders of past events, profiles and company results are match=false.
+1. The item reports a concrete, new event or official decision that really belongs to its category. Comment, analysis, interviews, explainers, documentaries, reminders of past events, profiles and company results are match=false. A person's opinion, warning, forecast or demand is NOT an event, even if that person is important; an official decision or something that has actually happened is.
 2. The event is significant in scale, not routine.
 3. There is a direct and clear way in which it affects German or euro-area markets. "Something happened somewhere in the world" is not enough.
 The bar is high. When in doubt, match=false.
@@ -331,11 +331,11 @@ def guvenli_dogrula(cur, simdi, anahtar, istek=None):
     return o
 
 
-def rapor(tespitler, maddeler, kaliplar, simdi, anahtar, istek=None, cagri=2):
+def rapor(tespitler, maddeler, kaliplar, simdi, anahtar, istek=None, cagri=5, saat=168):
     """Veritabansiz deneme: canli tespitlerin en cok cagri*PARTI tanesini gercek yapay zekaya sorar, sonucu yazdirir. tespitler: haber_kalip.tara cikti; maddeler: ayni taramanin maddeleri."""
     ozet = {m[0]: (m[5], m[2]) for m in maddeler}
-    aday = [t for t in tespitler if t[2] in _AI_KAYNAK and simdi - t[5] <= dt.timedelta(hours=PENCERE_SAAT)]
-    print(f"Dogrulama denemesi: son {PENCERE_SAAT} saatte yapay zekaya gidebilir {len(aday)} tespit (toplam {len(tespitler)}); model {MODEL}")
+    aday = [t for t in tespitler if t[2] in _AI_KAYNAK and simdi - t[5] <= dt.timedelta(hours=saat)]
+    print(f"Dogrulama denemesi: son {saat} saatte yapay zekaya gidebilir {len(aday)} tespit (toplam {len(tespitler)}); model {MODEL}")
     if not anahtar:
         print("  GEMINI_API_KEY yok: deneme atlandi.")
         return
