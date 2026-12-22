@@ -142,9 +142,9 @@ For each matching item set "event":
 - the id of a KNOWN EVENT (for example "E12") if it reports the very same event (same actor, same action, same occasion) and has the same category;
 - otherwise a label "N1", "N2", ... Items in this list that report the very same event in the same category must share one label, also across languages. Different events must get different labels.
 For non-matching items set "event" to "".
-Set "reverse"=true if the event goes in the opposite sense of its category (for example a ceasefire in a conflict category, an upgrade in a downgrade category); otherwise false.
+Set "reverse"=true if the event goes in the opposite sense of its category (for example a ceasefire in a conflict category, an upgrade in a downgrade category, a trade agreement or lifted sanctions in a conflict category); otherwise false.
 
-"events" lists ONLY the new labels (N1, N2, ...), each exactly once: "id", "category", "label" (one short English line that names actor, action and date or occasion), "severity" ("low", "medium" or "high") and one neutral factual sentence each in "tr" (Turkish), "de" (German) and "en" (English), at most 220 characters. In Turkish write AMB for the ECB and Fed for the Federal Reserve.
+"events" lists ONLY the new labels (N1, N2, ...), each exactly once: "id", "category", "label" (one short English line that names actor, action and date or occasion), "severity" ("low", "medium" or "high") and one neutral factual sentence each in "tr" (Turkish), "de" (German) and "en" (English), at most 220 characters. Write each sentence entirely in its own language, without words left over from the source language (Turkish: "İran savaşı", not "İran-Krieg"). In Turkish write AMB for the ECB and Fed for the Federal Reserve.
 Use only facts that are in the items. Copy figures exactly as they appear and never add a number that is not there. Do not predict prices and do not give advice."""
 
 
