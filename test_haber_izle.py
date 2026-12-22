@@ -77,12 +77,13 @@ kontrol(H.gemini_toplu([("u", "T", "")], "tr", None) == {} and H.gemini_toplu([]
 # ---- kaynak listesi (dogrulanmis listeden) ----
 from haber_kaynaklari import KAYNAKLAR as _DOG, YASAK_ULKELER
 adlar = [k[0] for k in H.KAYNAKLAR]
-kontrol(len(H.KAYNAKLAR) == len(_DOG) - 3 == 42 and len(set(adlar)) == 42, f"kaynak listesi: dogrulanmis listeden BaFin disinda 42 kaynak, tekrar yok ({len(H.KAYNAKLAR)})")
-kontrol(not any(a.startswith("BaFin") for a in adlar) and "Zeit" not in adlar and "Investing.com DE" not in adlar, "kaynak listesi: BaFin kendi hattinda; Zeit ve Investing.com listede yok")
+kontrol(len(H.KAYNAKLAR) == len(_DOG) - 3 == 41 and len(set(adlar)) == 41, f"kaynak listesi: dogrulanmis listeden BaFin disinda 41 kaynak, tekrar yok ({len(H.KAYNAKLAR)})")
+kontrol(not any(a.startswith("BaFin") for a in adlar) and "Zeit" not in adlar and "MarketWatch" not in adlar and "Investing.com DE" not in adlar, "kaynak listesi: BaFin kendi hattinda; Zeit ve Investing.com listede yok")
 kontrol(all(k[3] in ("ozel", "kamu", "merkez", "kuresel") for k in H.KAYNAKLAR) and {k[3] for k in H.KAYNAKLAR} == {"ozel", "kamu", "merkez", "kuresel"}, "kaynak listesi: grup alani gecerli")
 kontrol(set(H.BASLIK_KAYNAKLARI) == {"FAZ Wirtschaft", "Welt Wirtschaft", "n-tv Wirtschaft", "Bild", "Le Figaro Economie", "Le Monde Economie", "Franceinfo Economie", "BFM Business", "CNBC Markets", "RTE Business",
-                                         "WDR Wirtschaft", "Der Standard Wirtschaft", "ORF News", "Euronews"},
-        f"kaynak listesi: 14 baslik-modu kaynagi ({sorted(H.BASLIK_KAYNAKLARI)})")
+                                         "WDR Wirtschaft", "Der Standard Wirtschaft", "ORF News", "Euronews",
+                                         "Handelsblatt Finanzen", "Tagesschau Wirtschaft", "DW Wirtschaft", "Sueddeutsche Wirtschaft", "BBC Business", "NPR Business", "Yle News"},
+        f"kaynak listesi: 21 baslik-modu kaynagi ({sorted(H.BASLIK_KAYNAKLARI)})")
 kontrol(all(k[4] in ("tam", "baslik") for k in H.KAYNAKLAR) and not any(_DOG_ulke in YASAK_ULKELER for _DOG_ulke in (k[3] for k in _DOG)), "kaynak listesi: mod gecerli; Yunanistan/Israil kokenli kaynak yok")
 kontrol(all(v in adlar for v in H.ESKI_AD.values()) and not set(H.KALDIRILAN) & set(adlar), "kaynak gecisi: eski ad eslemesinin hedefleri listede, kaldirilanlar listede degil")
 
@@ -167,20 +168,21 @@ else:
     kontrol(den0 == 1, "haric kaynak: bos liste hicbir kaynagi dislamaz (Bild simdi aday)")
     # kaynak gecisi
     cur.execute("delete from news_feed")
-    cur.execute("insert into news_source_status (source, last_try, last_ok, last_count) values ('Zeit', %s, %s, 1), ('Handelsblatt Finanzen', %s, %s, 1), ('Eskici', %s, %s, 1)", (simdi, simdi, simdi, simdi, simdi, simdi))
+    cur.execute("insert into news_source_status (source, last_try, last_ok, last_count) values ('Zeit', %s, %s, 1), ('EZB Basin', %s, %s, 1), ('Eskici', %s, %s, 1)", (simdi, simdi, simdi, simdi, simdi, simdi))
     execute_values(cur, "insert into news_feed (url, source, lang, published, fetched_at, title, summary, title_tr, summary_tr) values %s",
                    [("https://ex.de/z1", "Zeit", "de", simdi, simdi, "Zeit", "x", None, None),
-                    ("https://ex.de/hb", "Handelsblatt", "de", simdi, simdi, "HB", "x", "HB tr", "x tr"),
+                    ("https://ex.de/mw", "MarketWatch", "en", simdi, simdi, "MW", "x", None, None),
+                    ("https://ex.de/hb", "EZB", "de", simdi, simdi, "HB", "x", "HB tr", "x tr"),
                     ("https://ex.de/f1", "FAZ Wirtschaft", "de", simdi, simdi, "FAZ", "faz ozet", "FAZ tr", "faz ozet tr"),
                     ("https://ex.de/bd", "Bild", "de", simdi, simdi, "Bild", "bild ozet", None, None)])
     g = H.kaynak_gecisi(cur)
     cur.execute("select url, source, summary, title_tr from news_feed order by url")
     r = {x[0]: x[1:] for x in cur.fetchall()}
-    kontrol("https://ex.de/z1" not in r and r["https://ex.de/hb"] == ("Handelsblatt Finanzen", "x", "HB tr"), f"kaynak gecisi: Zeit silinir, eski ad yeni ada gecer, gecmis ve ceviri korunur ({r.get('https://ex.de/hb')})")
+    kontrol("https://ex.de/z1" not in r and "https://ex.de/mw" not in r and r["https://ex.de/hb"] == ("EZB Basin", "x", "HB tr"), f"kaynak gecisi: Zeit ve MarketWatch silinir, eski ad yeni ada gecer, gecmis ve ceviri korunur ({r.get('https://ex.de/hb')})")
     kontrol(r["https://ex.de/f1"] == ("FAZ Wirtschaft", "", None) and r["https://ex.de/bd"] == ("Bild", "", None), "kaynak gecisi: baslik modu satirlarinin ozet ve cevirisi temizlenir (daha once yapay zekaya gitmisse)")
     cur.execute("select source from news_source_status order by source")
-    kontrol(cur.fetchall() == [("Handelsblatt Finanzen",)], "kaynak gecisi: listede olmayan kaynak durum kayitlari silinir")
-    kontrol(g == (1, 1, 2), f"kaynak gecisi: (adi degisen, silinen, temizlenen) = (1, 1, 2) ({g})")
+    kontrol(cur.fetchall() == [("EZB Basin",)], "kaynak gecisi: listede olmayan kaynak durum kayitlari silinir")
+    kontrol(g == (1, 2, 2), f"kaynak gecisi: (adi degisen, silinen, temizlenen) = (1, 2, 2) ({g})")
     kontrol(H.kaynak_gecisi(cur) == (0, 0, 0), "kaynak gecisi: ikinci calistirma hicbir satiri etkilemez (idempotent)")
     cur.execute("drop schema haberlertest cascade")
 

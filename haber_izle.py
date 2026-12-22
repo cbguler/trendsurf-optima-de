@@ -43,8 +43,8 @@ BASLIK_KAYNAKLARI = [k[0] for k in KAYNAKLAR if k[4] == "baslik"]
 # Eski haber_izle listesindeki adlarin dogrulanmis listedeki karsiligi (bir kerelik gecis: eski satirlarin kaynak adi guncellenir, gecmis ve ceviriler korunur)
 ESKI_AD = {"Handelsblatt": "Handelsblatt Finanzen", "FAZ": "FAZ Wirtschaft", "Süddeutsche Zeitung": "Sueddeutsche Wirtschaft", "Spiegel": "Spiegel Wirtschaft",
            "Tagesschau (ARD)": "Tagesschau Wirtschaft", "EZB": "EZB Basin", "CNBC": "CNBC Markets"}
-# Dogrulanmis listede OLMAYANLAR: Zeit (robots.txt tum botlara yasak), Investing.com DE (listede yok); satirlari ve durum kayitlari silinir
-KALDIRILAN = ["Zeit", "Investing.com DE"]
+# Dogrulanmis listede OLMAYANLAR: Zeit (robots.txt tum botlara yasak), Investing.com DE (listede yok), MarketWatch (robots.txt tum botlara yasak, 22.12.2026); satirlari ve durum kayitlari silinir
+KALDIRILAN = ["Zeit", "Investing.com DE", "MarketWatch"]
 
 
 SEMA_SQL = """

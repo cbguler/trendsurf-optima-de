@@ -4,7 +4,7 @@ Alanlar: ad, url, dil, ulke, tur, mod.
   tur: 'gazete' | 'kamu_yayinci' | 'resmi' (duzenleyici/merkez bankasi)
   mod: 'tam'    -> baslik+ozet yapay zeka dogrulamasina girebilir (lisans/robots ile cakisma yoksa)
        'baslik' -> yalniz baslik ve baglanti gosterilir, yapay zekaya GONDERILMEZ (Bild: rsl.xml ai-input yasagi; Bahri karari 11.12.2026)
-Her kaynagin ai-input durumu kaynak_yoklama4.py ile ayrica denetlenir; 'tam' kaynak orada yasak cikarsa 'baslik'a indirilir."""
+Her kaynagin ai-input durumu kaynak_yoklama4.py ile ayrica denetlenir; 'tam' kaynak orada yasak cikarsa 'baslik'a indirilir. Olcu HABERIN alan adidir, RSS'inki degil (22.12.2026: 7 kaynak bu yuzden indirildi)."""
 
 KAYNAKLAR = [
     # --- Almanya, resmi (SPK/TCMB karsiligi)
@@ -19,11 +19,11 @@ KAYNAKLAR = [
     ("Bank of England", "https://www.bankofengland.co.uk/rss/news", "en", "GB", "resmi", "tam"),
     ("BIS Basin", "https://www.bis.org/doclist/all_pressrels.rss", "en", "INT", "resmi", "tam"),
     # --- Almanya, basin
-    ("Handelsblatt Finanzen", "https://feeds.cms.handelsblatt.com/finanzen", "de", "DE", "gazete", "tam"),
-    ("Tagesschau Wirtschaft", "https://www.tagesschau.de/wirtschaft/index~rss2.xml", "de", "DE", "kamu_yayinci", "tam"),
-    ("DW Wirtschaft", "https://rss.dw.com/xml/rss-de-eco", "de", "DE", "kamu_yayinci", "tam"),
+    ("Handelsblatt Finanzen", "https://feeds.cms.handelsblatt.com/finanzen", "de", "DE", "gazete", "baslik"),
+    ("Tagesschau Wirtschaft", "https://www.tagesschau.de/wirtschaft/index~rss2.xml", "de", "DE", "kamu_yayinci", "baslik"),
+    ("DW Wirtschaft", "https://rss.dw.com/xml/rss-de-eco", "de", "DE", "kamu_yayinci", "baslik"),
     ("FAZ Wirtschaft", "https://www.faz.net/rss/aktuell/wirtschaft/", "de", "DE", "gazete", "baslik"),
-    ("Sueddeutsche Wirtschaft", "https://rss.sueddeutsche.de/rss/Wirtschaft", "de", "DE", "gazete", "tam"),
+    ("Sueddeutsche Wirtschaft", "https://rss.sueddeutsche.de/rss/Wirtschaft", "de", "DE", "gazete", "baslik"),
     ("Spiegel Wirtschaft", "https://www.spiegel.de/wirtschaft/index.rss", "de", "DE", "gazete", "tam"),
     ("Welt Wirtschaft", "https://www.welt.de/feeds/section/wirtschaft.rss", "de", "DE", "gazete", "baslik"),
     ("n-tv Wirtschaft", "https://www.n-tv.de/wirtschaft/rss", "de", "DE", "gazete", "baslik"),
@@ -47,19 +47,18 @@ KAYNAKLAR = [
     ("Franceinfo Economie", "https://www.francetvinfo.fr/economie.rss", "fr", "FR", "kamu_yayinci", "baslik"),
     ("BFM Business", "https://www.bfmtv.com/rss/economie/", "fr", "FR", "gazete", "baslik"),
     # --- Ingiltere
-    ("BBC Business", "https://feeds.bbci.co.uk/news/business/rss.xml", "en", "GB", "kamu_yayinci", "tam"),
+    ("BBC Business", "https://feeds.bbci.co.uk/news/business/rss.xml", "en", "GB", "kamu_yayinci", "baslik"),
     ("Sky News Business", "https://feeds.skynews.com/feeds/rss/business.xml", "en", "GB", "gazete", "tam"),
     ("Guardian Business", "https://www.theguardian.com/uk/business/rss", "en", "GB", "gazete", "tam"),
     # --- ABD
-    ("NPR Business", "https://feeds.npr.org/1006/rss.xml", "en", "US", "kamu_yayinci", "tam"),
+    ("NPR Business", "https://feeds.npr.org/1006/rss.xml", "en", "US", "kamu_yayinci", "baslik"),
     ("CNBC Markets", "https://www.cnbc.com/id/10000664/device/rss/rss.html", "en", "US", "gazete", "baslik"),
-    ("MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories", "en", "US", "gazete", "tam"),
     # --- Diger Avrupa
     ("Euronews", "https://www.euronews.com/rss", "en", "EU", "gazete", "baslik"),
     ("Rapporteur", "https://www.rapporteur.com/feed/", "en", "EU", "gazete", "tam"),          # eski adi Euractiv (29.09.2026'da degisti)
     ("Irish Times Business", "https://www.irishtimes.com/arc/outboundfeeds/feed-business/?outputType=xml", "en", "IE", "gazete", "tam"),
     ("RTE Business", "https://www.rte.ie/feeds/rss/?index=/news/business/", "en", "IE", "kamu_yayinci", "baslik"),
-    ("Yle News", "https://feeds.yle.fi/uutiset/v1/recent.rss?publisherIds=YLE_NEWS", "en", "FI", "kamu_yayinci", "tam"),
+    ("Yle News", "https://feeds.yle.fi/uutiset/v1/recent.rss?publisherIds=YLE_NEWS", "en", "FI", "kamu_yayinci", "baslik"),
 ]
 
 # Listeye ALINMAYANLAR (11.12.2026 canli test): Zeit (robots tum botlara yasak), Les Echos/France 24/finanzen.net (403), CBC (zaman asimi),
@@ -67,7 +66,7 @@ KAYNAKLAR = [
 DISLANAN = {
     "Zeit Wirtschaft": "robots.txt tum botlara yasak",
     "Les Echos": "HTTP 403", "France 24": "HTTP 403", "finanzen.net": "HTTP 403",
-    "CBC Business": "zaman asimi", "Yahoo Finance": "adres 404",
+    "MarketWatch": "robots.txt tum botlara yasak (22.12.2026)", "CBC Business": "zaman asimi", "Yahoo Finance": "adres 404",
 }
 
 YASAK_ULKELER = {"GR", "IL"}
