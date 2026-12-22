@@ -23,6 +23,12 @@ h1{font-size:26px!important;} h2{font-size:20px!important;} h3{font-size:16px!im
 [data-tag] path{stroke:#fff!important;}
 .demo-banner{background:#8a5e00;color:#fff;padding:6px 12px;border-radius:6px;font-weight:700;margin-bottom:10px;}
 .demo-banner *{color:#fff!important;}
+[class*="st-key-ciz_kutular_"]{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));grid-auto-rows:1fr;gap:8px!important;}
+@media (max-width:640px){[class*="st-key-ciz_kutular_"]{grid-template-columns:1fr 1fr;}}
+[class*="st-key-ciz_kutular_"]>div,[class*="st-key-ciz_kutular_"]>div>div,[class*="st-key-ciz_kutular_"] [data-testid="stCheckbox"]{width:100%!important;height:100%;}
+[class*="st-key-ciz_kutular_"] [data-testid="stCheckbox"] label{width:100%;height:100%;min-height:46px;box-sizing:border-box;display:flex;align-items:center;margin:0;padding:6px 12px;background:#fff;border:1px solid #c8d6e8;border-radius:6px;cursor:pointer;}
+[class*="st-key-ciz_kutular_"] [data-testid="stCheckbox"] label:hover{border-color:#1b2a4a;}
+[class*="st-key-ciz_kutular_"] [data-testid="stCheckbox"] label:has(input:checked){background:#e3ecfa;border-color:#1b2a4a;}
 </style>"""
 
 RENK_CIZGI = "#2c3e6b"

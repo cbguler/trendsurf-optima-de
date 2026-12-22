@@ -769,6 +769,26 @@ ok(all(I.t(k, d) for k in ["ycol_" + x for x in _O.STRATEJILER if x != "trend_ri
 ok("strat_score" not in src and "strateji_puani" not in src and all(I.t(k, d) for k in ("strat_olcek_puan", "strat_olcek_pay", "strat_olcek_esit", "strat_olcek_note") for d in ("tr", "de", "en")), "sol menu: olcek aciklamasi 3 dilde, simulasyon puani yok")
 ok("GYN.hesapla(" in src and "GMT.bolum(" in src and "CZM.izler(" in src and "cizim=lambda a: yorum_cizimi(" in src, "Grafigi Yorumla: belgedeki grafik yontemleri yazilir ve grafige cizilir")
 
+ok("st.multiselect(t(\"ciz_sec\")" not in src and "def cizim_secimi" in src and all(I.t(k, d) for k in ("ciz_sec", "ciz_hepsi", "ciz_temizle", "ciz_yok") for d in ("tr", "de", "en")), "cizim secimi: onay kutulu dugmeler, metinler 3 dilde")
+_kod = """
+import re, streamlit as st
+import de_grafik_cizim as CZM, de_i18n as I
+L = "tr"
+t = lambda k, **kw: I.t(k, L, **kw)
+_s = open("app.py", encoding="utf-8").read()
+exec(_s[_s.index("def cizim_secimi("):_s.index("def yorum_blogu(")], globals())
+cizim_secimi("x", 1)
+"""
+_a = AppTest.from_string(_kod, default_timeout=30).run()
+_sec = lambda: list(_a.session_state["_ciz_sec"])
+ok(not _a.exception and len(_a.checkbox) == 15 and [c.value for c in _a.checkbox].count(True) == 4, "cizim secimi: 15 kutu, baslangicta 4'u secili")
+_a.checkbox(key="czk_gann_x_1").check().run()
+ok("gann" in _sec() and len(_sec()) == 5, "cizim secimi: kutu isaretlenince yontem eklenir")
+_a.button(key="czt_x_1").click().run()
+_bos = _sec() == [] and not any(c.value for c in _a.checkbox)
+_a.button(key="czh_x_1").click().run()
+ok(_bos and len(_sec()) == 15 and all(c.value for c in _a.checkbox), "cizim secimi: Temizle ve Tumunu sec")
+
 # Ana sayfa onerisi: Sinyal'in solundaki sutun secili yontemin sutunu (varsayilan Maks. Sharpe %), Agirlik % sutunu ayri yok
 at = AppTest.from_file("app.py", default_timeout=90)
 at.run()

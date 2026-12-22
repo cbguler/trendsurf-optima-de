@@ -586,7 +586,7 @@ def yorum_cizimi(df, anahtar, iid, aralik=None, gun=None):
     """Grafigi Yorumla aciksa secili yontemlerin grafik izleri; kapaliysa bos (grafik sade kalir)."""
     if not st.session_state.get(f"yorum_ac_{anahtar}_{iid}"):
         return []
-    secim = st.session_state.get(f"ciz_{anahtar}_{iid}", st.session_state.get("_ciz_sec", list(CZM.VARSAYILAN)))
+    secim = st.session_state.get("_ciz_sec", list(CZM.VARSAYILAN))
     f, sayi, _o = yorum_bicim(anahtar)
     try:
         tum, _d, _g, s = yorum_hesap(df, aralik, gun)
@@ -598,16 +598,29 @@ def yorum_cizimi(df, anahtar, iid, aralik=None, gun=None):
         return []
 
 
+def cizim_secimi(anahtar, iid):
+    """Cizilecek yontemler: esit boyutlu, onay kutulu dugmeler (de_tema: ciz_kutular). Secim _ciz_sec'te tutulur (grafik dugmelerden ONCE cizildigi icin on_change / on_click ile guncellenir) ve diger varliklarda da gecerlidir."""
+    kutu = lambda k: f"czk_{k}_{anahtar}_{iid}"
+    ayarla = lambda liste: st.session_state.update(_ciz_sec=list(liste))
+    secim = st.session_state.setdefault("_ciz_sec", list(CZM.VARSAYILAN))
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.markdown(f"**{t('ciz_sec')}**", width="content")
+        st.button(t("ciz_hepsi"), key=f"czh_{anahtar}_{iid}", on_click=ayarla, args=(CZM.YONTEMLER,))
+        st.button(t("ciz_temizle"), key=f"czt_{anahtar}_{iid}", on_click=ayarla, args=((),))
+    with st.container(key=f"ciz_kutular_{anahtar}"):
+        for k in CZM.YONTEMLER:
+            st.session_state[kutu(k)] = k in secim
+            st.checkbox(CZM.ad(k, L), key=kutu(k), on_change=lambda: ayarla(k_ for k_ in CZM.YONTEMLER if st.session_state.get(kutu(k_))))
+    return secim
+
+
 def yorum_blogu(df, ad, para, anahtar, iid, aralik=None, gun=None):
     """'Grafigi Yorumla' dugmesi (ac/kapa) ve cizim secimi. Gorunen araligi (kullanici yakinlastirdiysa) ya da secili donemi analiz eder; kurala dayali, yapay zeka yok."""
-    k_ac, k_ciz = f"yorum_ac_{anahtar}_{iid}", f"ciz_{anahtar}_{iid}"
+    k_ac = f"yorum_ac_{anahtar}_{iid}"
     # on_click: durum, grafik cizilmeden ONCE degisir; boylece cizimler ayni calismada grafige girer
     st.button(t("yorum_btn"), key=f"yorum_btn_{anahtar}_{iid}", on_click=lambda: st.session_state.update({k_ac: not st.session_state.get(k_ac, False)}))
     if st.session_state.get(k_ac):
-        if k_ciz not in st.session_state:
-            st.session_state[k_ciz] = list(st.session_state.get("_ciz_sec", CZM.VARSAYILAN))
-        secim = st.multiselect(t("ciz_sec"), list(CZM.YONTEMLER), format_func=lambda k: CZM.ad(k, L), placeholder=t("ciz_bos"), key=k_ciz)
-        st.session_state["_ciz_sec"] = list(secim)                     # secim diger varliklarda da gecerli
+        secim = cizim_secimi(anahtar, iid)
         bos = [k for k in st.session_state.get("_ciz_bos", []) if k in secim]
         if bos:
             st.caption(t("ciz_yok", l=", ".join(CZM.ad(k, L) for k in bos)))
@@ -702,7 +715,7 @@ def mum_paneli(iid, para, anahtar, ad=None, yahoo=None, ters=False):
     fig.update_yaxes(automargin=True)
     fig.update_xaxes(hoverformat=HOVER_TARIH.get(L, "%d.%m.%Y"))
     fig.update_layout(height=380 + 130 * (len(paneller) - 1), margin=dict(l=10, r=10, t=10, b=10), xaxis_rangeslider_visible=False, hovermode="x unified", hoverlabel=dict(namelength=-1),
-                      paper_bgcolor="#f0f4f8", plot_bgcolor="#ffffff", legend=dict(orientation="h", y=1.04))
+                      paper_bgcolor="#f0f4f8", plot_bgcolor="#ffffff", legend=dict(orientation="h", yanchor="bottom", y=1.01))      # alttan bagli: satir artinca grafigin ustunu ortmez
     aralik = MUM.goster(fig, MUM_DONEMLER[secim], 380 + 130 * (len(paneller) - 1), "mum_" + anahtar, L, t("zoom_days"), t("zoom_on"), t("zoom_off"),
                         cizim=lambda a: yorum_cizimi(ohlc, anahtar, iid, a, MUM_DONEMLER[secim]))
     st.caption(f"{t('ccy_price', c=para)}  |  {t('candle_src_crypto') if pazar else t('candle_src')}")
@@ -739,7 +752,7 @@ def fiyat_grafigi(iid, para, anahtar, ad=None):
         pay = (float(k_.max()) - float(k_.min())) * 0.2 or None
         if pay:                                                     # uzaktaki seviyeler fiyat cizgisini ezmesin (mum grafigiyle ayni sinir)
             fig.update_yaxes(range=[float(k_.min()) - pay, float(k_.max()) + pay], row=1, col=1)
-        fig.update_layout(showlegend=True, legend=dict(orientation="h", y=1.08))
+        fig.update_layout(showlegend=True, legend=dict(orientation="h", yanchor="bottom", y=1.01))
     st.plotly_chart(fig, width="stretch", key="fig_" + anahtar)
     st.caption(t("ccy_price", c=para))
     yorum_blogu(g, ad, para, anahtar, iid)
