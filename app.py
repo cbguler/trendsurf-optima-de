@@ -2135,13 +2135,25 @@ def kiyas_cizgi_grafigi(seriler, ad, renk, desen, ek_metin, kalin, key):
         fig.add_trace(go.Scatter(x=s_.index, y=s_.values, mode="lines", name=ad(k), text=metin,
                                  line=dict(width=4 if k in kalin else 2.5, color=renk[k], dash=desen[k]),
                                  hovertemplate="<b>" + ad(k) + "</b>: %{y:.2f}%<br>%{x|%d.%m.%Y}%{text}<extra></extra>"))
-        fig.add_annotation(x=s_.index[-1], y=_etiket[k], text=" " + ad(k), showarrow=False, xanchor="left", font=dict(size=11, color=renk[k]))
+        fig.add_annotation(x=s_.index[-1], y=_etiket[k], text=f" {ad(k)} {_son[k]:+.2f}%".replace(".", "." if L == "en" else ","), showarrow=False, xanchor="left",
+                           bgcolor="rgba(255,255,255,0.9)", borderpad=0, font=dict(size=11, color=renk[k]))      # deger etikette: kucuk degerler (aylik enflasyon) genis olcekte 0 gibi gorunur; beyaz zemin sifir cizgisini etiketten ayirir
     fig.add_hline(y=0, line_width=1, line_color="rgba(120,120,120,0.4)")
-    fig.update_layout(template="plotly_white", height=440, margin=dict(l=10, r=150, t=10, b=10), hovermode="closest",
+    fig.update_layout(template="plotly_white", height=440, margin=dict(l=10, r=185, t=10, b=10), hovermode="closest",
                       legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                       yaxis=dict(title=t("kk_axis"), ticksuffix="%", gridcolor="rgba(120,120,120,0.15)", zeroline=False), xaxis=dict(gridcolor="rgba(120,120,120,0.08)"),
                       plot_bgcolor="white", paper_bgcolor="white", font=dict(size=13), separators=",." if L != "en" else ".,")
     st.plotly_chart(fig, width="stretch", key=key)
+
+
+def enflasyon_olcek_notu(seriler, en):
+    """Aylik enflasyon, oynak varliklarin olceginde duz ve 0 gibi gorunur: gercek aylik ve yillik degeri yaz. Olcek darsa (cizgi zaten okunuyorsa) not yok."""
+    e = seriler.get("enflasyon")
+    e = e.dropna() if e is not None else None
+    if not en or e is None or e.empty:
+        return
+    v = [x for s_ in seriler.values() for x in s_.dropna().values]
+    if max(v) - min(v) > 10 * max(abs(float(e.iloc[-1])), 0.01):
+        st.caption(t("kk_infl_scale", aylik=n(float(e.iloc[-1])), oran=n(en["oran"])))
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -2191,6 +2203,7 @@ def pf_kiyas(uid):
         sev, birim, ond = r["seviye"].get(k, (None, "", 2))
         return [(" | " + I.sayi(float(sev.get(x)), ond, L) + " " + birim) if sev is not None and sev.get(x) == sev.get(x) else "" for x in idx]
     kiyas_cizgi_grafigi(r["seriler"], ad, KK_RENK, KK_DESEN, _sev_metin, ("portfoy", "enflasyon"), "fig_kiyas")
+    enflasyon_olcek_notu(r["seriler"], r["enflasyon"])
     _bugun = pd.Timestamp(dt.date.today())
     _parca = []
     for k, s_ in r["seriler"].items():
@@ -2214,7 +2227,7 @@ def pf_kiyas(uid):
             if en["varsayim_basi"] <= r["baslangic"]:
                 st.caption(t("ek_assump_all", oran=n(en["oran"])))
             else:
-                st.caption(t("ek_assump_part", basi=dtm(en["varsayim_basi"]), oran=n(en["oran"])))
+                st.caption(t("ek_assump_part", son=en["son_kayit"].strftime("%m.%Y"), oran=n(en["oran"])))
     aylik = KI.aylik_degisim(r["seriler"])
     if not aylik.empty:
         with st.expander(t("kk_monthly")):
@@ -2284,6 +2297,7 @@ def pf_pozisyon_kiyas(uid):
         alis = "<br>" + t("pk_buy", liste=", ".join(dtm(x) for x in r["alislar"][k]))
         return [(" | " + I.sayi(float(sev.get(x)), 2, L) + " EUR" if sev.get(x) == sev.get(x) else "") + alis for x in idx]
     kiyas_cizgi_grafigi(r["seriler"], lambda k: etiket[k], renk, desen, _metin, ("enflasyon",), "fig_pozisyon_kiyas")
+    enflasyon_olcek_notu(r["seriler"], r["enflasyon"])
     _bugun = pd.Timestamp(dt.date.today())
     _parca = []
     for k, s_ in r["seriler"].items():
@@ -2296,7 +2310,7 @@ def pf_pozisyon_kiyas(uid):
         if en["varsayim_basi"] <= r["baslangic"]:
             st.caption(t("ek_assump_all", oran=n(en["oran"])))
         else:
-            st.caption(t("ek_assump_part", basi=dtm(en["varsayim_basi"]), oran=n(en["oran"])))
+            st.caption(t("ek_assump_part", son=en["son_kayit"].strftime("%m.%Y"), oran=n(en["oran"])))
     aylik = KI.aylik_degisim(r["seriler"])
     if not aylik.empty:
         with st.expander(t("kk_monthly")):

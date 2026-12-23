@@ -1085,3 +1085,7 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - COZUM (4 klasik yontem: Maks. Sharpe, Risk Paritesi, Min. Varyans, Esit Agirlik): artan parayla once payi >= %1 (PAY_ALT) olup adede yetmeyenlerden BIRER adet alinir (payi bir adede en yakin olan once), sonra listedekilere birer adet eklenir; ekleme tavani (AGIRLIK_TAVAN) asamaz, gerekirse nakit kalir. "%" sutunu yontemin hedef payidir, gercek pay tutardan gorulur.
 - Listenin altinda gercek neden yazar: kac adaya pay cikmadi / kacinin payi yetmedi / kac yer icin aday yok (eksik_neden; toplami istenen - verilen). Sayi zorla tamamlanmaz. Trend-Risk ve skor yontemleri ile simulasyon DEGISMEDI. TV'de Maks. Sharpe yontemi yok.
 - Test: test_de_optimizasyon 114.
+
+## 23.12.2026: Kiyas grafiklerinde enflasyon "0" gorunuyordu (Bahri)
+- Veri ve hesap DOGRU: grafik bir aylik degisimi gosterir, aylik enflasyon %0,22 (yillik %2,71; HICP Kasim 2026'ya kadar gercek). BTC -%40 oynayinca cizgi sifira yapisiyor, etiketin ustunden de sifir cizgisi geciyordu.
+- Cizgi ucu etiketlerine deger eklendi (iki grafikte, tum cizgiler), etiket zemini beyaz; olcek genisse grafigin altina aylik/yillik enflasyon notu (enflasyon_olcek_notu). "02.11.2026 tarihine kadar gercek" yerine "11.2026 ayina kadar".
