@@ -1063,3 +1063,8 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - Adi gecen haberler: news_feed basliklarinda sirket adi (ad_kaliplari; Xetra kisaltmalari, siradan sozcuk listesi). Suzgec SQL'de calisir, Neon'dan yalniz eslesen basliklar cikar.
 - Yonetici islemi bildirim esigi dogrulandi: 01.01.2026'dan beri 50.000 EUR.
 - Testler: test_de_uyari 27, test_sirket_bildirim 10. Canli deneme (veritabanisiz): SEC 5 sirket ve BaFin 44 duyuru okundu. Gercek veritabaninda ilk kosu birlestirmeden sonraki saat basinda.
+
+## 23.12.2026: Mum grafiginde 18 ve 21 Aralik boslugu; depo herkese acildi
+- Bahri: "bazi fonlarin 17-22 Aralik arasi verileri yok". NEDEN: Yahoo'nun gunluk mumlari Xetra ETF/ETC/ETN'lerinin cogunda 18.12 ve 21.12 icin BOS (null) geliyor (77 fonluk orneklem: 18.12'de 68'i, 21.12'de 40'i; hisselerde yok). Veritabaninda kapanislar VAR (ayni aksam yuklenmisti), skor etkilenmedi; yalniz anlik cekilen grafik bosluklu.
+- COZUM (yahoo_ohlc.py): bos gun varsa Yahoo'nun saatlik verisinden gunluk mum kurulur (saatlikten), kapanis ve hacim veritabanindan oturtulur (kapanis_oturt); grafigin altinda hangi gunler oldugu yazar. Saatlik verisi de olmayan gun DOLDURULMAZ. Dogruluk (489 enstruman-gun, gercek gunluk mumla): acilis %98,8, en yuksek %78,5, en dusuk %70,6 birebir; saatlik kapanis muzayedeyi icermedigi icin medyan %0,28 farkli, bu yuzden veritabani kapanisi onceliklidir. Test: test_yahoo_ohlc 8.
+- 23.12.2026'da depo HERKESE ACILDI (Bahri karari; GitHub Actions 2.000 dk/ay siniri doluyordu, acik depoda sinir yok). KURAL: kod, notlar ve ISLEM GUNLUKLERI herkese gorunur; kisisel bilgi, e-posta, kullanici/portfoy satiri ve baglanti dizesi yazdirilmaz.

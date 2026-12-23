@@ -267,6 +267,15 @@ def sembol(url, instrument_id):
     return None if d.empty else d.iloc[0, 0]
 
 
+def kapanis_gunleri(url, instrument_id, gunler):
+    """Belirli gunlerin kayitli kapanis ve hacmi {gun: (kapanis, hacim)}; okunamazsa bos."""
+    try:
+        d = _sorgu(url, "select d, close, volume from prices where instrument_id = %s and d = any(%s)", (int(instrument_id), list(gunler)))
+        return {r.d: (r.close, None if pd.isna(r.volume) else r.volume) for r in d.itertuples()}
+    except Exception:
+        return {}
+
+
 def fiyat_gecmisi(url, instrument_id, gun):
     bas = dt.date.today() - dt.timedelta(days=gun)
     return _sorgu(url, FIYAT_SQL, (int(instrument_id), bas))

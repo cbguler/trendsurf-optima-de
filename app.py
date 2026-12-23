@@ -118,6 +118,10 @@ def c_ohlc(sembol):
     return d
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def c_kapanis_gunleri(u, iid, gunler): return V.kapanis_gunleri(u, iid, gunler)
+
+
 @st.cache_data(ttl=600, show_spinner=False)
 def c_surum(u): return V.veri_surumu(u)
 @st.cache_resource(show_spinner=False)
@@ -694,6 +698,8 @@ def mum_paneli(iid, para, anahtar, ad=None, yahoo=None, ters=False):
                 ohlc = c_ohlc(sem)
             except Exception:
                 ohlc = None
+            if ohlc is not None and "saatlik" in ohlc and ohlc["saatlik"].any():        # Yahoo'nun gunluk mumu bos gelen gunler: kapanis veritabanindaki resmi degerdir
+                ohlc = YO.kapanis_oturt(ohlc, c_kapanis_gunleri(URL, int(iid), tuple(ohlc.loc[ohlc["saatlik"], "d"])))
     if ohlc is None:
         st.info(t("candle_fallback"))
         fiyat_grafigi(iid, para, anahtar, ad)
@@ -752,6 +758,8 @@ def mum_paneli(iid, para, anahtar, ad=None, yahoo=None, ters=False):
     aralik = MUM.goster(fig, MUM_DONEMLER[secim], 380 + 130 * (len(paneller) - 1), "mum_" + anahtar, L, t("zoom_days"), t("zoom_on"), t("zoom_off"),
                         cizim=lambda a: yorum_cizimi(ohlc, anahtar, iid, a, MUM_DONEMLER[secim]))
     st.caption(f"{t('ccy_price', c=para)}  |  {t('candle_src_crypto') if pazar else t('candle_src')}")
+    if "saatlik" in ohlc and ohlc["saatlik"].any():
+        st.caption(t("candle_hourly", l=", ".join(dtm(d_) for d_ in ohlc.loc[ohlc["saatlik"], "d"])))
     yorum_blogu(ohlc, ad, para, anahtar, iid, aralik, MUM_DONEMLER[secim])
 
 
