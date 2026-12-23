@@ -434,7 +434,8 @@ def agirliklar(yontem, getiri, mu):
     sinirlar = [(0.0, tavan)] * n
     kisit = [{"type": "eq", "fun": lambda w: w.sum() - 1.0}]
     if yontem == "min_varyans":
-        r = minimize(lambda w: w @ cov @ w, w0, method="SLSQP", bounds=sinirlar, constraints=kisit, options={"maxiter": 200})
+        olcek = 1.0 / max(float(np.median(np.diag(cov))), 1e-12)      # hedef ~1 olceginde: sakin varliklarda (tahvil, para piyasasi) varyans cok kucuk oldugu icin cozucu ilk adimda (esit agirlikta) duruyordu
+        r = minimize(lambda w: (w @ cov @ w) * olcek, w0, method="SLSQP", bounds=sinirlar, constraints=kisit, options={"maxiter": 200})
     else:   # maks_sharpe
         r = minimize(lambda w: -(mu @ w) / math.sqrt(max(w @ cov @ w, 1e-12)), w0, method="SLSQP", bounds=sinirlar, constraints=kisit, options={"maxiter": 200})
     return _sinirla(r.x if r.success else w0, tavan)

@@ -1089,3 +1089,8 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 ## 23.12.2026: Kiyas grafiklerinde enflasyon "0" gorunuyordu (Bahri)
 - Veri ve hesap DOGRU: grafik bir aylik degisimi gosterir, aylik enflasyon %0,22 (yillik %2,71; HICP Kasim 2026'ya kadar gercek). BTC -%40 oynayinca cizgi sifira yapisiyor, etiketin ustunden de sifir cizgisi geciyordu.
 - Cizgi ucu etiketlerine deger eklendi (iki grafikte, tum cizgiler), etiket zemini beyaz; olcek genisse grafigin altina aylik/yillik enflasyon notu (enflasyon_olcek_notu). "02.11.2026 tarihine kadar gercek" yerine "11.2026 ayina kadar".
+
+## 23.12.2026: Minimum Varyans sakin varliklarda esit agirlikta takiliyordu
+- TV geri testinde fark edildi, AV'de dogrulandi: yillik oynakligi cok dusuk adaylarda (tahvil/para piyasasi ETF'leri) hedef fonksiyonun degeri cozucunun durma esiginden kucuk kaliyor, sonuc esit agirlik oluyordu (deneme: oynaklik %0,65; olmasi gereken %0,13). Hedef olceklendi. Hisse agirlikli havuzda sonuc ayni. Maks. Sharpe (varsayilan) ve Risk Paritesi etkilenmiyor.
+- 19.12.2026 saglamlik calismasindaki Minimum Varyans sonuclari ESKI hesapla; 1 Ocak karar calismasi yeni hesapla yapilacak.
+- 1 Ocak calismasi icin yontem (TV GERI TEST 3-4'ten ders): secim bir donemde, sinama baska donemde; para piyasasi/nakit ETF kiyasi; en iyi varlik cikarilinca sonuc.
