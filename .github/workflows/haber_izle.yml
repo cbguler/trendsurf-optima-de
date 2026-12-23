@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install feedparser requests deep-translator psycopg2-binary
+      - run: pip install feedparser requests deep-translator psycopg2-binary pandas numpy
       - run: python test_haber_kaynaklari.py
       - run: python test_haber_izle.py
       - run: python test_haber_kalip.py
@@ -37,4 +37,12 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}      # istege bagli: varsa toplu, kaliteli ceviri (ucretsiz kota)
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}      # SEC'in istedigi iletisim bilgisi; yoksa SEC bildirimleri okunmaz
           MYMEMORY_EMAIL: ${{ secrets.MYMEMORY_EMAIL }}      # istege bagli: MyMemory gunluk kotasini artirir
+          YAZ: ${{ (github.event_name == 'schedule' || github.event.inputs.yaz == 'true') && '1' || '0' }}
+      - name: Kullanici uyarilari (zirveden dusus, fiyat esigi, haber kalibi)
+        if: ${{ !cancelled() }}
+        run: python test_uyari_motoru.py && python uyari_motoru.py      # testi burada: hatasi haber taramasini durdurmaz
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}      # istege bagli: gonderen Gmail adresi; yoksa uyarilar yalniz uygulamada gorunur
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}      # Gmail uygulama sifresi
           YAZ: ${{ (github.event_name == 'schedule' || github.event.inputs.yaz == 'true') && '1' || '0' }}

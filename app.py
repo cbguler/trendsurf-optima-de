@@ -38,6 +38,7 @@ import saklama
 import de_tespit as TS
 import de_kalip_ayar as KA
 import de_uyari as UY
+import de_alarm as AL
 
 st.set_page_config(page_title="TrendSurf Optima - DE", page_icon="favicon.png", layout="wide", initial_sidebar_state="expanded")
 st.markdown(T.CSS, unsafe_allow_html=True)
@@ -86,6 +87,8 @@ def c_haber(u, saat): return V.haber_akisi(u, saat)
 def c_olay(u, uid): return TS.durum(u, uid)
 @st.cache_data(ttl=600, show_spinner=False)
 def c_uyari(u, uid): return UY.oku(u, uid)
+@st.cache_data(ttl=300, show_spinner=False)
+def c_alarm(u, uid): return AL.oku(u, uid)
 @st.cache_data(ttl=600, show_spinner=False)
 def c_kalip_kelime(u): return KA.kelimeler(u)
 @st.cache_data(ttl=BUYUK_TTL, show_spinner=False)
@@ -2385,6 +2388,8 @@ def sayfa_portfolio():
         st.error(t({"adet": "pf_err_qty", "maliyet": "pf_err_cost", "tarih": "pf_err_date", "komisyon": "pf_err_fee"}[kod]))
 
     pf_komisyon_vergi_ayari(uid, kv)
+    AL.bolum(URL, uid, L, c_alarm(URL, uid), {k: TS.kalip_adi({"kalip_key": k, "kalip_ad": b["ad"]}, L) for k, b in KALIPLAR.items() if b["aktif"]},
+             {int(i): f"{m} - {str(a)[:50]} ({tur_etiket(tr)})" for i, m, a, tr in zip(var["instrument_id"], var["mnemonic"], var["name"], var["tur"])}, PF.sayi_oku, c_alarm.clear)
     with st.expander(t("pf_add"), expanded=poz.empty):
         if var.empty:
             st.warning(t("no_data"))
@@ -2620,6 +2625,8 @@ if UYARI_ETKI:
     st.info(t("ba_banner", l=", ".join(sorted({str(m_) for a_ in UYARI["uyarilar"] for i_, m_, _n in a_.get("hisseler", []) if i_ in UYARI_ETKI}))))
 if sayfa != "portfolio":
     UY.portfoy_goster(L, UYARI)
+if KULLANICI:
+    AL.yeni_kutusu(URL, KULLANICI["id"], L, c_alarm(URL, KULLANICI["id"]), c_alarm.clear)
 BUTCE = butce_girisleri() if sayfa == "home" else (0, "Orta", 10, "trend_risk")
 {"home": sayfa_home, "stocks": sayfa_stocks, "funds": sayfa_funds, "metals": sayfa_metals, "crypto": sayfa_crypto, "dividends": sayfa_dividends, "ipo": sayfa_ipo, "news": sayfa_news, "fx": sayfa_fx, "settings": sayfa_settings, "portfolio": sayfa_portfolio, "sim": sayfa_sim, "admin": sayfa_admin}[sayfa]()
 
