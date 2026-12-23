@@ -1079,3 +1079,9 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - Gonderim: uygulamada her sayfada "Yeni uyari" kutusu + e-posta (kullanici basina tek ozet, hata olursa 6 saat yeniden denenir). GitHub Secrets SMTP_USER ve SMTP_PASS yoksa yalniz uygulamada gorunur. Gunlukte yalniz sayilar yazar (depo acik).
 - de_alarm.py: Portfoyum > Uyari Ayarlari. Tablolar: uyari_ayar, uyari_zirve, uyari_fiyat, uyari_kayit (RLS acik, kullaniciyla birlikte silinir). Ayari kaydedilmemis kullanici icin zirve ve haber uyarisi CALISMAZ.
 - Testler: test_uyari_motoru 28 (veritabanisiz 15), test_de_alarm 15.
+
+## 23.12.2026: Onerilen Dagilim'da artan para (Bahri: "varlik sayisini 10 yaptim, hala 5 gosteriyor")
+- NEDEN: Maks. Sharpe adaylarin cogu icin ~0 agirlik bulur; ayrica payi bir tam adede yetmeyen varlik listeden dusuyor, parasi kalanlara ekleniyordu (1.000 EUR ornegi: %14,2 dustu, ilk varlik %40 tavanini asip %46,6 oldu).
+- COZUM (4 klasik yontem: Maks. Sharpe, Risk Paritesi, Min. Varyans, Esit Agirlik): artan parayla once payi >= %1 (PAY_ALT) olup adede yetmeyenlerden BIRER adet alinir (payi bir adede en yakin olan once), sonra listedekilere birer adet eklenir; ekleme tavani (AGIRLIK_TAVAN) asamaz, gerekirse nakit kalir. "%" sutunu yontemin hedef payidir, gercek pay tutardan gorulur.
+- Listenin altinda gercek neden yazar: kac adaya pay cikmadi / kacinin payi yetmedi / kac yer icin aday yok (eksik_neden; toplami istenen - verilen). Sayi zorla tamamlanmaz. Trend-Risk ve skor yontemleri ile simulasyon DEGISMEDI. TV'de Maks. Sharpe yontemi yok.
+- Test: test_de_optimizasyon 114.

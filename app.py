@@ -429,7 +429,13 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
         f"<span style='font-size:14px;'>{t('bud_total_amt')}:&nbsp;&nbsp;<b style='color:#1b2a4a;'>{n(toplam)}</b></span></div>",
         unsafe_allow_html=True)
     if len(rows) < max_varlik:
-        st.caption(t("bud_short", istenen=max_varlik, verilen=len(rows)))
+        neden = s.get("eksik_neden")
+        if neden:
+            st.caption(" ".join([t("bud_short_k", istenen=max_varlik, verilen=len(rows))] + [t("bud_short_" + k, n=neden[k]) for k in ("paysiz", "yetmedi", "aday") if neden[k]]))
+        else:
+            st.caption(t("bud_short", istenen=max_varlik, verilen=len(rows)))
+    if s.get("tavan_nakit"):
+        st.caption(t("bud_cap_cash"))
     if any(r["kesirli"] for r in rows):
         st.caption(t("bud_crypto_note"))
     if any(r["cat"] == "Döviz" for r in rows):

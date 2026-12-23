@@ -30,6 +30,7 @@ KLASIK = ("maks_sharpe", "risk_paritesi", "min_varyans", "esit_agirlik")
 STRATEJILER = ("maks_sharpe", "risk_paritesi", "min_varyans", "kuresel", "esit_agirlik", "trend_risk", "kategori_guvenceli", "optima_skor")   # sira = saglamlik calismasinda (1.200 kosu) ortalama getiri, en yuksekten en dusuge (komisyon/vergi yok)
 VARSAYILAN_STRATEJI = "maks_sharpe"      # URUN varsayilani: saglamlik calismasinda en iyi ortalama sira (1,8 / 8). Degistirmek icin tek satir.
 MOTOR_VARSAYILANI = "trend_risk"         # optimize() cagrisinda strateji verilmezse ya da gecersizse (eski davranis; kullanici varsayilani degil)
+PAY_ALT = 0.01                           # klasik yontemlerde bunun altindaki agirlik 'pay cikmadi' sayilir (en iyileyici sifir yerine cok kucuk sayi dondurebilir)
 AGIRLIK_TAVAN = 0.40                     # klasik yontemlerde tek varligin azami agirligi
 HAVUZ = 20                               # klasik yontemlerin aday havuzu: Trend-Risk siralamasinin ilk HAVUZ'u (en az max_assets)
 KOV_PENCERE = 60                         # kovaryans icin gunluk getiri penceresi (islem gunu)
@@ -164,14 +165,14 @@ def _nakit_yedek(d_evren: pd.DataFrame, en_yeni_gun=None) -> pd.DataFrame:
     return d.sort_values(["_m", "Ticker"], ascending=[False, True], kind="mergesort")
 
 
-def _artan_bakiye(rows, kalan):
-    """Kalan butce, tam adetli varliklara birer lot eklenerek dagitilir (Turkiye _artan_bakiye ile ayni, ayni guvenlik freni)."""
+def _artan_bakiye(rows, kalan, tavan_tutar=None):
+    """Kalan butce, tam adetli varliklara birer lot eklenerek dagitilir (Turkiye _artan_bakiye ile ayni, ayni guvenlik freni). tavan_tutar: ekleme bir varligin tutarini bunun ustune cikaramaz."""
     adaylar = [r for r in rows if r["fiyat"] > 0 and not r["kesirli"]]
     t0, iterasyon, ilerleme, fren = time.time(), 0, True, False
     while kalan > 0.01 and ilerleme and adaylar:
         ilerleme = False
         for r in adaylar:
-            if 0 < r["fiyat"] <= kalan:
+            if 0 < r["fiyat"] <= kalan and (tavan_tutar is None or r["gercek"] + r["fiyat"] <= tavan_tutar + 0.005):
                 r["miktar"] += 1
                 r["gercek"] = round(r["gercek"] + r["fiyat"], 2)
                 kalan = round(kalan - r["fiyat"], 2)
@@ -474,6 +475,22 @@ def _tutardan_satirlar(secim, butce):
     return rows
 
 
+def _bir_adet_ekle(secim, rows, butce, kalan, tavan_tutar):
+    """Payi oldugu halde (>= PAY_ALT) tam adede yetmedigi icin dusen varliklardan artan parayla BIRER adet alinir; payi bir adede en yakin olan once. Dondurur kalan para."""
+    alinan = {r["ticker"] for r in rows}
+    dusen = [(c, r, w) for c, r, w in secim if r["Ticker"] not in alinan and c not in KESIRLI and w >= PAY_ALT]
+    dusen.sort(key=lambda x: (-x[2] * float(butce) / float(x[1]["Son_Fiyat"]), x[1]["Ticker"]))
+    for c, r, w in dusen:
+        fiyat = float(r["Son_Fiyat"])
+        if fiyat <= kalan + 1e-9 and fiyat <= tavan_tutar + 0.005:
+            yeni = _tutardan_satirlar([(c, r, 1.0)], fiyat * 1.000001)      # tam 1 adet
+            if yeni:
+                yeni[0]["agirlik"] = float(w)
+                rows += yeni
+                kalan = round(kalan - yeni[0]["gercek"], 2)
+    return kalan
+
+
 def _optimize_klasik(d_evren, butce, max_assets, en_yeni_gun, strateji, gecmis_fn=None) -> dict:
     """Klasik yontem dagilimi. gecmis_fn(instrument_id listesi) -> (tarih x instrument_id) kapanis DataFrame'i (son >= 61 islem gunu); yoksa/yetersizse esit agirlik + uyari."""
     sonuc = {"secilenler": [], "yer_sayilari": {}, "havuz_sayilari": {}, "elenen": [], "karsilanamayan": [], "nakit_yedek": 0,
@@ -505,12 +522,19 @@ def _optimize_klasik(d_evren, butce, max_assets, en_yeni_gun, strateji, gecmis_f
             sonuc["uyarilar"].append("Fiyat geçmişi yetersiz: eşit ağırlık kullanıldı.")
         w = np.full(len(h), 1.0 / len(h))
     sira = np.argsort(-w, kind="mergesort")[:max_assets]
-    w5 = _sinirla(w[sira], max(AGIRLIK_TAVAN, 1.0 / len(sira) + 1e-9))
+    tavan = max(AGIRLIK_TAVAN, 1.0 / len(sira) + 1e-9)
+    w5 = _sinirla(w[sira], tavan)
     secim = [(h["Kategori"].iloc[k], h.iloc[k], float(x)) for k, x in zip(sira, w5)]
     rows = _tutardan_satirlar(secim, butce)
-    rows.sort(key=lambda r: (-r["agirlik"], r["ticker"]))
     kalan = round(float(butce) - sum(r["gercek"] for r in rows), 2)
-    sonuc["kalan_butce"] = max(_artan_bakiye(rows, kalan), 0.0)
+    kalan = _bir_adet_ekle(secim, rows, butce, kalan, tavan * float(butce))
+    rows.sort(key=lambda r: (-r["agirlik"], r["ticker"]))
+    sonuc["kalan_butce"] = max(_artan_bakiye(rows, kalan, tavan * float(butce)), 0.0)
+    alinan = {r["ticker"] for r in rows}
+    disarida = [x for _c, r, x in secim if r["Ticker"] not in alinan]
+    # istenen sayiya neden ulasilmadi (toplami = istenen - verilen): aday yok / yontem pay vermedi / payi bir adede yetmedi
+    sonuc["eksik_neden"] = {"aday": max_assets - len(secim), "paysiz": sum(x < PAY_ALT for x in disarida), "yetmedi": sum(x >= PAY_ALT for x in disarida)}
+    sonuc["tavan_nakit"] = any(0 < r["fiyat"] <= sonuc["kalan_butce"] for r in rows if not r["kesirli"])      # para bir adede yeterdi, tavan engelledi
     sonuc["secilenler"] = rows
     return sonuc
 

@@ -216,6 +216,25 @@ def _hata(ids):
     raise RuntimeError("db yok")
 ok(any("geçmişi yetersiz" in u for u in O.optimize(_dk, 1000.0, agirl, 5, GUN, "min_varyans", gecmis_fn=_hata)["uyarilar"]), "fiyat gecmisi okunamazsa cokmez, esit agirlik + uyari")
 ok(O.optimize(evren([]), 1000.0, agirl, 5, GUN, "maks_sharpe", gecmis_fn=_fn)["secilenler"] == [] and O.optimize(_dk, 0, agirl, 5, GUN, "maks_sharpe", gecmis_fn=_fn)["secilenler"] == [], "klasik: bos evren ve butce 0 -> bos sonuc")
+# artan para: payi bir adede yetmeyenler once, tavan asilmaz, eksik nedenleri istenen sayiyi tamamlar
+def _sec(*x):
+    return [("ETF", _pd.Series({"Ticker": f"K{i}", "Son_Fiyat": f, "Ad": "x", "Skor": 50, "instrument_id": i}), w) for i, (f, w) in enumerate(x)]
+import pandas as _pd
+_sc = _sec((58.28, 0.40), (44.70, 0.30), (90.0, 0.08), (70.0, 0.065), (95.0, 0.004))
+_rw = O._tutardan_satirlar(_sc, 1000.0); _k0 = round(1000 - sum(r["gercek"] for r in _rw), 2)
+_k1 = O._bir_adet_ekle(_sc, _rw, 1000.0, _k0, 400.0)
+ok([r["ticker"] for r in _rw] == ["K0", "K1", "K3", "K2"] and all(r["miktar"] == 1 and r["gercek"] == r["fiyat"] for r in _rw[2:]) and _rw[2]["agirlik"] == 0.065 and _k1 == round(_k0 - 160, 2), f"artan para: payi bir adede yakin olan once, %1 altindaki alinmaz, agirlik yontemin payi kalir ({_k0} -> {_k1})")
+_k2 = O._artan_bakiye(_rw, _k1, 400.0)
+ok(max(r["gercek"] for r in _rw) <= 400.005 and abs(sum(r["gercek"] for r in _rw) + _k2 - 1000) < 0.01, f"ekleme %40 tavanini asmaz (kalan {_k2})")
+ok(O._bir_adet_ekle(_sc, O._tutardan_satirlar(_sc[:2], 1000.0), 1000.0, 50.0, 400.0) == 50.0, "para yetmiyorsa adet alinmaz")
+for _b in (300.0, 1000.0, 5000.0):
+    for _y in O.KLASIK:
+        for _m in (1, 3, 10):
+            _r = O.optimize(_dk, _b, agirl, _m, GUN, _y, gecmis_fn=_fn)
+            if _r["secilenler"]:
+                _tv = max(0.40, 1.0 / (_m - _r["eksik_neden"]["aday"])) * _b
+                ok(sum(_r["eksik_neden"].values()) == _m - len(_r["secilenler"]) and min(_r["eksik_neden"].values()) >= 0 and max(x["gercek"] for x in _r["secilenler"]) <= _tv + 0.02
+                   and abs(sum(x["gercek"] for x in _r["secilenler"]) + _r["kalan_butce"] - _b) < 0.02, f"{_y} butce {_b:.0f} en cok {_m}: {len(_r['secilenler'])} varlik, eksik {_r['eksik_neden']}, tavan ve toplam tutar dogru")
 # saf optima
 _os = evren([dict(satir(f"S{i}", ["Hisse", "ETF", "Hisse", "Tahvil", "Kripto", "Hisse", "ETF"][i], 30 + i, ret3m=10), Skor=70.0 + i) for i in range(7)])
 _ro = O.optimize(_os, 1000.0, agirl, 3, GUN, "optima_skor")
