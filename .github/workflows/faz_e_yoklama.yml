@@ -1,0 +1,15 @@
+name: Faz E Yoklama
+on:
+  push:
+    branches: ["tani-faz-e"]
+jobs:
+  yokla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q requests pandas numpy
+      - run: python faz_e_yoklama.py
