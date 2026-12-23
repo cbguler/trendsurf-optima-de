@@ -163,6 +163,15 @@ def veri_surumu(url):
         return None
 
 
+def denetim(url):
+    """Veri denetiminin son sonucu (veri_denetim.py) ya da None (henuz calismadi / okunamadi)."""
+    try:
+        d = _sorgu(url, "select zaman, son_gun, islem_gunu, tamamlanan, yahoo_bos, islem_yok, alarm, now() - zaman > interval '4 days' as eski from veri_denetim order by zaman desc limit 1")
+        return None if d.empty else d.iloc[0].to_dict()
+    except Exception:
+        return None
+
+
 def ozet(url):
     return _sorgu(url, OZET_SQL).iloc[0].to_dict()
 

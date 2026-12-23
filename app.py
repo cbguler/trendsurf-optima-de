@@ -122,6 +122,8 @@ def c_ohlc(sembol):
 def c_kapanis_gunleri(u, iid, gunler): return V.kapanis_gunleri(u, iid, gunler)
 
 
+@st.cache_data(ttl=1800, show_spinner=False)
+def c_denetim(u): return V.denetim(u)
 @st.cache_data(ttl=600, show_spinner=False)
 def c_surum(u): return V.veri_surumu(u)
 @st.cache_resource(show_spinner=False)
@@ -1668,8 +1670,31 @@ def sayfa_fx():
         st.caption(t("bud_pick_hint"))
 
 
+def denetim_uyarisi(d):
+    """Veri denetimi alarmi ya da gecikmesi varsa metin, yoksa bos."""
+    if not d:
+        return ""
+    m = [t("vd_alarm", tur=t("cat_Hisse") if a[0] == "CS" else a[0], a=n(int(a[1]), 0), o=n(int(a[2]), 0), d=dtm(d["son_gun"])) for a in (x.split(":") for x in str(d["alarm"] or "").split(";") if x.count(":") == 2)]
+    if d["eski"]:
+        m.append(t("vd_old", d=dtm(d["zaman"].date())))
+    return "  \n".join(m)
+
+
 def saglik_icerik():
     s = c_saglik(URL)
+    st.subheader(t("vd_title"))
+    vd = c_denetim(URL)
+    if not vd:
+        st.info(t("vd_none"))
+    else:
+        uy = denetim_uyarisi(vd)
+        (st.warning if uy else st.success)(uy or t("vd_ok", d=dtm(vd["son_gun"])))
+        k = st.columns(4)
+        k[0].metric(t("vd_last"), dtm(vd["zaman"].date()))
+        k[1].metric(t("vd_fixed"), n(int(vd["tamamlanan"]), 0))
+        k[2].metric(t("vd_empty"), n(int(vd["yahoo_bos"]), 0))
+        k[3].metric(t("vd_notrade"), n(int(vd["islem_yok"]), 0))
+        st.caption(t("vd_note"))
     if not s["db"].empty:
         st.metric(t("h_db"), n(s["db"].iloc[0, 0], 1) + " MB")
     c1, c2 = st.columns(2)
@@ -2589,6 +2614,8 @@ if KULLANICI and not UY.pencere(URL, KULLANICI["id"], L, UYARI["uyarilar"], c_uy
     TS.pencere(URL, KULLANICI["id"], L, OLAYLAR, KALIPLAR, c_olay.clear)
 if ETKI:
     st.info(t("ev_banner", l="; ".join(f"{TS.kalip_adi(o_, L)} ({t('ev_pow_' + o_['guc'])})" for o_ in _uygulanan), p=TS.puan_metni(ETKI, L)))
+if YONETICI and sayfa != "admin" and denetim_uyarisi(c_denetim(URL)):                      # yalniz yoneticiye: fiyat kapsami dustu ya da denetim gecikti
+    st.warning(denetim_uyarisi(c_denetim(URL)))
 if UYARI_ETKI:
     st.info(t("ba_banner", l=", ".join(sorted({str(m_) for a_ in UYARI["uyarilar"] for i_, m_, _n in a_.get("hisseler", []) if i_ in UYARI_ETKI}))))
 if sayfa != "portfolio":
