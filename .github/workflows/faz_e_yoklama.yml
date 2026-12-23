@@ -1,7 +1,7 @@
 name: Faz E Yoklama
 on:
   push:
-    branches: ["tani-faz-e"]
+    branches: ["tani-yahoo-bosluk"]
 jobs:
   yokla:
     runs-on: ubuntu-latest
