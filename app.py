@@ -82,7 +82,7 @@ def c_temettu_liste(u): return V.temettu_listesi(u)
 def c_takvim(u): return V.temettu_takvimi(u)
 @st.cache_data(ttl=1800, show_spinner=False)
 def c_ipo(u): return V.ipo_listesi(u)
-@st.cache_data(ttl=600, show_spinner=False)          # haber taramasi 10 dakikada bir; Yenile dugmesi onbellegi zaten temizler
+@st.cache_data(ttl=600, show_spinner=False)          # haber taramasi 20 dakikada bir; Yenile dugmesi onbellegi zaten temizler
 def c_haber(u, saat): return V.haber_akisi(u, saat)
 @st.cache_data(ttl=300, show_spinner=False)
 def c_olay(u, uid): return TS.durum(u, uid)

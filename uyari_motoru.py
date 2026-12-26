@@ -17,10 +17,11 @@ from zoneinfo import ZoneInfo
 import de_canli as DC
 import de_i18n as I
 
-VARSAYILAN = {"zirve_acik": True, "esik_pct": 3.0, "kar_only": True, "siklik_dk": 30, "tekrar": "peak_break", "emir_formul": "peak_minus_threshold", "haber_acik": False, "haber_kaliplar": [], "eposta_acik": True}
+VARSAYILAN = {"zirve_acik": True, "esik_pct": 3.0, "kar_only": True, "siklik_dk": 20, "tekrar": "peak_break", "emir_formul": "peak_minus_threshold", "haber_acik": False, "haber_kaliplar": [], "eposta_acik": True}
 TEKRARLAR = ("peak_break", "once", "hourly")
 FORMULLER = ("peak_minus_threshold", "current_price", "info_only")
-SIKLIKLAR = (10, 30, 60)
+SIKLIKLAR = (20, 40, 60)           # tarama 20 dakikada bir; katlari olmayan siklik tutulamaz
+ESKI_SIKLIK = {10: 20, 30: 20}     # 26.12.2026 oncesi kayitlar: 10 ve 30 dakika en yakin tutulabilir aralik olan 20'ye
 HABER_SAAT = 24                    # yalniz son 24 saatte dogrulanan olay uyarir (kalip yeni secilince eski olaylar yagmasin)
 BAYAT_DK = 90                      # anlik fiyat bundan eskiyse (kapali piyasa, islemsiz varlik) zirve/esik karari verilmez
 EPOSTA_TEKRAR_SAAT = 6             # gonderilemeyen e-posta bu sure icinde yeniden denenir
@@ -56,7 +57,8 @@ def ayar_duzelt(a):
     """Eksik/gecersiz degerleri varsayilana ceker (TV sinirlari: esik %0,5-20)."""
     s = {**VARSAYILAN, **{k: v for k, v in (a or {}).items() if k in VARSAYILAN and v is not None}}
     s["esik_pct"] = min(20.0, max(0.5, float(s["esik_pct"])))
-    s["siklik_dk"] = int(s["siklik_dk"]) if int(s["siklik_dk"]) in SIKLIKLAR else 30
+    d = ESKI_SIKLIK.get(int(s["siklik_dk"]), int(s["siklik_dk"]))
+    s["siklik_dk"] = d if d in SIKLIKLAR else VARSAYILAN["siklik_dk"]
     s["tekrar"] = s["tekrar"] if s["tekrar"] in TEKRARLAR else "peak_break"
     s["emir_formul"] = s["emir_formul"] if s["emir_formul"] in FORMULLER else "peak_minus_threshold"
     s["haber_kaliplar"] = [str(x) for x in s["haber_kaliplar"]]
@@ -64,7 +66,7 @@ def ayar_duzelt(a):
 
 
 def zamani_geldi(siklik, son, simdi):
-    """10 dakikalik tarama icinde kullanicinin sikligi doldu mu? 4 dakikalik pay: GitHub calismalari birkac dakika kayar."""
+    """20 dakikalik tarama icinde kullanicinin sikligi doldu mu? 4 dakikalik pay: GitHub calismalari birkac dakika kayar."""
     return son is None or (simdi - son).total_seconds() >= siklik * 60 - 240
 
 

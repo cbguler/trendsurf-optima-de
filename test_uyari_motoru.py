@@ -18,8 +18,9 @@ UTC = dt.timezone.utc
 T0 = dt.datetime(2026, 12, 23, 12, 0, tzinfo=UTC)          # Carsamba 13:00 Berlin
 dk = lambda x: T0 + dt.timedelta(minutes=x)
 A = M.ayar_duzelt({"kar_only": True, "esik_pct": 3})
-kontrol(M.ayar_duzelt({"esik_pct": 99, "siklik_dk": 7, "tekrar": "x", "emir_formul": None})["esik_pct"] == 20 and M.ayar_duzelt({"siklik_dk": 7})["siklik_dk"] == 30, "gecersiz ayar duzeltilir")
-kontrol(M.zamani_geldi(30, None, T0) and M.zamani_geldi(30, dk(-27), T0) and not M.zamani_geldi(30, dk(-20), T0) and M.zamani_geldi(10, dk(-10), T0), "kontrol sikligi")
+kontrol(M.ayar_duzelt({"esik_pct": 99, "siklik_dk": 7, "tekrar": "x", "emir_formul": None})["esik_pct"] == 20 and M.ayar_duzelt({"siklik_dk": 7})["siklik_dk"] == 20, "gecersiz ayar duzeltilir")
+kontrol([M.ayar_duzelt({"siklik_dk": x})["siklik_dk"] for x in (10, 20, 30, 40, 60)] == [20, 20, 20, 40, 60], "eski siklik kayitlari yeni araliga cekilir")
+kontrol(M.zamani_geldi(40, None, T0) and M.zamani_geldi(40, dk(-37), T0) and not M.zamani_geldi(40, dk(-20), T0) and M.zamani_geldi(20, dk(-20), T0) and M.zamani_geldi(20, dk(-17), T0), "kontrol sikligi")
 kontrol(M.birlestir([(1, 2, 10), (1, 6, 14), (2, 1, 5)]) == {1: (8.0, 13.0), 2: (1.0, 5.0)}, "ayni varligin alimlari tek pozisyon")
 k, u, _ = M.zirve_karari(None, 100.0, 90, A, T0)
 kontrol(k["zirve"] == 100 and not u, "ilk gorulen fiyat zirvedir, uyarmaz")

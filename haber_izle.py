@@ -360,7 +360,7 @@ def main():
     kaynak_gecisi(cur)
     import haber_kalip as K
     resmi = []
-    if simdi.minute < 10:                                                                         # saatte bir: BaFin kararlari ve portfoylerdeki ABD/Kanada sirketlerinin SEC bildirimleri
+    if simdi.minute < 20:                                                                         # saatte bir: BaFin kararlari ve portfoylerdeki ABD/Kanada sirketlerinin SEC bildirimleri
         import bafin_izleme
         import sirket_bildirim
         resmi = bafin_izleme.guvenli_saatlik(cur, simdi)

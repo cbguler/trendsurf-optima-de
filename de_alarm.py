@@ -1,4 +1,4 @@
-"""Kullanici tanimli uyarilarin ekrani (Portfoyum > Uyari Ayarlari ve her sayfanin basindaki yeni uyari kutusu). Kurallar ve gonderim: uyari_motoru.py (GitHub Actions, 10 dakikada bir).
+"""Kullanici tanimli uyarilarin ekrani (Portfoyum > Uyari Ayarlari ve her sayfanin basindaki yeni uyari kutusu). Kurallar ve gonderim: uyari_motoru.py (GitHub Actions, 20 dakikada bir).
 Butun okuma/yazma user_id ile sinirlidir."""
 import datetime as dt
 import html

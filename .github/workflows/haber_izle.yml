@@ -1,9 +1,9 @@
 name: Haber Izle
 # Haber akisi (RSS) -> Neon news_feed. Zamanlanmis (schedule) calisma ve elle yaz=true yazar; dal push'u ve elle varsayilan calisma YALNIZ RAPOR basar.
-# Dis tetikleyici (cron-job.org) 10 dakikada bir workflow_dispatch ile yaz=true gonderir; GitHub'in kendi zamanlamasi yedek.
+# Dis tetikleyici (cron-job.org) 20 dakikada bir (Neon'un aylik 100 islem saati siniri icin 26.12.2026'da 10'dan cikarildi) workflow_dispatch ile yaz=true gonderir; GitHub'in kendi zamanlamasi yedek.
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/20 * * * *"
   workflow_dispatch:
     inputs:
       yaz:

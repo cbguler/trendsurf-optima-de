@@ -62,10 +62,10 @@ for dil in ("tr", "de", "en"):
 at = ac(u1)
 w(at.radio, "ua_esik_sec").set_value(0.0).run()
 w(at.slider, "ua_esik_ozel").set_value(4.5); w(at.checkbox, "ua_kar").set_value(False); w(at.checkbox, "ua_haber").set_value(True).run()
-w(at.multiselect, "ua_kalip").set_value(["ezb_faiz"]); w(at.radio, "ua_siklik").set_value(10)
+w(at.multiselect, "ua_kalip").set_value(["ezb_faiz"]); w(at.radio, "ua_siklik").set_value(40)
 w(at.button, "ua_save").click().run()
 v = AL.oku(KOPYA, u1)["ayar"]
-kontrol(not at.exception and (v["esik_pct"], v["kar_only"], v["haber_acik"], v["haber_kaliplar"], v["siklik_dk"]) == (4.5, False, True, ["ezb_faiz"], 10) and any(I.t("ua_saved", "tr") == x.value for x in at.success), f"ayarlar kaydedildi {v}")
+kontrol(not at.exception and (v["esik_pct"], v["kar_only"], v["haber_acik"], v["haber_kaliplar"], v["siklik_dk"]) == (4.5, False, True, ["ezb_faiz"], 40) and any(I.t("ua_saved", "tr") == x.value for x in at.success), f"ayarlar kaydedildi {v}")
 at = ac(u1)
 kontrol(w(at.slider, "ua_esik_ozel").value == 4.5 and w(at.multiselect, "ua_kalip").value == ["ezb_faiz"] and not w(at.checkbox, "ua_kar").value, "kayitli ayarlar geri gelir")
 w(at.button, "ua_test").click().run()
