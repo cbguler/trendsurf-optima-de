@@ -27,6 +27,12 @@ def ok(k, ad):
     print(("TAMAM " if k else "HATA  ") + ad)
 
 
+def tablo(at, ad):
+    """Tablonun gecerli anahtari (app.tablo_anahtari): satis/silme sonrasi secim temizlenince surum artar."""
+    s = (at.session_state["_tablo_surum"] if "_tablo_surum" in at.session_state else {}).get(ad, 0)
+    return f"tbl_{ad}" + (f"_s{s}" if s else "")
+
+
 A.sema_kur(DSN)
 A._calistir(DSN, "delete from app_users where email = %s", ("ekran-den@ornek.test",))
 A.kayit(DSN, "ekran-den@ornek.test", "Gizli1234", "Ekran Denetim")
@@ -146,7 +152,7 @@ ok(any(I.t("pf_fee_total", "tr", toplam=I.sayi(501.5, 2, "tr"), kom=I.sayi(1.5, 
 l2 = PF.listele(DSN, uid2)
 ok(len(l2) == 1 and abs(l2["fee_eur"].iloc[0] - 1.5) < 1e-9 and abs(PF.acik_maliyet(l2) - 501.5) < 1e-9, "alim: komisyon (1,50) pozisyona yazildi, acik maliyet 501,50")
 # satis formu: 4 adet x 60 EUR -> satis komisyonu onerisi 0,1% x 240 + 1 = 1,24; vergi onerisi (brut 40 - alis payi 0,60 - 1,24) x %26,5 = 10,22 (2 ondalik)
-at.session_state["tbl_portfoy"] = {"selection": {"rows": [0], "columns": []}}; at.run()
+at.session_state[tablo(at, "portfoy")] = {"selection": {"rows": [0], "columns": []}}; at.run()
 sid2 = int(l2["id"].iloc[0])
 [b for b in at.button if b.key == f"pf_sat_ac_{sid2}"][0].click().run()
 at.text_input(key=f"sat_adet_{sid2}").set_value("4"); at.text_input(key=f"sat_fiyat_{sid2}").set_value("60"); at.run()
@@ -191,7 +197,7 @@ at.text_input(key="pf_adet").set_value("10"); at.text_input(key=f"pf_maliyet_{in
 ok(at.text_input(key="pf_kom").value == "1,00", "profil: alim formunda Trade Republic emir ucreti 1,00 onerilir")
 [b for b in at.button if b.key == "pf_ekle_btn"][0].click().run()
 l3 = PF.listele(DSN, uid3); sid3 = int(l3["id"].iloc[0])
-at.session_state["tbl_portfoy"] = {"selection": {"rows": [0], "columns": []}}; at.run()
+at.session_state[tablo(at, "portfoy")] = {"selection": {"rows": [0], "columns": []}}; at.run()
 [b for b in at.button if b.key == f"pf_sat_ac_{sid3}"][0].click().run()
 # 4 adet x 60: brut 40, alis payi 0,40, satis komisyonu 1,00 -> kazanc 38,60 < 1000 -> vergi 0
 at.text_input(key=f"sat_adet_{sid3}").set_value("4"); at.text_input(key=f"sat_fiyat_{sid3}").set_value("60"); at.run()
@@ -201,7 +207,7 @@ sv3 = PF.satislar(DSN, uid3)
 ok(len(sv3) == 1 and abs(sv3["net_pl"].iloc[0] - 38.6) < 1e-9 and abs(sv3["buy_fee_eur"].iloc[0] - 0.4) < 1e-9, "profil: ilk satis kaydedildi (net 38,60)")
 # kalan 6 adet x 500: brut 2700, alis payi 0,60, komisyon 1,00 -> kazanc 2698,40; o yil onceki 38,60; vergi = (38,60+2698,40-1000) x 27,995% 
 l3 = PF.listele(DSN, uid3); sid3b = int(l3["id"].iloc[0])
-at.session_state["tbl_portfoy"] = {"selection": {"rows": [0], "columns": []}}; at.run()
+at.session_state[tablo(at, "portfoy")] = {"selection": {"rows": [0], "columns": []}}; at.run()
 [b for b in at.button if b.key == f"pf_sat_ac_{sid3b}"][0].click().run()
 at.text_input(key=f"sat_fiyat_{sid3b}").set_value("500"); at.run()
 beklenen3 = round((38.6 + 2698.4 - 1000.0) * (100 / 4.09 * 1.145) / 100, 2)
@@ -219,7 +225,7 @@ def kripto_formu(lot_tarihi, ayar_, adet, fiyat):
     at_ = AppTest.from_file("app.py", default_timeout=90)
     at_.session_state["kullanici"] = dict(kul3); at_.session_state["dil"] = "tr"; at_.session_state["_kv_ayar"] = ayar_; at_.run()
     at_.sidebar.radio[0].set_value("portfolio").run()
-    at_.session_state["tbl_portfoy"] = {"selection": {"rows": [0], "columns": []}}; at_.run()
+    at_.session_state[tablo(at_, "portfoy")] = {"selection": {"rows": [0], "columns": []}}; at_.run()
     [b for b in at_.button if b.key == f"pf_sat_ac_{kid_}"][0].click().run()
     at_.text_input(key=f"sat_adet_{kid_}").set_value(str(adet)); at_.text_input(key=f"sat_fiyat_{kid_}").set_value(str(fiyat)); at_.run()
     return at_, kid_

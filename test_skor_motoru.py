@@ -129,5 +129,12 @@ if os.path.exists(os.path.join(TR, "scoring.py")):
 else:
     print("ATLANDI: Turkiye deposu bulunamadi, karsilastirma testleri calistirilmadi")
 
+# donmus seri: 20 gun ayni kapanis + hacim 0 -> skor uretilmez (BBZA, 26.12.2026)
+_ix = pd.bdate_range("2026-06-01", periods=80)
+_c = pd.Series([30 + i * .05 for i in range(55)] + [33.4] * 25, index=_ix)
+_v = pd.Series([1000.0] * 55 + [0.0] * 25, index=_ix)
+ok(S.hesapla(_c, _v)["durum"] == "donuk" and "skor" not in S.hesapla(_c, _v), "donmus seri: durum 'donuk', skor yok")
+ok(S.hesapla(_c, _v + 1)["durum"] == "ok" and S.hesapla(_c, None)["durum"] == "ok" and S.hesapla(_c, _v * float("nan"))["durum"] == "ok", "hacim varsa ya da bilinmiyorsa (doviz) donuk sayilmaz")
+ok(S.hesapla(_c.iloc[:74], _v.iloc[:74])["durum"] == "ok", "19 gun ayni kapanis donuk sayilmaz")
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

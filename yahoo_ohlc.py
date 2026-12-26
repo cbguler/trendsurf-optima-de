@@ -86,6 +86,34 @@ def birlestir(df, ek):
     return pd.concat([df, ek], ignore_index=True).sort_values("d").reset_index(drop=True) if len(ek) else df
 
 
+DONUK_GUN = 10                  # sonda en az bu kadar gun ayni kapanis + sifir hacim: gunluk seri donmus olabilir (saatlik veride gercek islem varsa kesinlesir)
+
+
+def donuk_kuyruk(df, en_az=DONUK_GUN):
+    """Serinin sonunda kapanisi hic degismeyen ve hacmi 0 olan gun sayisi (`en_az`dan kisaysa 0). Hacmi olan ilk gun gercek kabul edilir ve sayilmaz.
+    Canli ornek: BBZA.DE 11.07.2025'ten beri her gun 33,40 / hacim 0, saatlik seri ise gercek islemlerle 64-65."""
+    n, son = 0, None
+    for c, v in zip(reversed(df["close"].tolist()), reversed(df["volume"].tolist())):
+        if v is None or v != v or v > 0 or (son is not None and abs(c - son) > 1e-6 * abs(son)):
+            break
+        n, son = n + 1, c
+    return n if n >= en_az else 0
+
+
+def donuk_onar(df, j_saatlik):
+    """Donmus kuyrugu saatlik GERCEK islemlerden kurulan gunluk mumlarla degistirir ('saatlik' ve 'donuk' sutunlari True). Saatlik veride islem hacmi yoksa seri DEGISMEZ:
+    varlik gercekten islem gormuyordur. Saatlik verisi olmayan gun cizilmez (uydurma fiyat yok)."""
+    n = donuk_kuyruk(df)
+    if not n:
+        return df
+    kuyruk = df["d"].tolist()[-n:]
+    ek = saatlikten(j_saatlik, kuyruk)
+    if ek is None or not (ek["volume"] > 0).any():
+        return df
+    d = birlestir(df.iloc[:-n].reset_index(drop=True), ek)
+    return d.assign(donuk=d["saatlik"])
+
+
 def kapanis_oturt(df, kayitli):
     """Saatlikten kurulan mumlarin kapanis ve hacmini veritabanindaki resmi gun sonu degeriyle degistirir ({gun: (kapanis, hacim)}): saatlik veride kapanis muzayedesi eksik kalabilir."""
     if df is None or not kayitli or "saatlik" not in df:
@@ -135,6 +163,14 @@ def getir(sembol, menzil="2y"):
             return None
         j = r.json()
         df = ayristir(j)
+        if df is not None and donuk_kuyruk(df):            # gunluk seri donmus: 2 yillik saatlik islemlerden kurulur; istek basarisizsa seri oldugu gibi kalir
+            try:
+                s = requests.get(CHART.format(sym=sembol), params={"range": "2y", "interval": "1h"}, headers={"User-Agent": UA}, timeout=(8, 30))
+                onarilan = donuk_onar(df, s.json()) if s.status_code == 200 else df
+            except Exception:
+                onarilan = df
+            if "donuk" in onarilan:
+                return onarilan
         bos = bos_gunler(j, dt.datetime.now(dt.timezone.utc).date()) if df is not None else []
         if not bos:
             return df

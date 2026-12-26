@@ -1,6 +1,7 @@
 """TrendSurf Optima - Almanya (Faz 1 ekrani). Turkce / Almanca / Ingilizce. Veriyi yalniz okur (Neon, NEON_DB_URL).
 Calistirma: streamlit run app.py  (Streamlit Cloud: Secrets'a NEON_DB_URL ekleyin)."""
 import datetime as dt
+import inspect
 import os
 import time
 
@@ -158,7 +159,90 @@ def skorla(df):
     if ETKI:
         sk["skor"], sk["haber_etki"] = TS.skor_uygula(sk["skor"], sk["instrument_id"].map(c_kategoriler(URL)), ETKI)
     sk = UY.skor_uygula(sk, UYARI_ETKI)
+    donuk = donuk_idler()
+    if donuk:                                                                                    # gunluk serisi donmus varlik: anlamsiz RSI 100 / volatilite 0 ve skor gosterilmez
+        m = sk["instrument_id"].isin(donuk)
+        sk.loc[m, "durum"] = "donuk"
+        for k in [k for k in SKOR_SUTUNLARI if k not in ("instrument_id", "durum", "bayat", "fiyat_gunu", "hesaplandi", "gecmis_gun")]:
+            sk[k] = sk[k].mask(m)
     return df.merge(sk, on="instrument_id", how="left")
+
+
+def donuk_idler():
+    """Gunluk fiyat serisi donmus varliklar: skor_hesapla 'donuk' isaretler. Bu isaretten onceki kayitlarda (gecis gecesi) volatilite 0 VE 1 aylik getiri 0 ayni durumdur
+    (yalniz volatilite yetmez: para piyasasi ETF'lerinde yuvarlanip 0,0 olabilir, ama onlarin getirisi 0 degildir)."""
+    sk = c_skorlar(URL)
+    if sk.empty:
+        return set()
+    m = sk["durum"] == "donuk"
+    if not m.any():
+        m = (sk["durum"] == "ok") & (pd.to_numeric(sk["vol"], errors="coerce") == 0) & (pd.to_numeric(sk["ret1m"], errors="coerce") == 0)
+    return set(sk.loc[m, "instrument_id"].astype(int))
+
+
+def donuk_ayikla(d):
+    """Donmus serili satirlarda gunluk kapanisa dayanan degerleri siler (1G, F/K, PD/DD, piyasa degeri...) ve satiri 'eski fiyat' sayar; anlik fiyat kalir."""
+    donuk = donuk_idler()
+    if d is None or d.empty or not donuk or not d["instrument_id"].isin(donuk).any():
+        return d
+    d, m = d.copy(), d["instrument_id"].isin(donuk)
+    for k in ("d1", "m1", "y1", "pe", "pb", "mcap_eur"):
+        if k in d.columns:
+            d[k] = pd.to_numeric(d[k], errors="coerce").mask(m)
+    if "reliable" in d.columns:
+        d.loc[m, "reliable"], d.loc[m, "stale_price"] = False, True
+    return d
+
+
+# ---- tablolarda satir secimi: ayni gruptaki tablolardan yalniz EN SON secilen isaretli kalir (Bahri, 26.12.2026)
+def tablo_anahtari(ad):
+    s = st.session_state.get("_tablo_surum", {}).get(ad, 0)
+    return f"tbl_{ad}" + (f"_s{s}" if s else "")
+
+
+def secim_temizle(ad):
+    """Tablodaki isareti kaldirir: anahtar degisince tablo secimsiz yeniden kurulur."""
+    st.session_state.pop(tablo_anahtari(ad), None)
+    st.session_state["_tablo_surum"] = {**st.session_state.get("_tablo_surum", {}), ad: st.session_state.get("_tablo_surum", {}).get(ad, 0) + 1}
+
+
+def secili_satirlar(ad):
+    try:
+        return list(st.session_state[tablo_anahtari(ad)]["selection"]["rows"])
+    except Exception:
+        return []
+
+
+ANA_TABLOLAR = ("butce", "alt_yuk", "alt_dus", "alt_skor")
+_SECIM_VARSAYILANI = "selection_default" in inspect.signature(st.dataframe).parameters
+
+
+def ana_tablo(goster, ad, varlik, **kw):
+    """Genel Bakis tablolari: tek satir secimi, dort tablo ortak. Secim satir numarasiyla degil VARLIKLA tutulur; anlik fiyat tablonun sirasini degistirince isaret ve analiz baska varliga kaymaz.
+    `varlik`: ekrandaki sirayla (instrument_id, mnemonic, name) listesi. Secili varlik st.session_state['_ana_secim'] icindedir."""
+    varlik = [(int(i), str(k), str(a)) for i, k, a in varlik]
+
+    def degisti():
+        satir = secili_satirlar(ad)
+        if satir and satir[0] < len(varlik):
+            i, k, a = varlik[satir[0]]
+            st.session_state["_ana_secim"] = {"tablo": ad, "instrument_id": i, "mnemonic": k, "name": a}
+            for diger in ANA_TABLOLAR:
+                if diger != ad and secili_satirlar(diger):
+                    secim_temizle(diger)
+        elif (st.session_state.get("_ana_secim") or {}).get("tablo") == ad:
+            st.session_state["_ana_secim"] = None
+
+    sec = st.session_state.get("_ana_secim") or {}
+    olmasi_gereken = [j for j, v in enumerate(varlik) if v[0] == sec.get("instrument_id")][:1] if sec.get("tablo") == ad else []
+    if not _SECIM_VARSAYILANI and not secili_satirlar(ad):      # eski Streamlit: isaret programla konamaz (analiz yine secili varligi gosterir)
+        olmasi_gereken = []
+    if secili_satirlar(ad) != olmasi_gereken:
+        secim_temizle(ad)
+        if olmasi_gereken and _SECIM_VARSAYILANI:
+            kw["selection_default"] = {"selection": {"rows": olmasi_gereken}}
+    st.dataframe(goster, hide_index=True, width="stretch", on_select=degisti, selection_mode="single-row", key=tablo_anahtari(ad), **kw)
+
 @st.cache_data(ttl=BUYUK_TTL, show_spinner=False)
 def c_evren_ham(u): return OV.evren_oku(u)                                                       # tek okuma: butce evreni ve haber etkisi kategorileri ayni veriden
 @st.cache_data(ttl=BUYUK_TTL, show_spinner=False)
@@ -417,9 +501,7 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
     kolon_ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), width="small", alignment="center")
     kolon_ayar[t("bud_col_cat")] = st.column_config.TextColumn(t("bud_col_cat"), width="small")
     kolon_ayar[t("col_ticker")] = st.column_config.TextColumn(t("col_ticker"), width="small")
-    olay = st.dataframe(tablo_goster(tablo), hide_index=True, width="stretch", height=35 * (len(rows) + 1) + 3, column_config=kolon_ayar,
-                        on_select="rerun", selection_mode="single-row", key="tbl_butce")
-    secili = olay.selection.rows if olay and olay.selection else []
+    ana_tablo(tablo_goster(tablo), "butce", [(r["instrument_id"], r["ticker"], r["ad"]) for r in rows], height=35 * (len(rows) + 1) + 3, column_config=kolon_ayar)
     toplam = sum(r["gercek"] for r in rows)
     st.markdown(
         "<div style='border-top:2px solid #2c3e6b;padding:8px 8px 8px 4px;display:flex;justify-content:space-between;align-items:baseline;'>"
@@ -455,7 +537,7 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
             st.markdown(G.pasta_svg([t(k) for k in bil], list(bil.values()), [SKOR_RENK.get(k, "#6b7280") for k in bil], t("bud_pie_score"), fmt, baslangic_aci=-180.0), unsafe_allow_html=True)
         else:
             st.caption(t("bud_pie_none"))
-    return rows, (secili[0] if secili else None)
+    return rows
 
 
 def kalite_metni(r):
@@ -519,6 +601,8 @@ def skor_paneli(r, ondalik=None):
     """Turkiye uygulamasindaki detay duzeni: 5 ozet kutusu (son fiyat, Optima skor, RSI, 1A getiri, yillik volatilite), renkli sinyal seridi (trend, skor, MACD, hacim, maks. dusus),
     kapali 'Teknik gostergeleri goster' kutusu; DE'ye ozgu skor bilesenleri/adimlari ayri kapali kutuda. `r`: skorla() ile zenginlestirilmis satir."""
     fm = (lambda v: n(v, 6 if (v is not None and v == v and abs(v) < 0.01) else ondalik)) if ondalik else fiyat_metni        # doviz: 4 ondalik (JPY gibi 0,01 alti 6); diger varliklar fiyat_metni
+    if r.get("durum") == "donuk":
+        st.warning(t("sc_frozen")); return
     if r.get("durum") != "ok" or pd.isna(r.get("skor")):
         st.info(t("sc_missing")); return
     ba_not = UY.hisse_notu(L, UYARI["uyarilar"], int(r["instrument_id"]))
@@ -709,7 +793,7 @@ def mum_paneli(iid, para, anahtar, ad=None, yahoo=None, ters=False):
                 ohlc = c_ohlc(sem)
             except Exception:
                 ohlc = None
-            if ohlc is not None and "saatlik" in ohlc and ohlc["saatlik"].any():        # Yahoo'nun gunluk mumu bos gelen gunler: kapanis veritabanindaki resmi degerdir
+            if ohlc is not None and "donuk" not in ohlc and "saatlik" in ohlc and ohlc["saatlik"].any():        # Yahoo'nun gunluk mumu bos gelen gunler: kapanis veritabanindaki resmi degerdir
                 ohlc = YO.kapanis_oturt(ohlc, c_kapanis_gunleri(URL, int(iid), tuple(ohlc.loc[ohlc["saatlik"], "d"])))
     if ohlc is None:
         st.info(t("candle_fallback"))
@@ -769,7 +853,10 @@ def mum_paneli(iid, para, anahtar, ad=None, yahoo=None, ters=False):
     aralik = MUM.goster(fig, MUM_DONEMLER[secim], 380 + 130 * (len(paneller) - 1), "mum_" + anahtar, L, t("zoom_days"), t("zoom_on"), t("zoom_off"),
                         cizim=lambda a: yorum_cizimi(ohlc, anahtar, iid, a, MUM_DONEMLER[secim]))
     st.caption(f"{t('ccy_price', c=para)}  |  {t('candle_src_crypto') if pazar else t('candle_src')}")
-    if "saatlik" in ohlc and ohlc["saatlik"].any():
+    if "donuk" in ohlc:                                              # veritabanindaki kapanis da donmustur: mumlara oturtulmaz
+        gercek = ohlc.loc[~ohlc["donuk"], "d"]
+        st.caption(t("candle_frozen", d=dtm(gercek.max()) if len(gercek) else "-"))
+    elif "saatlik" in ohlc and ohlc["saatlik"].any():
         st.caption(t("candle_hourly", l=", ".join(dtm(d_) for d_ in ohlc.loc[ohlc["saatlik"], "d"])))
     yorum_blogu(ohlc, ad, para, anahtar, iid, aralik, MUM_DONEMLER[secim])
 
@@ -810,17 +897,14 @@ def fiyat_grafigi(iid, para, anahtar, ad=None):
     yorum_blogu(g, ad, para, anahtar, iid)
 
 
-def alt_tablo(df, anahtar, sag=(), orta=()):
-    """Ana Sayfa alt tablolari: kisa basliklar, hizali sutunlar, tek satir secimi (analiz icin). Secilen satir konumunu ya da None dondurur."""
+def alt_tablo(df, anahtar, kaynak, sag=(), orta=()):
+    """Ana Sayfa alt tablolari: kisa basliklar, hizali sutunlar, tek satir secimi (analiz icin; bkz. ana_tablo). `kaynak`: ayni sirada instrument_id, mnemonic, name iceren satirlar."""
     ayar = {}
     for k in sag:
         ayar[t(k)] = st.column_config.TextColumn(t(k), alignment="right")
     for k in orta:
         ayar[t(k)] = st.column_config.TextColumn(t(k), alignment="center")
-    olay = st.dataframe(tablo_goster(df), hide_index=True, width="stretch", column_config=ayar, on_select="rerun", selection_mode="single-row",
-                        height=35 * (len(df) + 1) + 3, key="tbl_alt_" + anahtar)
-    satirlar = olay.selection.rows if olay and olay.selection else []
-    return satirlar[0] if satirlar else None
+    ana_tablo(tablo_goster(df), "alt_" + anahtar, list(zip(kaynak["instrument_id"], kaynak["mnemonic"], kaynak["name"])), column_config=ayar, height=35 * (len(df) + 1) + 3)
 
 
 def _satir_sayisi(df):
@@ -828,9 +912,13 @@ def _satir_sayisi(df):
     return len(getattr(df, "data", df))
 
 
-def tablo_sec_ayarli(df_gosterim, anahtar, ayar, yukseklik=380):
-    olay = st.dataframe(df_gosterim, hide_index=True, width="stretch", height=min(yukseklik, 35 * (_satir_sayisi(df_gosterim) + 1) + 3), column_config=ayar, on_select="rerun",
-                        selection_mode="single-row", key="tbl_" + anahtar)
+def tablo_sec_ayarli(df_gosterim, anahtar, ayar, yukseklik=380, diger=None):
+    """`diger`: ayni sayfadaki obur varlik tablosu; burada satir secilince oradaki isaret kalkar."""
+    def degisti():
+        if secili_satirlar(anahtar) and secili_satirlar(diger):
+            secim_temizle(diger)
+    olay = st.dataframe(df_gosterim, hide_index=True, width="stretch", height=min(yukseklik, 35 * (_satir_sayisi(df_gosterim) + 1) + 3), column_config=ayar, on_select=degisti if diger else "rerun",
+                        selection_mode="single-row", key=tablo_anahtari(anahtar))
     satirlar = olay.selection.rows if olay and olay.selection else []
     return satirlar[0] if satirlar else None
 
@@ -932,23 +1020,21 @@ def canli_notu(oz, anahtar):
 
 def sayfa_home():
     st.title(t("home_title"))
-    bsonuc = butce_blogu(*BUTCE)
+    butce_blogu(*BUTCE)
     st.subheader(t("bud_overview"))
     o = c_ozet(URL)
     a = st.columns(6)
     for c, (k, key) in zip(a, [("toplam", "m_total"), ("hisse", "m_stocks"), ("etf", "m_etf"), ("etc", "m_etc"), ("etn", "m_etn"), ("kripto", "m_crypto")]):
         c.metric(t(key), n(o[k], 0))
     h0 = c_hisseler(URL)
-    h, canli_oz = canli_ekle(h0, "yahoo") if not h0.empty else (h0, None)                        # yukselen/dusen tablolari anlik fiyata gore; skorlar gunluk kapanista kalir
+    h0 = donuk_ayikla(h0)
+    h, canli_oz = canli_ekle(h0, "yahoo") if not h0.empty else (h0, None)
+    h = donuk_ayikla(h)                        # yukselen/dusen tablolari anlik fiyata gore; skorlar gunluk kapanista kalir
     b = st.columns(4)
     b[0].metric(t("m_priced"), n(len(h0), 0))
     b[1].metric(t("m_reliable"), n(int(h0["reliable"].sum()) if not h0.empty else 0, 0))
     b[2].metric(t("m_last_price"), dtm(o["son_fiyat"]))
     b[3].metric(t("m_last_fx"), dtm(o["son_kur"]))
-    secimler = {}
-    if bsonuc:                                   # butce tablosundaki secim de ayni "en son secilen" mantigina girer
-        brows, bidx = bsonuc
-        secimler["butce"] = (bidx, pd.DataFrame({"mnemonic": [r["ticker"] for r in brows], "name": [r["ad"] for r in brows], "instrument_id": [int(r["instrument_id"]) for r in brows]}))
     if not h.empty:
         son = h["price_date"].max()
         gh = h[h["reliable"] & (h["price_date"] == son) & h["d1"].notna()]
@@ -958,7 +1044,7 @@ def sayfa_home():
                 st.subheader(t(baslik))
                 goster = pd.DataFrame({t("col_ticker"): df["mnemonic"], t("col_name"): df["name"], t("bud_col_price"): df["price_eur"].map(lambda v: n(v)),
                                        t("col_d1"): df["d1"].map(pc)})
-                secimler[anahtar] = (alt_tablo(goster, anahtar, sag=("bud_col_price", "col_d1")), df)
+                alt_tablo(goster, anahtar, df, sag=("bud_col_price", "col_d1"))
     canli_notu(canli_oz, "home")
     sk = skorla(h0) if not h0.empty else h0
     if not sk.empty and sk["skor"].notna().any():
@@ -967,17 +1053,9 @@ def sayfa_home():
         goster = pd.DataFrame({t("col_ticker"): ts["mnemonic"], t("col_name"): ts["name"], t("bud_col_opt"): ts["skor"].map(lambda v: n(v, 1)),
                                t("col_signal"): ts["sinyal"].map(sinyal_etiket), t("col_pe"): ts["pe"].map(lambda v: n(v, 1)),
                                t("col_pb"): ts["pb"].map(lambda v: n(v, 2)), t("col_m1"): ts["m1"].map(pc)})
-        secimler["skor"] = (alt_tablo(goster, "skor", sag=("bud_col_opt", "col_pe", "col_pb", "col_m1"), orta=("col_signal",)), ts)
-    # Birden fazla tabloda secim kalabilir: en son degisen secim gecerlidir.
-    onceki = st.session_state.get("_alt_onceki", {})
-    yeni_sec = {k: v[0] for k, v in secimler.items()}
-    degisen = [k for k, v in yeni_sec.items() if v is not None and v != onceki.get(k)]
-    st.session_state["_alt_onceki"] = yeni_sec
-    if degisen:
-        st.session_state["_alt_son"] = degisen[-1]
-    kazanan = st.session_state.get("_alt_son")
-    if kazanan in yeni_sec and yeni_sec[kazanan] is not None:
-        r0 = secimler[kazanan][1].iloc[yeni_sec[kazanan]]
+        alt_tablo(goster, "skor", ts, sag=("bud_col_opt", "col_pe", "col_pb", "col_m1"), orta=("col_signal",))
+    r0 = st.session_state.get("_ana_secim")      # dort tablodan en son secilen varlik (ana_tablo)
+    if r0:
         st.markdown("<hr style='border:0;border-top:4px solid #1b2a4a;margin:28px 0 18px 0;'>", unsafe_allow_html=True)     # Almanya Piyasasi genel bakisi burada biter; secilen varligin analizi altindadir
         st.subheader(f"{t('bud_detail')}: {r0['mnemonic']}  -  {str(r0['name'])[:60]}")
         if DV.yahoo_sembolu_mu(r0["mnemonic"]):                 # doviz: kur 4 hane, mum Yahoo'dan (EURUSD=X), para birimi parite kodunun sonu
@@ -1070,6 +1148,7 @@ def sayfa_stocks():
     h = h.reset_index(drop=True)
     h = tr_ekle(h, uygun=h["reliable"])                                                          # puan havuzu: tum guvenilir hisseler (filtrelerden bagimsiz)
     h, canli_oz = canli_ekle(h, "yahoo")
+    h = donuk_ayikla(h)
     ara = st.text_input(t("search"))
     sir_secenek = {"tr_puan": t("bud_col_trs"), "skor": t("col_score"), "mcap_eur": t("col_mcap"), "pe": t("col_pe"), "pb": t("col_pb"), "d1": t("col_d1"), "ret1m": t("col_m1"), "ret3m": t("bud_col_r3"), "y1": t("col_y1"), "name": t("col_name")}
     with st.expander(t("filters")):                                                               # tum suzgecler tek, kapanabilir kutuda
@@ -2022,7 +2101,7 @@ def pf_muhasebe(uid):
                       t("re_col_gross"): sv["gross_pl"].map(n), t("re_col_net"): sv["net_pl"].map(n)})
     sag = ("pf_col_qty", "re_col_buyprice", "re_col_sellprice", "re_col_buyfee", "re_col_fee", "re_col_tax", "re_col_gross", "re_col_net")
     ayar = {t(k): st.column_config.TextColumn(t(k), alignment="right") for k in sag}
-    i = tablo_sec_ayarli(tablo_goster(g), "satis", ayar, yukseklik=380)
+    i = tablo_sec_ayarli(tablo_goster(g), "satis", ayar, yukseklik=380, diger="portfoy")
     if i is None:
         st.caption(t("re_pick_hint")); return
     r = sv.iloc[i]
@@ -2036,7 +2115,7 @@ def pf_muhasebe(uid):
                     PF.satis_sil(URL, uid, int(r["id"]), geri_ac=geri)
                 except Exception:
                     st.error(t("acc_err_db")); return
-                st.session_state.pop("tbl_satis", None)
+                secim_temizle("satis")
                 st.session_state["_pf_ileti"] = t(ileti); st.rerun()
 
 
@@ -2484,7 +2563,7 @@ def sayfa_portfolio():
     pf_gen = (("col_ticker", 70), ("col_name", 150), ("pf_col_type", 60), ("pf_col_date", 85), ("pf_col_qty", 70), ("pf_col_cost", 80), ("pf_col_now", 80), ("pf_col_value", 85),
               ("pf_col_pl", 75), ("pf_col_plpct", 70), ("bud_col_opt", 65), ("bud_col_trs", 70), ("col_signal", 65))
     ayar = {t(k): st.column_config.TextColumn(t(k), alignment="right" if k in sag else "center" if k == "col_signal" else "left", width=w) for k, w in pf_gen}
-    sec_i = tablo_sec_ayarli(tablo_goster(goster), "portfoy", ayar, yukseklik=min(380, 35 * (len(goster) + 1) + 3))
+    sec_i = tablo_sec_ayarli(tablo_goster(goster), "portfoy", ayar, yukseklik=min(380, 35 * (len(goster) + 1) + 3), diger="satis")
     fiyatli = d[d["price_eur"].notna()]
     maliyet_t, deger_t = float(fiyatli["maliyet"].sum()), float(fiyatli["deger"].sum())
     kz_t = deger_t - maliyet_t
@@ -2609,7 +2688,7 @@ def sayfa_portfolio():
                     st.error(t("acc_err_db")); return
                 if sonuc["ok"]:
                     c_uyari.clear()
-                    st.session_state.pop("pf_islem", None); st.session_state.pop("tbl_portfoy", None)
+                    st.session_state.pop("pf_islem", None); secim_temizle("portfoy")
                     for k_ in (f"sat_kom_{sid}", f"sat_ver_{sid}", f"_o_sat_kom_{sid}", f"_o_sat_ver_{sid}"):
                         st.session_state.pop(k_, None)
                     st.session_state["_pf_ileti"] = t("sell_ok", net=n(sonuc["net"])); st.rerun()

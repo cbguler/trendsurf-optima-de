@@ -40,7 +40,7 @@ def pasta_svg(etiketler, degerler, renkler, baslik, fmt, genislik=700, yukseklik
 
     sirali = sorted(dilimler, key=lambda w: math.sin(math.radians(w["orta"])))
 
-    parcalar = [f'<svg viewBox="0 0 {genislik} {yukseklik}" width="100%" '
+    parcalar = ['<svg viewBox="@KUTU@" width="100%" '
                 f'xmlns="http://www.w3.org/2000/svg" style="font-family:Segoe UI,Arial,sans-serif;">']
     parcalar.append(f'<text x="{genislik/2:.1f}" y="26" font-size="15" font-weight="700" fill="#1b2a4a" text-anchor="middle">{_esc(baslik)}</text>')
 
@@ -79,6 +79,7 @@ def pasta_svg(etiketler, degerler, renkler, baslik, fmt, genislik=700, yukseklik
         _kademe_haritasi[w["i"]] = _kademe_simdi
         _son_aci_kademe = _bu_aci
 
+    sol, sag = 0.0, float(genislik)                         # uzun etiketler (or. "ETF (endeks fonu)") kesilmesin: cizim alani gerekirse genisler
     for w in dilimler:
         rad = math.radians(w["orta"])
 
@@ -88,6 +89,8 @@ def pasta_svg(etiketler, degerler, renkler, baslik, fmt, genislik=700, yukseklik
         ly = cy0 + math.sin(rad)*(ry*_yaricap_carpani) + derinlik*max(0.0, math.sin(rad))*1.3
         yuzde = degerler[w["i"]]/toplam*100
         hiza = "start" if math.cos(rad) >= 0 else "end"
+        en = 7.4*max(len(str(etiketler[w["i"]])), 6)
+        sol, sag = min(sol, lx - (en if hiza == "end" else 0) - 6), max(sag, lx + (en if hiza == "start" else 0) + 6)
         if _kademe_bu > 0:
             _bag_x0 = cx0 + math.cos(rad)*(rx*1.02)
             _bag_y0 = cy0 + math.sin(rad)*(ry*1.02) + derinlik*max(0.0, math.sin(rad))*1.3
@@ -99,4 +102,4 @@ def pasta_svg(etiketler, degerler, renkler, baslik, fmt, genislik=700, yukseklik
                          f'text-anchor="{hiza}">%{fmt(yuzde, 1)}</text>')
 
     parcalar.append("</svg>")
-    return "".join(parcalar)
+    return "".join(parcalar).replace("@KUTU@", f"{sol:.0f} 0 {sag - sol:.0f} {yukseklik}", 1)

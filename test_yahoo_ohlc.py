@@ -66,5 +66,20 @@ Y.dt = type("dt", (), {"datetime": Bugun, "date": dt.date, "timezone": dt.timezo
 S = R(saatlik); a = Y.getir("X.DE")
 S = R(None, 500); b = Y.getir("X.DE")
 kontrol(len(a) == 3 and len(b) == 2 and istek == ["1d", "1h"] * 2, "getir: bosluk varsa tek ek istek; o da olmazsa eski davranis")
+# donmus gunluk seri (BBZA.DE, 26.12.2026): sonda ayni kapanis + hacim 0; saatlikte gercek islem varsa mumlar oradan kurulur
+G0 = dt.date(2026, 11, 2)
+def _seri(kuyruk, hacim=0.0):
+    g = [G0 + dt.timedelta(days=i) for i in range(2 + kuyruk)]
+    c = [32.0, 33.4] + [33.4] * kuyruk
+    return Y.pd.DataFrame({"d": g, "open": c, "high": c, "low": c, "close": c, "volume": [500.0, 700.0] + [hacim] * kuyruk})
+def _saat(gunler, hacim):
+    ts = [int(dt.datetime(2026, 11, 2, 9, tzinfo=dt.timezone.utc).timestamp()) + 86400 * g + 3600 * s for g in gunler for s in (0, 1)]
+    q = {k: [v] * len(ts) for k, v in (("open", 64.0), ("high", 65.0), ("low", 63.0), ("close", 64.5), ("volume", hacim))}
+    return {"chart": {"result": [{"meta": {"gmtoffset": 0}, "timestamp": ts, "indicators": {"quote": [q]}}]}}
+kontrol(Y.donuk_kuyruk(_seri(12)) == 12 and Y.donuk_kuyruk(_seri(9)) == 0 and Y.donuk_kuyruk(_seri(12, 5.0)) == 0, "donuk_kuyruk: 10+ gun ayni kapanis ve hacim 0; hacmi olan gercek gun sayilmaz")
+a = Y.donuk_onar(_seri(12), _saat([2, 3, 13], 100))
+kontrol(len(a) == 5 and a["donuk"].tolist() == [False, False, True, True, True] and a["close"].tolist()[1:] == [33.4, 64.5, 64.5, 64.5], "donuk_onar: gercek gunler korunur, saatlik verisi olmayan gun cizilmez")
+b = Y.donuk_onar(_seri(12), _saat([2, 3], 0)); c = Y.donuk_onar(_seri(5), _saat([2, 3], 100)); e = Y.donuk_onar(_seri(12), {})
+kontrol(all("donuk" not in x for x in (b, c, e)) and len(b) == 14, "donuk_onar: saatlikte islem yoksa / kuyruk kisaysa / yanit bossa seri degismez")
 print(f"{ok}/{n} TAMAM")
 raise SystemExit(0 if ok == n else 1)

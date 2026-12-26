@@ -106,6 +106,9 @@ def hesapla_hepsi(cur, sinir=None):
         veri.append((iid, d, c, v))
     ogeler = []
     for iid, d, c, v in veri:
+        seri = pd.Series(c, dtype="float64").dropna()
+        if S.donuk_mu(seri, pd.Series([None if x is None else float(x) for x in v], dtype="float64")):
+            continue                                          # donmus seri (volatilite 0) esikleri asagi cekmesin
         vg = S.vol_gercek(pd.Series(c, dtype="float64"))      # yetersiz veride None: varsayilan/tahmin esik hesabina girmez
         if vg is not None:
             ogeler.append((TURLER.get(iid, "?"), vg))
@@ -146,7 +149,8 @@ def yaz(cur, sonuc, bugun):
 def rapor(sonuc, hata, bugun):
     df = pd.DataFrame(sonuc)
     ok = df[df["durum"] == "ok"].copy()
-    print(f"\nRAPOR ({bugun}): enstruman {len(df)}; hesaplanan {len(ok)}; yetersiz veri (22 gunden az) {int((df['durum'] != 'ok').sum())}; hata {hata}")
+    print(f"\nRAPOR ({bugun}): enstruman {len(df)}; hesaplanan {len(ok)}; yetersiz veri (22 gunden az) {int((df['durum'] == 'yetersiz_veri').sum())}; "
+          f"donmus seri (20 gun ayni fiyat, hacim 0) {int((df['durum'] == 'donuk').sum())} {df.loc[df['durum'] == 'donuk', 'instrument_id'].tolist()[:20]}; hata {hata}")
     ok["bayat"] = ok["fiyat_gunu"].map(lambda x: (bugun - x).days > BAYAT_GUN)
     print(f"bayat fiyat (> {BAYAT_GUN} gun): {int(ok['bayat'].sum())}")
     print("skor dagilimi:", ok["skor"].describe(percentiles=[.1, .25, .5, .75, .9]).round(1).to_dict())

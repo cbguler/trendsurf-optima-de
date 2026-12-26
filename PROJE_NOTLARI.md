@@ -1094,3 +1094,12 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - TV geri testinde fark edildi, AV'de dogrulandi: yillik oynakligi cok dusuk adaylarda (tahvil/para piyasasi ETF'leri) hedef fonksiyonun degeri cozucunun durma esiginden kucuk kaliyor, sonuc esit agirlik oluyordu (deneme: oynaklik %0,65; olmasi gereken %0,13). Hedef olceklendi. Hisse agirlikli havuzda sonuc ayni. Maks. Sharpe (varsayilan) ve Risk Paritesi etkilenmiyor.
 - 19.12.2026 saglamlik calismasindaki Minimum Varyans sonuclari ESKI hesapla; 1 Ocak karar calismasi yeni hesapla yapilacak.
 - 1 Ocak calismasi icin yontem (TV GERI TEST 3-4'ten ders): secim bir donemde, sinama baska donemde; para piyasasi/nakit ETF kiyasi; en iyi varlik cikarilinca sonuc.
+
+## 26.12.2026: Donmus gunluk seri (BBZA) ve Genel Bakis'ta tek secim (Bahri)
+- BULGU 1 "BB BIOTECH grafigi bos": Yahoo'nun BBZA.DE GUNLUK serisi 11.07.2025'ten beri her gun 33,40 / hacim 0; saatlik seri gercek (64-65). Sonuc: duz grafik, RSI 100, volatilite 0, skor 46, sahte +%92,51 (En Cok Yukselenler), eski fiyatla F/K ve PD/DD.
+- KAPSAM: canli veritabaninda (26.12) 20 gun ayni kapanis + hacim 0 olan 5 enstruman; saatlikte gercek islemi olan yalniz BBZA.
+- COZUM (genel kural): `yahoo_ohlc.donuk_onar` grafigi 2 yillik saatlik islemlerden kurar, altina yazar (veritabani kapanisi OTURTULMAZ, o da donmus); saatlikte islem yoksa seri degismez. `skor_motoru.donuk_mu` (20 gun) -> scores.durum = 'donuk', skor/RSI/sinyal uretilmez; ekranda uyari. `donuk_ayikla`: 1G, 1A, 1Y, F/K, PD/DD, piyasa degeri silinir, satir "eski fiyat" sayilir. Saatlik fiyat `prices` tablosuna YAZILMAZ (karar degismedi).
+- Ilk skor hesabina kadar gecis kurali: vol 0 VE ret1m 0 (yalniz vol 0 yetmez: para piyasasi ETF'i yuvarlanip 0,0 olabilir).
+- BULGU 2 "iki tabloda birden secili kaliyor": `ana_tablo` dort tabloyu ortak yonetir; en son secilen kalir. Secim satir numarasiyla degil instrument_id ile tutulur: anlik fiyat sirayi degistirince isaret baska varliga kaymaz; varlik listeden cikarsa analizi ekranda kalir. Portfoy sayfasinda acik pozisyon / satis tablolari da birbirinin isaretini kaldirir.
+- Ek: pasta grafiginde solda kesilen uzun etiket ("ETF (endeks fonu)") icin cizim alani genisler.
+- Test: test_yahoo_ohlc 11, test_skor_motoru 31, test_ekran 444/444; secim gercek tarayicida dort tabloyla, BBZA mumlari gercek Yahoo verisiyle denendi.

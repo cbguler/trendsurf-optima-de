@@ -70,6 +70,18 @@ def calc_vol(closes, pencere=VOL_PENCERE):
     return round(float(rets.std() * (252 ** 0.5) * 100), 1) if len(rets) > 10 else 30.0
 
 
+DONUK_GUN = 20
+
+
+def donuk_mu(close, volume, gun=DONUK_GUN):
+    """Son `gun` kapanisin tamami ayni ve hacimlerin tamami 0: kaynak seriyi yenilemiyor ya da varlik hic islem gormuyor. RSI 100 / volatilite 0 gibi anlamsiz degerlerle skor uretilmez.
+    Hacim bilinmiyorsa (doviz) False."""
+    if volume is None or len(close) < gun:
+        return False
+    c, v = close.tail(gun), pd.Series(volume).reindex(close.index).tail(gun)
+    return bool(v.notna().all() and (v == 0).all() and c.max() - c.min() <= 1e-6 * abs(c.max()))
+
+
 def vol_gercek(closes, pencere=VOL_PENCERE):
     """calc_vol ile ayni hesap, ama yetersiz veride varsayilan 30 YERINE None (Turkiye: varsayilan/tahmin edilen vol esik hesabina girmez)."""
     rets = closes.tail(pencere + 1).pct_change().dropna()
@@ -277,6 +289,8 @@ def hesapla(close, volume=None, pe=None, pb=None, dy=None, has_fundamental=False
     if n < MIN_GUN:
         return {"durum": "yetersiz_veri", "gecmis_gun": toplam}
     vol_s = None if volume is None else pd.Series(volume).reindex(close.index)
+    if donuk_mu(close, vol_s):
+        return {"durum": "donuk", "gecmis_gun": toplam}
     pe, pb, dy = _temiz(pe), _temiz(pb), _temiz(dy)
     son = float(close.iloc[-1])
     rsi = calc_rsi(close)
