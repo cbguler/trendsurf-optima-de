@@ -1104,3 +1104,10 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - Ek: pasta grafiginde solda kesilen uzun etiket ("ETF (endeks fonu)") icin cizim alani genisler.
 - Test: test_yahoo_ohlc 11, test_skor_motoru 31, test_ekran 444/444; secim gercek tarayicida dort tabloyla, BBZA mumlari gercek Yahoo verisiyle denendi.
 - EK (26.12.2026, Bahri: "Arattim BBZA yok olmus"): BBZA "guvenilir degil" sayilinca Hisseler sayfasinda varsayilan "Yalnizca guvenilir satirlar" suzgeci onu aramada da gizliyordu. Artik aramada guvenilir eslesme yoksa gizli hisse notla gosterilir (search_unreliable); arama yokken gizli kalir. test_ekran 447/447.
+
+## 26.12.2026: 1 Ocak karar calismasi plani guncellendi (Bahri onayladi: "AV icin onerilerini kabul ediyorum")
+- (1) "Dunya Endeksi" (MSCI World ETF, EUNL: pencerenin ilk gunu al, bekle) karar calismasinda sekiz yontemle AYNI siralamaya girer. (2) Yontemler onu gecemezse uygulamada acikca gosterilir: Butce Dagilim Stratejileri listesine "Dunya Endeksi" secenegi eklenir. (3) AV deneme portfoyleri (TV'deki gibi, ileriye donuk) karardan SONRA baslar: secilen yontem, MSCI World ve para piyasasi fonu yan yana.
+- HUKUM KURALI (sonuclar gorulmeden sabitlendi, simulasyon_karar.hukum): secim = 30.06.2025'e kadar biten pencereler; sinama = 01.07.2025'ten itibaren baslayanlar; araya tasanlar hukme girmez. Secimin birincisi sinamada Dunya Endeksi'ni de gecerse varsayilan olur, gecemezse oneri Dunya Endeksi. Sinamanin birincisi SECILMEZ. Ek satirlar: en iyi varlik katkisi cikarilinca getiri, para piyasasi ETF'i XEON (LU0290358497), sira korelasyonu.
+- Hiz: hucreler surec basina bolunur (KARAR_SUREC; varsayilan cekirdek sayisi). Tek ve iki surec sonucu birebir ayni. Zaman asimi 350 dk. Gercek veride sure OLCULMEDI.
+- CALISTIRMA (1 Ocak, Neon kotasi yenilendikten sonra): main'den `karar-1` dali ac, simulasyon_karar.py'ye dokunan bir commit push et. `hazir-karar` dali ESKI (maliyet ve hukum yok), KULLANILMAZ.
+- Test: test_simulasyon_karar 10; yerel uydurma veriyle uctan uca calistirildi.
