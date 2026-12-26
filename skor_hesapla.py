@@ -181,6 +181,18 @@ def rapor(sonuc, hata, bugun):
     return all(v == 0 for v in kontrol.values()) and hata == 0
 
 
+def yedek_gereksiz(cur, olay=None, saat=12):
+    """GitHub'in kendi zamanlayicisi (gecikmeli YEDEK) tetiklediyse ve cron-job.org calismasi tabloyu son `saat` saatte yazdiysa True.
+    Ayni hesap ikinci kez yapilmaz: her calisma Neon'un aylik 5 GB aktarim kotasindan tahminen ~30 MB harcar ve uygulamanin onbellegini bosuna yeniletir."""
+    if (os.environ.get("GITHUB_EVENT_NAME") if olay is None else olay) != "schedule":
+        return False
+    cur.execute("select to_regclass('scores') is not null")
+    if not cur.fetchone()[0]:
+        return False
+    cur.execute("select coalesce(max(hesaplandi) > now() - make_interval(hours => %s), false) from scores", (saat,))
+    return bool(cur.fetchone()[0])
+
+
 def main():
     url = os.environ.get("NEON_DB_URL")
     if not url:
@@ -193,6 +205,8 @@ def main():
     try:
         cur = conn.cursor()
         bugun = dt.date.today()
+        if yazilsin and yedek_gereksiz(cur):
+            print("YEDEK CALISMA ATLANDI: skorlar son 12 saatte zaten yazilmis"); return 0
         sonuc, hata = hesapla_hepsi(cur, sinir)
         print(f"hesap suresi: {time.time() - t0:.1f} sn")
         temiz = rapor(sonuc, hata, bugun)

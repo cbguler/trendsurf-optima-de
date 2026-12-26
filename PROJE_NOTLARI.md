@@ -1114,3 +1114,9 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - Hiz: hucreler surec basina bolunur (KARAR_SUREC; varsayilan cekirdek sayisi). Tek ve iki surec sonucu birebir ayni. Zaman asimi 350 dk. Gercek veride sure OLCULMEDI.
 - CALISTIRMA (1 Ocak, Neon kotasi yenilendikten sonra): main'den `karar-1` dali ac, simulasyon_karar.py'ye dokunan bir commit push et. `hazir-karar` dali ESKI (maliyet ve hukum yok), KULLANILMAZ.
 - Test: test_simulasyon_karar 13; yerel uydurma veriyle uctan uca calistirildi. Gercek calisma ~3.200 simulasyon.
+
+## 26.12.2026: Neon kota uyarisi (25.12 e-postasi) ve gunluk ikinci skor calismasi
+- 25.12.2026 18:30'da ikinci "%100 aktarim" e-postasi geldi. Belgeye gore islem askiya alinmali; 26.12 14:50 UTC'ye kadar butun isler okuyup yazabildi. Neden hala acik oldugu BILINMIYOR; yenilenmeye kadar kapanabilir.
+- BULUNAN: Skor Hesapla gunde IKI kez tam calisiyordu (05:50 UTC cron-job.org, ~11:15 UTC GitHub'in gecikmeli zamanlayicisi). yedek_gereksiz(): zamanlayici calismasi, skorlar son 12 saatte yazilmissa atlanir; sabahki olmamissa yedek yine calisir. Test: test_skor_yedek.py.
+- TAHMIN (yerelde ~20 bayt/satir olculdu): skor calismasi ~30 MB; ayda ~1,9 GB yerine ~1 GB. Karar calismasi fiyat okumasi en cok ~4,4 milyon satir = ~90 MB.
+- IZLENECEK IKINCI KOTA: ucretsiz planda ayda 100 CU-saat. Haber Izle 10 dakikada bir calistigi ve Neon 5 dk bostan sonra uyudugu icin veritabani gunde ~13-14,6 saat uyanik; 0,25 CU varsayimiyla ayda ~100-113 CU-saat (TAHMIN). Gercek deger Neon proje sayfasindan okunacak; sinira yakinsa haber araligi 15-20 dakikaya cikarilabilir (Bahri karar verecek).
