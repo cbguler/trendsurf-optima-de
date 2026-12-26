@@ -7,9 +7,11 @@ Siralama olcutu (Bahri, 21.12.2026): ortalama getiri; yalniz stop %1 ve %2 hucre
 Islem maliyeti (Bahri, 21.12.2026): ana siralamadaki tum hucrelerde emir basi 1 EUR (Trade Republic resmi fiyat listesi) + taraf basi %0,25 spread (Bahri'nin secimi, kaynakli degil); acik pozisyonlar donem sonunda kapanisla degerlenir.
 Ek (siralamaya girmez): likit evren (100.000 EUR) duyarlilik ve stop %1/%2 icin maliyetsiz referans (maliyetin her yontemi ne kadar dusurdugunu gostermek icin).
 Dunya Endeksi adayi (Bahri, 26.12.2026): MSCI World ETF'ini pencerenin ilk gunu alip beklemek, sekiz yontemle AYNI siralamaya girer (tek alim: 1 EUR + %0,25 spread; stop ve senaryodan etkilenmez).
-SECIM / SINAMA (26.12.2026, sonuclar gorulmeden sabitlendi): secim = 30.06.2025'e kadar BITEN pencereler, sinama = 01.07.2025'ten itibaren BASLAYAN pencereler (ikisine de tasan pencereler hukme girmez).
- KARAR KURALI: secim doneminde en yuksek ortalama getirili yontem, sinama doneminde Dunya Endeksi'ni de geciyorsa varsayilan olur; gecemiyorsa oneri Dunya Endeksi'dir.
- Ek rapor: en cok kazandiran varligin katkisi cikarilinca getiri (yeniden simulasyon degil, katki cikarma), para piyasasi ETF'i (XEON) kiyasi, iki donem sira korelasyonu.
+SECIM / SINAMA: YURUYEN (Bahri'nin istegi, 26.12.2026: secim donemi buyusun; sonuclar gorulmeden sabitlendi). Pencereler Mayis 2023'ten baslar (saklanan verinin izin verdigi en erken).
+ Her pencere icin yontem, YALNIZ o pencere baslamadan BITMIS pencerelerin ortalama getirisine gore secilir (en az EN_AZ_GECMIS pencere) ve o pencerede Dunya Endeksi ile karsilastirilir.
+ KARAR KURALI: son aday = butun pencerelerde ortalama getirisi en yuksek yontem. Varsayilan olmasi icin UC kosul: (1) yuruyen secimin sinama ortalamasi endeksten yuksek, (2) sinama pencerelerinin
+ en az yarisinda endeksi gecmis, (3) son adayin butun pencerelerdeki ortalamasi endeksten yuksek. Biri bile saglanmazsa oneri Dunya Endeksi'dir.
+ Ek rapor: en cok kazandiran varligin katkisi cikarilinca getiri (yeniden simulasyon degil, katki cikarma), para piyasasi ETF'i (XEON) kiyasi, donem yarilari arasinda sira korelasyonu.
 Ortak ayar: 10.000 EUR, risk Yuksek, 10 varlik, tum varlik turleri, stop sonrasi bekleme 1 gun.
 Baglanti dizesi asla yazdirilmaz. Ortam: NEON_DB_URL; KARAR_BAS, KARAR_BIT, KARAR_PENCERE (deneme icin)."""
 import datetime as dt
@@ -26,15 +28,14 @@ import de_sim_veri as SV
 import de_simulasyon as SM
 
 URL = os.environ.get("NEON_DB_URL", "")
-BAS = dt.date.fromisoformat(os.environ.get("KARAR_BAS", "2024-01-01"))
+BAS = dt.date.fromisoformat(os.environ.get("KARAR_BAS", "2023-05-01"))
 BIT = dt.date.fromisoformat(os.environ.get("KARAR_BIT", "2026-12-31"))
 SERMAYE = 10000.0
 YONTEMLER = list(O.STRATEJILER)
 STOPLAR = (0.01, 0.02, 0.03, 0.05)
 SIRALAMA_STOPLARI = (0.01, 0.02)
 ENDEKS = "dunya_endeksi"
-SECIM_SON = dt.date(2025, 6, 30)
-SINAMA_BAS = dt.date(2025, 7, 1)
+EN_AZ_GECMIS = 4           # yuruyen secim icin en az bitmis pencere sayisi
 ISIN_PARA = "LU0290358497"  # Xtrackers II EUR Overnight Rate Swap (XEON): para piyasasi kiyasi, siralamaya girmez
 UCRET = 1.0                # EUR, emir basina
 SPREAD = 0.0025            # taraf basina oran
@@ -73,10 +74,6 @@ def pencereler():
     return cikti[:n] if n else cikti
 
 
-def donem(bas, bit):
-    return "secim" if bit <= SECIM_SON else "sinama" if bas >= SINAMA_BAS else "arada"
-
-
 def al_tut(v, bas, bit, iid, maliyetli):
     """Ilk gun alip tutma: olcutler sozlugu ya da None. Maliyet yontemlerle ayni: tek alimda ucret + spread, donem sonunda kapanisla degerleme."""
     if iid is None or iid not in v.kolon:
@@ -104,26 +101,49 @@ def en_iyi_katki(v, sim, bit):
     return max([0.0] + list(k.values())) / SERMAYE * 100.0
 
 
+def yuruyen(ana):
+    """Her pencere icin gecmisten secilen yontem ve o penceredeki sonucu. Dondurur DataFrame (pencere, gecmis, secilen, getiri, haric, endeks, para)."""
+    p = ana.drop_duplicates("pencere").sort_values("bas")
+    t = ana.pivot_table(index="pencere", columns="yontem", values="getiri", aggfunc="mean")
+    h = ana.pivot_table(index="pencere", columns="yontem", values="getiri_haric", aggfunc="mean")
+    yontem = [y for y in YONTEMLER if y in t.columns]
+    r = []
+    for x in p.itertuples():
+        gecmis = list(p.loc[p["bit"] < x.bas, "pencere"])      # yalniz bu pencere baslamadan bitmis olanlar
+        if len(gecmis) < EN_AZ_GECMIS:
+            continue
+        aday = t.loc[gecmis, yontem].mean().idxmax()
+        r.append({"pencere": x.pencere, "gecmis": len(gecmis), "secilen": aday, "getiri": t.loc[x.pencere, aday], "haric": h.loc[x.pencere, aday], "endeks": t.loc[x.pencere, ENDEKS], "para": x.para})
+    return pd.DataFrame(r)
+
+
 def hukum(ana):
-    """Secim/sinama raporu ve karar kurali. ana: siralama hucreleri (stop %1 ve %2, iki senaryo, maliyetli)."""
-    s1 = ana[ana["donem"] == "secim"].groupby("yontem")["getiri"].mean().sort_values(ascending=False)
-    t = ana[ana["donem"] == "sinama"]
-    s2 = t.groupby("yontem")["getiri"].mean()
-    if s1.empty or s2.empty or ENDEKS not in s2:
+    """Yuruyen secim/sinama raporu ve karar kurali. ana: siralama hucreleri (stop %1 ve %2, iki senaryo, maliyetli)."""
+    if ENDEKS not in set(ana["yontem"]):
         return None
-    haric, para = t.groupby("yontem")["getiri_haric"].mean(), t.drop_duplicates("pencere")["para"].mean()
-    r2 = s2.rank(ascending=False)
-    yaz("SECIM / SINAMA (ortalama 6 aylik getiri %; secim: " + str(ana.loc[ana["donem"] == "secim", "pencere"].nunique()) + " pencere, sinama: " + str(t["pencere"].nunique()) + " pencere)")
-    yaz("  sira yontem                 secim   sinama  sinama_sira  sinama_en_iyi_varliksiz")
-    for i, y in enumerate(s1.index, 1):
-        yaz(f"  {i:4d} {y:20s} {s1[y]:7.2f} {s2[y]:8.2f} {int(r2[y]):12d} {haric[y]:10.2f}")
-    yontem = [y for y in s1.index if y != ENDEKS]
-    kor = float(s1[yontem].rank().corr(s2[yontem].rank()))
-    aday = yontem[0]
-    kazanan = aday if s2[aday] > s2[ENDEKS] else ENDEKS
-    yaz(f"  iki donem sira korelasyonu (8 yontem): {kor:.2f}; para piyasasi ETF sinama ortalamasi: {para:.2f}")
-    yaz(f"  HUKUM: secimde en iyi yontem {aday}; sinamada {s2[aday]:.2f}, Dunya Endeksi {s2[ENDEKS]:.2f} -> ONERI: {kazanan}")
-    return {"secim_en_iyi": aday, "sinama": {k: float(x) for k, x in s2.items()}, "secim": {k: float(x) for k, x in s1.items()}, "korelasyon": kor, "para_piyasasi": float(para), "oneri": kazanan}
+    w = yuruyen(ana)
+    if w.empty:
+        return None
+    yaz(f"YURUYEN SECIM / SINAMA (6 aylik getiri %; {ana['pencere'].nunique()} pencere, {len(w)} sinama; pencereler 2 ay arayla ortusur, bagimsiz donem sayisi bunun yaklasik ucte biridir)")
+    yaz("  pencere  gecmis  secilen                getiri  en_iyi_varliksiz  endeks   fark")
+    for x in w.itertuples():
+        yaz(f"  {x.pencere}  {x.gecmis:6d}  {x.secilen:20s} {x.getiri:8.2f} {x.haric:17.2f} {x.endeks:7.2f} {x.getiri - x.endeks:+6.2f}")
+    sg, se, ustu = float(w["getiri"].mean()), float(w["endeks"].mean()), int((w["getiri"] > w["endeks"]).sum())
+    yaz(f"  ORTALAMA: secilen {sg:.2f} (en iyi varliksiz {w['haric'].mean():.2f}), Dunya Endeksi {se:.2f}, para piyasasi {w['para'].mean():.2f}; endeksi gectigi pencere {ustu}/{len(w)}")
+    t = ana.pivot_table(index="pencere", columns="yontem", values="getiri", aggfunc="mean")
+    sirali = list(ana.drop_duplicates("pencere").sort_values("bas")["pencere"])
+    yontem = [y for y in YONTEMLER if y in t.columns]
+    yari = len(sirali) // 2
+    kor = float(t.loc[sirali[:yari], yontem].mean().rank().corr(t.loc[sirali[yari:], yontem].mean().rank()))
+    ort = t[yontem].mean().sort_values(ascending=False)
+    aday, endeks = ort.index[0], float(t[ENDEKS].mean())
+    kosul = {"yuruyen_ortalama": sg > se, "en_az_yarisi": ustu * 2 >= len(w), "butun_donem": float(ort.iloc[0]) > endeks}
+    oneri = aday if all(kosul.values()) else ENDEKS
+    yaz(f"  yontemlerin ilk ve ikinci yaridaki sira korelasyonu: {kor:.2f}")
+    yaz(f"  SON ADAY (butun {len(sirali)} pencere): {aday} {ort.iloc[0]:.2f}, Dunya Endeksi {endeks:.2f}")
+    yaz("  KOSULLAR: " + ", ".join(f"{k}={'EVET' if x else 'HAYIR'}" for k, x in kosul.items()) + f" -> ONERI: {oneri}")
+    return {"oneri": oneri, "son_aday": aday, "kosullar": {k: bool(x) for k, x in kosul.items()}, "yuruyen_ortalama": sg, "endeks_ortalama": se, "ustu": ustu, "sinama": len(w), "korelasyon": kor,
+            "para_piyasasi": float(w["para"].mean()), "secimler": w[["pencere", "secilen"]].values.tolist()}
 
 
 ORTAM = {}
@@ -135,7 +155,7 @@ def _hucre(isim):
     v, msci = ORTAM["v"], ORTAM["msci"]
     ref = al_tut(v, bas, bit, msci, False)
     pp = al_tut(v, bas, bit, ORTAM["para"], maliyetli)
-    ortak = {"likit": likit, "maliyetli": maliyetli, "senaryo": senaryo, "stop": stop, "pencere": etiket, "donem": donem(bas, bit),
+    ortak = {"likit": likit, "maliyetli": maliyetli, "senaryo": senaryo, "stop": stop, "pencere": etiket, "bas": bas, "bit": bit,
              "msci": ref["getiri"] if ref else np.nan, "para": pp["getiri"] if pp else np.nan}
     r = []
     en = al_tut(v, bas, bit, msci, maliyetli)
@@ -159,7 +179,7 @@ def main():
     m = getattr(v, "meta", None)
     para = m.loc[m["isin"] == ISIN_PARA] if m is not None and "isin" in m.columns else []
     para_iid = int(para["instrument_id"].iloc[0]) if len(para) else None
-    yaz(f"para piyasasi kiyasi: {para['name'].iloc[0] if len(para) else 'evrende YOK'}; pencereler: " + ", ".join(f"{e}={donem(b, s)}" for e, b, s in pen))
+    yaz(f"para piyasasi kiyasi: {para['name'].iloc[0] if len(para) else 'evrende YOK'}; pencereler: {pen[0][0]} .. {pen[-1][0]} ({len(pen)})")
     yaz("=" * 100)
     yaz(f"KARAR CALISMASI: {len(pen)} pencere (6 ay, 2 ay adim) x {len(STOPLAR)} stop x {len(SENARYOLAR)} senaryo x {len(YONTEMLER)} yontem + Dunya Endeksi, emir basi {UCRET:g} EUR + taraf basi %{SPREAD * 100:g} spread (+ likit evren ve maliyetsiz referans); sermaye {SERMAYE:.0f}")
     tum = []

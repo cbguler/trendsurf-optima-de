@@ -15,11 +15,8 @@ def ok(k, ad):
     print(("TAMAM " if k else "HATA  ") + ad)
 
 
-# pencere -> donem
 p = K.pencereler()
-g = {e: K.donem(b, s) for e, b, s in p}
-ok(g["2024-01"] == "secim" and g["2025-01"] == "secim" and g["2025-03"] == "arada" and g["2025-05"] == "arada" and g["2025-07"] == "sinama", "donemler: sinira tasan pencere hukme girmez")
-ok(not any(s >= K.SINAMA_BAS for e, b, s in p if g[e] == "secim") and not any(b <= K.SECIM_SON for e, b, s in p if g[e] == "sinama"), "secim ve sinama gunleri kesismez")
+ok(len(p) == 20 and p[0][0] == "2023-05" and p[-1] == ("2026-07", dt.date(2026, 7, 1), dt.date(2026, 12, 31)), "20 pencere: Mayis 2023 - Aralik 2026")
 
 
 class V:
@@ -39,16 +36,26 @@ ok(abs(K.en_iyi_katki(V, sim, bit) - 10.0) < 1e-9, "en iyi varlik katkisi: elde 
 ok(K.en_iyi_katki(V, {"islemler": []}, bit) == 0.0, "islem yoksa katki 0")
 
 
-def tablo(x_sinama):
-    r = []
-    for d, w, deg in (("secim", "a", {"x": 5, "y": 3, K.ENDEKS: 2}), ("sinama", "b", {"x": x_sinama, "y": 9, K.ENDEKS: 4}), ("arada", "c", {"x": 99, "y": 99, K.ENDEKS: 99})):
-        r += [{"donem": d, "pencere": w, "yontem": y, "getiri": float(v), "getiri_haric": float(v) - 1, "para": 1.0} for y, v in deg.items()]
-    return pd.DataFrame(r)
+def tablo(getiriler):
+    """getiriler: {yontem: pencere basina getiri fonksiyonu}; gercek takvimdeki 20 pencere."""
+    return pd.DataFrame([{"pencere": e, "bas": b_, "bit": s_, "yontem": y, "getiri": float(f(i)), "getiri_haric": float(f(i)) - 1, "para": 1.0}
+                         for i, (e, b_, s_) in enumerate(p) for y, f in getiriler.items()])
 
 
-h1, h2 = K.hukum(tablo(3)), K.hukum(tablo(6))
-ok(h1["secim_en_iyi"] == "x" and h1["oneri"] == K.ENDEKS, "hukum: secimin birincisi sinamada endeksi gecemezse oneri Dunya Endeksi (sinamanin birincisi y secilmez)")
-ok(h2["oneri"] == "x", "hukum: gecerse yontem onerilir")
-ok(h2["sinama"]["x"] == 6.0, "hukum: ara pencereler hesaba katilmaz")
+w = K.yuruyen(tablo({"trend_risk": lambda i: 5, "kuresel": lambda i: 3, K.ENDEKS: lambda i: 2}))
+ok(len(w) == 14 and w["gecmis"].iloc[0] == 4 and w["gecmis"].iloc[-1] == 17, "yuruyen: 14 sinama; secim 4 pencereyle baslar, sonda 17 pencere (2026 ilk yarisi dahil)")
+bas_ = {e: b_ for e, b_, _ in p}; bit_ = {e: s_ for e, _, s_ in p}
+ok(all(sum(bit_[e] < bas_[x.pencere] for e in bit_) == x.gecmis for x in w.itertuples()), "yuruyen: yalniz pencere baslamadan bitmis donemler kullanilir")
+# gelecege bakmaz: kuresel yalniz son 3 pencerede cok yuksek; secim onu ancak o pencereler BITTIKTEN sonra gorebilir
+w = K.yuruyen(tablo({"trend_risk": lambda i: 5, "kuresel": lambda i: 500 if i >= 17 else 0, K.ENDEKS: lambda i: 2}))
+ok(set(w["secilen"]) == {"trend_risk"}, "yuruyen: devam eden ya da gelecek pencerenin sonucu secimi etkilemez")
+iyi = K.hukum(tablo({"trend_risk": lambda i: 5, "kuresel": lambda i: 3, K.ENDEKS: lambda i: 2}))
+ok(iyi["oneri"] == "trend_risk" and all(iyi["kosullar"].values()), "hukum: uc kosul saglaninca yontem onerilir")
+kotu = K.hukum(tablo({"trend_risk": lambda i: 5, "kuresel": lambda i: 3, K.ENDEKS: lambda i: 7}))
+ok(kotu["oneri"] == K.ENDEKS and kotu["son_aday"] == "trend_risk", "hukum: endeksi gecemezse oneri Dunya Endeksi")
+tek = K.hukum(tablo({"trend_risk": lambda i: 200 if i == 10 else 1, K.ENDEKS: lambda i: 2}))
+ok(tek["kosullar"]["yuruyen_ortalama"] and not tek["kosullar"]["en_az_yarisi"] and tek["oneri"] == K.ENDEKS, "hukum: tek parlak pencere yetmez")
+eski = K.hukum(tablo({"trend_risk": lambda i: 30 if i < 6 else 0, "kuresel": lambda i: 1, K.ENDEKS: lambda i: 3}))
+ok(not eski["kosullar"]["yuruyen_ortalama"] and eski["oneri"] == K.ENDEKS, "hukum: yalniz ilk donemde parlayan yontem sinamada elenir")
 print(f"{sum(S_)}/{len(S_)} TAMAM")
 raise SystemExit(0 if all(S_) else 1)
