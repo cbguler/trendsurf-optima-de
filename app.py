@@ -1166,10 +1166,15 @@ def sayfa_stocks():
         sir = g3.selectbox(t("sort_by"), list(sir_secenek), format_func=lambda k: sir_secenek[k])
         azalan = g4.checkbox(t("descending"), value=True)
     d = h.copy()
-    if sadece: d = d[d["reliable"]]
     if ara:
         a = ara.strip().lower()
         d = d[d["name"].str.lower().str.contains(a, regex=False) | d["mnemonic"].fillna("").str.lower().str.contains(a, regex=False) | d["isin"].str.lower().str.contains(a, regex=False)]
+    gizli = 0
+    if sadece:                                                                                    # adiyla aranan hisse sessizce kaybolmaz: guvenilir eslesme yoksa gizlenecek olanlar notla gosterilir
+        if ara and len(d) and not d["reliable"].any():
+            gizli = len(d)
+        else:
+            d = d[d["reliable"]]
     if min_mc: d = d[d["mcap_eur"].fillna(0) >= min_mc * 1e6]
     if pe_a != (0.0, 200.0): d = d[d["pe"].between(*pe_a)]
     if pb_a != (0.0, 100.0): d = d[d["pb"].between(*pb_a)]
@@ -1177,6 +1182,8 @@ def sayfa_stocks():
     if min_skor: d = d[d["skor"].fillna(-1) >= min_skor]
     d = d.sort_values(sir, ascending=not azalan, na_position="last", kind="stable").reset_index(drop=True)
     st.caption(t("rows_shown", n=n(len(d), 0), total=n(len(h), 0)) + "  |  " + t("pick_hint"))
+    if gizli and len(d):
+        st.caption(t("search_unreliable"))
     canli_notu(canli_oz, "hisse")
     o = ortak_sutunlar(d, "price_eur")                                                            # sira: Fiyat, 1G, 1A, 3A, 1Y, F/K, PD/DD, RSI, Optima, Trend-Risk, Sinyal
     ilk = [t("col_rate"), t("col_d1"), t("bud_col_r1"), t("bud_col_r3")]

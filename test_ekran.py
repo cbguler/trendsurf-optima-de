@@ -364,6 +364,18 @@ ok(not at.exception and _haber_html(at).count("<a href=") == 4, "haberler: 7 gun
 at.multiselect(key="news_kaynak").set_value(["Demo BBC"]).run()
 ok(not at.exception and _haber_html(at).count("<a href=") == 1, "haberler: kaynak filtresi secilen kaynakla daraltir")
 
+# Arama: guvenilir olmayan hisse (or. donmus fiyatli BBZA) adiyla aranınca sessizce kaybolmaz; arama yokken gizli kalir
+_gz = h[~h["reliable"]].iloc[0]
+at = AppTest.from_file("app.py", default_timeout=90)
+at.session_state["dil"] = "tr"
+at.run(); at.sidebar.radio[0].set_value("stocks").run()
+_not = I.t("search_unreliable", "tr")
+ok(_gz["mnemonic"] not in list(at.dataframe[0].value["Kod"]) and not any(c.value == _not for c in at.caption), "arama yokken guvenilir olmayan hisse gizli")
+at.text_input[0].set_value(_gz["mnemonic"]).run()
+ok(not at.exception and list(at.dataframe[0].value["Kod"]) == [_gz["mnemonic"]] and any(c.value == _not for c in at.caption), "adiyla aranan guvenilir olmayan hisse notla gosterilir")
+at.text_input[0].set_value(h[h["reliable"]].iloc[0]["mnemonic"]).run()
+ok(not at.exception and not any(c.value == _not for c in at.caption) and len(at.dataframe[0].value) >= 1, "guvenilir hisse aranınca not yok")
+
 # Detay paneli (TV duzeni): tabloda satir secilince 5 ozet kutusu, renkli sinyal seridi, kapali teknik gosterge kutusu, kapali skor bilesenleri kutusu; fiyat tabloyla ayni
 for _dil in ("tr", "de", "en"):
     at = AppTest.from_file("app.py", default_timeout=90)

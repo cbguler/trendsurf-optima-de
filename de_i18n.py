@@ -841,6 +841,9 @@ _M = {
     # hisseler
     "stocks_title": ("Hisseler (Xetra)", "Aktien (Xetra)", "Stocks (Xetra)"),
     "search": ("Ara (ad, kod ya da ISIN)", "Suche (Name, Kürzel oder ISIN)", "Search (name, ticker or ISIN)"),
+    "search_unreliable": ("Aramanıza uyan hissenin değerleme verisi güvenilir değil; normalde listede gizlenir, aradığınız için gösteriliyor. Nedeni, satırı seçince \"Veri Kalitesi\" bölümünde yazar.",
+                          "Die Bewertungsdaten der gefundenen Aktie sind nicht verlässlich; sie wird sonst ausgeblendet und nur wegen Ihrer Suche angezeigt. Den Grund sehen Sie nach Auswahl der Zeile.",
+                          "The valuation data of the stock you searched for is not reliable; it is normally hidden and is shown only because of your search. Select the row to see the reason."),
     "only_reliable": ("Yalnızca güvenilir satırlar", "Nur verlässliche Zeilen", "Reliable rows only"),
     "min_mcap": ("Asgari piyasa değeri (milyon EUR)", "Mindest-Marktkapitalisierung (Mio. EUR)", "Minimum market cap (EUR million)"),
     "pe_range": ("F/K aralığı", "KGV-Bereich", "P/E range"),
