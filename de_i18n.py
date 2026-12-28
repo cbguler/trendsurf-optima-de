@@ -1,6 +1,9 @@
 """Faz 1 ekran - cok dilli metinler (Turkce, Almanca, Ingilizce) ve dile gore sayi/tarih bicimleri. Streamlit'e bagimli degildir (test edilebilir)."""
 import datetime as dt
 import math
+import sys
+
+import neon_kota
 
 DILLER = ["tr", "de", "en"]
 DIL_ADI = {"tr": "Türkçe", "de": "Deutsch", "en": "English"}
@@ -326,6 +329,7 @@ _M = {
     "acc_err_name": ("Ad soyad girin.", "Bitte den Namen eingeben.", "Enter your full name."),
     "acc_err_exists": ("Bu e-posta adresi zaten kayıtlı.", "Diese E-Mail-Adresse ist bereits registriert.", "This email address is already registered."),
     "acc_err_db": ("Hesap veritabanına ulaşılamadı. Lütfen biraz sonra tekrar deneyin.", "Die Kontodatenbank ist nicht erreichbar. Bitte später erneut versuchen.", "The account database is unreachable. Please try again shortly."),
+    "acc_err_quota": ("Veritabanı, aylık kullanım kotası dolduğu için geçici olarak kapalı. Ay başında kota yenilenince yeniden açılacak. Hesabınız ve kayıtlarınız duruyor.", "Die Datenbank ist vorübergehend geschlossen, weil das monatliche Nutzungskontingent aufgebraucht ist. Zum Monatsanfang wird es erneuert und sie öffnet wieder. Ihr Konto und Ihre Daten bleiben erhalten.", "The database is temporarily closed because its monthly usage quota has been reached. It will reopen when the quota renews at the start of the month. Your account and records are safe."),
     "acc_reg_ok_pending": ("Kaydınız alındı. Hesabınız yönetici onayından sonra açılacak.", "Registrierung eingegangen. Ihr Konto wird nach der Freigabe durch den Administrator aktiviert.", "Registration received. Your account will be activated after the administrator approves it."),
     "acc_reg_ok_admin": ("Yönetici hesabı oluşturuldu. Giriş yapabilirsiniz.", "Administratorkonto erstellt. Sie können sich anmelden.", "Administrator account created. You can sign in."),
     "acc_admin_badge": ("Yönetici", "Administrator", "Admin"),
@@ -1148,6 +1152,8 @@ METIN = {k: dict(zip(DILLER, v)) for k, v in _M.items()}
 
 def t(anahtar, dil="tr", **kw):
     """Metni dile gore getirir; eksik dil Turkceye, eksik anahtar anahtarin kendisine duser."""
+    if anahtar == "acc_err_db" and neon_kota.kota_mi(sys.exc_info()[1]):      # hata yakalanirken cagrilir: sebep Neon kotasiysa acik mesaj
+        anahtar = "acc_err_quota"
     m = METIN.get(anahtar)
     if m is None:
         return anahtar

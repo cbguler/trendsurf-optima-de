@@ -29,5 +29,14 @@ ok(I.sayi(None) == "" and I.sayi(float("nan"), 2, "en") == "", "bos deger bos me
 ok(I.yuzde(1.234, 2, "tr") == "+1,23" and I.yuzde(-3.5, 1, "en") == "-3.5" and I.yuzde(0.001, 2, "de") == "0,00", "yuzde isareti")
 ok(I.tarih("2026-12-09", "tr") == "09.12.2026" and I.tarih(dt.date(2026, 12, 9), "de") == "09.12.2026" and I.tarih(dt.date(2026, 12, 9), "en") == "2026-12-09", "tarih bicimi")
 ok(I.tarih(None) == "", "bos tarih")
+def _hata(m, d):
+    try:
+        raise RuntimeError(m)
+    except Exception:
+        return I.t("acc_err_db", d)
+
+
+ok(all(_hata("ERROR: Your account or project has exceeded the quota.", d) == I.METIN["acc_err_quota"][d] for d in I.DILLER), "Neon kotasi doluyken uc dilde kota mesaji")
+ok(all(_hata("timeout expired", d) == I.METIN["acc_err_db"][d] for d in I.DILLER) and I.t("acc_err_db", "tr") == I.METIN["acc_err_db"]["tr"], "baska baglanti hatasinda genel mesaj")
 print(f"\n{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

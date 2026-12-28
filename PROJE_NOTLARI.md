@@ -1129,3 +1129,4 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - Eksik gunler: fiyat_yukle son kayittan 10 gun, fx_yukle 10 gun, kripto_yukle 10 gun geriden yeniden ceker; kota acilinca kendiliginden tamamlanir. RSS haberlerinin bir kismi kalici olarak kacar.
 - KARAR CALISMASI SIRASI: once kota acilir, sonra fiyat_yukle aradaki gunleri tamamlar, SONRA calisma baslar (son pencere 31.12.2026'da biter).
 - Kullanim (28.12, 7 Aralik'tan beri): 49,52 CU-saat, 5,49 GB aktarim, 907,73 MB depolama. 27.12 calismalarindan Ocak TAHMINI: en az ~63 CU-saat, ~2,5 GB aktarim.
+- Ekran (28.12.2026, Bahri onayi): de_i18n.t("acc_err_db") yakalanan hata Neon kotasiysa "acc_err_quota" metnini verir (uc dil, butun sayfalar); baska hatalarda genel mesaj. Giris: hem sayfa acilisinda hem "Giris Yap"ta denendi.
