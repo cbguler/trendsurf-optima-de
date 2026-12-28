@@ -1122,3 +1122,10 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - IZLENECEK IKINCI KOTA: ucretsiz planda ayda 100 CU-saat. Haber Izle 10 dakikada bir calistigi ve Neon 5 dk bostan sonra uyudugu icin veritabani gunde ~13-14,6 saat uyanik; 0,25 CU varsayimiyla ayda ~100-113 CU-saat (TAHMIN). Gercek deger Neon proje sayfasindan okunacak; sinira yakinsa haber araligi 15-20 dakikaya cikarilabilir (Bahri karar verecek).
 - KARAR (Bahri, 26.12.2026): haber taramasi 20 dakikada bir. Asil tetik cron-job.org'dadir (Bahri elle degistirir); workflow yedek zamanlamasi */20. 25.12 calisma surelerinden TAHMIN: haber isi ayda ~50-56 CU-saat (once ~100-113); diger isler ve uygulama kullanimi bunun ustune eklenir.
   Uyari kontrol sikligi secenekleri 10/30/60 yerine 20/40/60 (taramanin kati olmayan siklik tutulamaz); eski 10 ve 30 kayitlari okunurken 20 sayilir. BaFin/SEC turu saatin ilk 20 dakikasindaki calismada. Yukaridaki eski "10 dakika" ifadeleri tarihseldir.
+
+## 28.12.2026: Neon kotadan kapandi; her calisma icin hata e-postasi
+- 28.12 07:41-08:01 UTC arasinda Neon baglantiyi kesti ("Your account or project has exceeded the quota"); aktarim 5,49 GB idi. Yenilenme 1 Ocak. O zamana kadar uygulama ve butun yukleyiciler veritabanina ulasamaz.
+- neon_kota.py: 11 zamanli is, basta kota yoklar; YALNIZ kota mesajinda kalan adimlar atlanir (yesil + uyari satiri). Diger baglanti hatalari eskisi gibi kirmizi. Istisnalar: skor_hesapla (cron-job.org) kota doluyken de hata verir = gunde bir hatirlatma; aylik_temizlik hic atlanmaz (sessizce kacarsa bir ay beklenir).
+- Eksik gunler: fiyat_yukle son kayittan 10 gun, fx_yukle 10 gun, kripto_yukle 10 gun geriden yeniden ceker; kota acilinca kendiliginden tamamlanir. RSS haberlerinin bir kismi kalici olarak kacar.
+- KARAR CALISMASI SIRASI: once kota acilir, sonra fiyat_yukle aradaki gunleri tamamlar, SONRA calisma baslar (son pencere 31.12.2026'da biter).
+- Kullanim (28.12, 7 Aralik'tan beri): 49,52 CU-saat, 5,49 GB aktarim, 907,73 MB depolama. 27.12 calismalarindan Ocak TAHMINI: en az ~63 CU-saat, ~2,5 GB aktarim.

@@ -25,13 +25,25 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install feedparser requests deep-translator psycopg2-binary pandas numpy
-      - run: python test_haber_kaynaklari.py
-      - run: python test_haber_izle.py
-      - run: python test_haber_kalip.py
-      - run: python test_haber_dogrula.py
-      - run: python test_bafin_motoru.py
-      - run: python test_sirket_bildirim.py
-      - run: python haber_izle.py
+      - name: Neon kota yoklamasi (doluysa is atlanir)
+        id: kota
+        run: python neon_kota.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
+      - if: ${{ steps.kota.outputs.dolu != '1' }}
+        run: python test_haber_kaynaklari.py
+      - if: ${{ steps.kota.outputs.dolu != '1' }}
+        run: python test_haber_izle.py
+      - if: ${{ steps.kota.outputs.dolu != '1' }}
+        run: python test_haber_kalip.py
+      - if: ${{ steps.kota.outputs.dolu != '1' }}
+        run: python test_haber_dogrula.py
+      - if: ${{ steps.kota.outputs.dolu != '1' }}
+        run: python test_bafin_motoru.py
+      - if: ${{ steps.kota.outputs.dolu != '1' }}
+        run: python test_sirket_bildirim.py
+      - if: ${{ steps.kota.outputs.dolu != '1' }}
+        run: python haber_izle.py
         env:
           NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}      # istege bagli: varsa toplu, kaliteli ceviri (ucretsiz kota)
@@ -39,7 +51,7 @@ jobs:
           MYMEMORY_EMAIL: ${{ secrets.MYMEMORY_EMAIL }}      # istege bagli: MyMemory gunluk kotasini artirir
           YAZ: ${{ (github.event_name == 'schedule' || github.event.inputs.yaz == 'true') && '1' || '0' }}
       - name: Kullanici uyarilari (zirveden dusus, fiyat esigi, haber kalibi)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.kota.outputs.dolu != '1' }}
         run: python test_uyari_motoru.py && python uyari_motoru.py      # testi burada: hatasi haber taramasini durdurmaz
         env:
           NEON_DB_URL: ${{ secrets.NEON_DB_URL }}

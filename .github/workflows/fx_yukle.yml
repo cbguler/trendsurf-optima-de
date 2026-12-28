@@ -21,7 +21,14 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install psycopg2-binary requests
-      - run: python test_fx_yukle.py
-      - run: python fx_yukle.py
+      - name: Neon kota yoklamasi (doluysa is atlanir)
+        id: kota
+        run: python neon_kota.py
+        env:
+          NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
+      - if: ${{ steps.kota.outputs.dolu != '1' }}
+        run: python test_fx_yukle.py
+      - if: ${{ steps.kota.outputs.dolu != '1' }}
+        run: python fx_yukle.py
         env:
           NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
