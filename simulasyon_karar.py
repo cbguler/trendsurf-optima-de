@@ -254,3 +254,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# Calistirma: 1.01.2027, veri 30.12.2026 kapanisina kadar tam (kural 26.12.2026 tarihinde sabitlendi, degismedi)
