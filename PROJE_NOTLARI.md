@@ -1130,3 +1130,10 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - KARAR CALISMASI SIRASI: once kota acilir, sonra fiyat_yukle aradaki gunleri tamamlar, SONRA calisma baslar (son pencere 31.12.2026'da biter).
 - Kullanim (28.12, 7 Aralik'tan beri): 49,52 CU-saat, 5,49 GB aktarim, 907,73 MB depolama. 27.12 calismalarindan Ocak TAHMINI: en az ~63 CU-saat, ~2,5 GB aktarim.
 - Ekran (28.12.2026, Bahri onayi): de_i18n.t("acc_err_db") yakalanan hata Neon kotasiysa "acc_err_quota" metnini verir (uc dil, butun sayfalar); baska hatalarda genel mesaj. Giris: hem sayfa acilisinda hem "Giris Yap"ta denendi.
+
+## 1.01.2027: kota yenilendi; depolama %90,8 uyarisi; aylik temizlik zamanlamasi
+- Aktarim 1 Ocak'ta sifirlandi (13:48 TRT: 23,45 MB; 0,97 CU-saat). Neon depolama sinirini 1.000 MB sayiyor: 908,39 MB = %90,8 (onceki %84 uyarisi 1,07 GB'a goreydi).
+- OLCUM (salt okunur): veritabani 884,1 MB (22 Aralik'tan beri artmiyor); prices dosyasi 486,1 MB + indeks 212,3 MB, 4,45 milyon satir. Satir basina ~52 bayt hesabiyla fiyat verisi ~231 MB tutar: dosyanin icinde ~250 MB yeniden kullanilabilir bos yer (TAHMIN).
+- DUZELTME: "1 Ocak'ta ~234 MB acilacak" ifadesi yanlisti; buyuk silme 22 Aralik'ta yapildi. Aylik temizlik yalniz bir aylik eskiyi siler (1 Ocak: 49.563 satir).
+- Aylik temizlik 1 Ocak 03:23 UTC'de tetiklenmedi (GitHub zamanlayicisi). Artik ayin 1-3'unde gunde iki deneme.
+- 1 Ocak skorlari: kota kapaliyken hisse/ETF fiyatlari gelmedigi icin 5.170 varlik "bayat" (> 7 gun) ve temel puanlar 0; fiyat_yukle (18:10 Berlin) sonrasi ilk skor calismasinda duzelmesi beklenir, KONTROL EDILECEK.

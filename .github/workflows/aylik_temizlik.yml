@@ -3,7 +3,7 @@ name: Aylik Temizlik
 # Dal tetiklemesi her zaman RAPOR modundadir. Zamanlanmis calisma yalniz main dalinda tetiklenir.
 on:
   schedule:
-    - cron: "23 3 1 * *"
+    - cron: "23 3,15 1-3 * *"      # GitHub zamanlayicisi calismayi atlayabiliyor (1 Ocak 2027): ayin ilk 3 gunu 6 deneme; is yapilmissa silinecek satir kalmaz
   workflow_dispatch:
     inputs:
       uygula:
