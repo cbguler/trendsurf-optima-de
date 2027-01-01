@@ -62,7 +62,7 @@ def yukle(url, bas, bit, turler=None, on_ciro=ON_CIRO):
                        left join valuation_current v on v.instrument_id = i.instrument_id
                        left join lateral (select avg(case when i.instrument_type = 'CRYPTO' then volume else close * volume end) as ort_ciro
                                           from (select close, volume from prices where instrument_id = i.instrument_id order by d desc limit 20) z) c on true
-                       where i.listed""")
+                       where i.listed and not (i.instrument_type = 'CRYPTO' and coalesce(i.mnemonic, '') ~ '^(EUR|USD)')""")
         meta = pd.DataFrame(cur.fetchall(), columns=[c[0] for c in cur.description])
         meta["Kategori"] = [K.kategori(t, g, a, p)[0] for t, g, a, p in zip(meta["instrument_type"], meta["product_group_desc"], meta["name"], meta["currency"])]
         msci = meta.loc[meta["isin"] == ISIN_MSCI, "instrument_id"]

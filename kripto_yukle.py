@@ -24,6 +24,7 @@ TABAN = "https://api.bitvavo.com/v2"
 UA = {"User-Agent": "Mozilla/5.0 (TrendSurfOptimaDE)"}
 STABIL = {"USDT", "USDC", "DAI", "EURC", "EURT", "TUSD", "PYUSD", "USDG", "FDUSD", "USDE", "USD1", "RLUSD", "EURQ", "EURI", "AEUR"}
 ALTIN = {"PAXG", "XAUT"}
+PARA_ON_EK = ("EUR", "USD")        # EUROP, EURCV, USDCV gibi yeni para tokenlari listeye yazilmasa da elenir (1.01.2027: EUROP butce onerisine girmisti)
 GECMIS_GUN = 1100
 ID_TABAN = 2_000_000_000          # Xetra kimlikleriyle cakismasin; prices.instrument_id integer (en fazla 2.147.483.647)
 ISIN_ON_EK = "BITVAVO:"
@@ -32,7 +33,7 @@ GERI_DONUS_ORANI = 0.5                          # sicramanin en az yarisi 2 gun 
 
 
 def evrene_girer(base, quote, status):
-    return quote == "EUR" and status == "trading" and base not in STABIL and base not in ALTIN
+    return quote == "EUR" and status == "trading" and base not in STABIL and not base.startswith(PARA_ON_EK) and base not in ALTIN
 
 
 def isin_of(market):

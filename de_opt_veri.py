@@ -14,7 +14,7 @@ left join lateral (select avg(case when i.instrument_type = 'CRYPTO' then volume
                    from (select close, volume from prices where instrument_id = i.instrument_id order by d desc limit 20) z) c on true
 left join scores s on s.instrument_id = i.instrument_id
 left join valuation_current v on v.instrument_id = i.instrument_id
-where i.listed
+where i.listed and not (i.instrument_type = 'CRYPTO' and coalesce(i.mnemonic, '') ~ '^(EUR|USD)')      -- para tokenlari (kripto_yukle.PARA_ON_EK)
 """
 
 

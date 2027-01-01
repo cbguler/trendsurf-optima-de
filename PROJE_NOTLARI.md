@@ -1137,3 +1137,8 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - DUZELTME: "1 Ocak'ta ~234 MB acilacak" ifadesi yanlisti; buyuk silme 22 Aralik'ta yapildi. Aylik temizlik yalniz bir aylik eskiyi siler (1 Ocak: 49.563 satir).
 - Aylik temizlik 1 Ocak 03:23 UTC'de tetiklenmedi (GitHub zamanlayicisi). Artik ayin 1-3'unde gunde iki deneme.
 - 1 Ocak skorlari: kota kapaliyken hisse/ETF fiyatlari gelmedigi icin 5.170 varlik "bayat" (> 7 gun) ve temel puanlar 0; fiyat_yukle (18:10 Berlin) sonrasi ilk skor calismasinda duzelmesi beklenir, KONTROL EDILECEK.
+
+## 1.01.2027: eski fiyat gununde butce onerisi; avro/dolar tokenlari
+- BULGU (Bahri): Ana Sayfa onerisi yalniz kripto, son fiyat 23.12.2026. Neden: kota 28-31 Aralik'ta kapaliydi, hisse/ETF fiyatlari gelmedi; 7 gunden eski fiyat suzgecten elenince aday olarak yalniz (hafta sonu da islem goren) kripto kaldi. Reboot ile ilgisi yok.
+- `de_optimizasyon.borsa_fiyati_eski`: kripto/doviz disi varliklarin yarisindan fazlasinin fiyati ya da skoru eskiyse oneri yerine `bud_stale` uyarisi (uc dil).
+- EUROP (avro sabit parasi) onerinin %40'iydi: STABIL listesinde yoktu. Artik EUR/USD ile baslayan kripto kodlari evrene alinmaz (kripto_yukle.PARA_ON_EK); butce ve simulasyon sorgulari da eler (ertesi yuklemeye kadar beklemez, karar calismasi da etkilenmez). Su an borsada: EUROP, EURCV, USDCV.

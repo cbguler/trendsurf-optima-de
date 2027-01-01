@@ -259,5 +259,15 @@ if _dsn:
     _wg = [r["agirlik"] for r in _gercek["secilenler"]]
     ok(len(_gercek["secilenler"]) >= 1 and not _gercek["uyarilar"] and max(_wg) <= 0.40 + 1e-6 and sum(r["gercek"] for r in _gercek["secilenler"]) <= 2000.0 + 0.011,
        f"uctan uca maks_sharpe (gercek gecmis): {len(_wg)} varlik, uyari yok, tavan %40 saglandi, butce asilmadi")
+# hisse/ETF fiyatlari topluca eskiyince oneri kriptoya yigilmasin (1.01.2027)
+def _evr(borsa_gun, bayat=False):
+    return pd.DataFrame({"Kategori": ["Hisse", "ETF", "Hisse", "Kripto", "Döviz"], "fiyat_tarihi": [borsa_gun] * 3 + [dt.date(2026, 12, 31)] * 2, "bayat": [bayat] * 3 + [False] * 2})
+
+
+_son = dt.date(2026, 12, 31)
+ok(O.borsa_fiyati_eski(_evr(dt.date(2026, 12, 23)), _son) == dt.date(2026, 12, 23), "borsa fiyatlari 8 gun eski: son fiyat gunu doner (oneri gosterilmez)")
+ok(O.borsa_fiyati_eski(_evr(dt.date(2026, 12, 30)), _son) is None, "guncel borsa fiyati: oneri gosterilir")
+ok(O.borsa_fiyati_eski(_evr(dt.date(2026, 12, 30), True), _son) == dt.date(2026, 12, 30), "fiyat geldi ama skorlar eski: oneri yine gosterilmez")
+ok(O.borsa_fiyati_eski(_evr(_son).iloc[3:], _son) is None and O.borsa_fiyati_eski(pd.DataFrame(), _son) is None, "borsa varligi yoksa kural calismaz")
 print(f"{sum(SONUC)}/{len(SONUC)} TAMAM")
 raise SystemExit(0 if all(SONUC) else 1)

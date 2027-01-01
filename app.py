@@ -471,6 +471,10 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
     st.caption(t("bud_note" if strateji == "trend_risk" else "bud_note_" + strateji))
     with st.spinner(t("loading")):
         d, gun = evren_kisisel()
+    eski_gun = O.borsa_fiyati_eski(d, gun)
+    if eski_gun:
+        st.warning(t("bud_stale", d=dtm(eski_gun)))
+        return None
     s = O.optimize(d, float(butce), O.RISK_AGIRLIK[risk], max_varlik, gun, strateji, gecmis_fn=lambda ids: c_opt_gecmis(URL, tuple(sorted(ids))))
     rows = s["secilenler"]
     if strateji in O.KLASIK or strateji == "optima_skor":

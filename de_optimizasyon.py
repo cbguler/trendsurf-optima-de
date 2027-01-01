@@ -91,6 +91,21 @@ def yer_sayilari(risk_weights: dict, max_assets: int) -> dict:
     return yer
 
 
+def borsa_fiyati_eski(d: pd.DataFrame, en_yeni_gun):
+    """Kripto ve doviz disindaki varliklarin yarisindan fazlasinin fiyati (ya da skoru) suzgecten gecemeyecek kadar eskiyse bu varliklarin en yeni
+    fiyat gunu, degilse None. O durumda oneri yalniz kriptoya yigilir ve yaniltir (1.01.2027); ekran oneri yerine uyari gosterir."""
+    if d.empty or en_yeni_gun is None or "fiyat_tarihi" not in d.columns:
+        return None
+    b = d[~d["Kategori"].isin(["Kripto", "Döviz"]) & d["fiyat_tarihi"].notna()]
+    if b.empty:
+        return None
+    g = pd.to_datetime(b["fiyat_tarihi"])
+    eski = (pd.to_datetime(en_yeni_gun) - g).dt.days > MAX_VERI_YASI_GUN
+    if "bayat" in b.columns:                  # fiyat geldi ama skor henuz eski fiyatla hesapli: suzgec yine eler
+        eski |= b["bayat"].fillna(False).astype(bool)
+    return g.max().date() if eski.mean() > .5 else None
+
+
 def _on_suz(d: pd.DataFrame, cat: str, en_yeni_gun) -> pd.DataFrame:
     """Taze fiyat, yeterli veri (veri_sinirli degil), hesaplanmis skor, likidite; hissede guvenilir satir."""
     d = d[(d["Kategori"] == cat) & (d["Son_Fiyat"].map(_sayi).fillna(0) > 0)].copy()

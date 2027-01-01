@@ -20,6 +20,7 @@ def ms(g):
 ok(K.evrene_girer("BTC", "EUR", "trading"), "BTC-EUR girer")
 ok(not K.evrene_girer("USDC", "EUR", "trading"), "stabil (USDC) girmez")
 ok(not K.evrene_girer("EURC", "EUR", "trading"), "stabil (EURC) girmez")
+ok(not any(K.evrene_girer(x, "EUR", "trading") for x in ("EUROP", "EURCV", "USDCV")), "listede olmayan avro/dolar tokenlari da girmez")
 ok(not K.evrene_girer("PAXG", "EUR", "trading"), "altin tokeni girmez")
 ok(not K.evrene_girer("BTC", "USDT", "trading") and not K.evrene_girer("BTC", "EUR", "halted"), "EUR disi / islemde olmayan girmez")
 ok(K.isin_of("BTC-EUR") == "BITVAVO:BTC-EUR", "isin on eki")
