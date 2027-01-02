@@ -401,11 +401,11 @@ def butce_girisleri():
             st.caption(t("bud_selected", tutar=n(butce, 0)))
         if "strateji_v" not in st.session_state:
             st.session_state["strateji_v"] = st.session_state.get("_strateji_sec") or etkin_strateji()      # onceki secim, yoksa kayitli tercih ya da urun varsayilani
-        tek_fon, dengeli = (st.session_state["strateji_v"] == x for x in O.SABIT)      # kullanilmayan kaydirici kapali, nedeni altinda yazar (Dengeli Sepet: risk paylari belirler, varlik sayisi kullanilmaz)
+        tek_fon = st.session_state["strateji_v"] == O.ENDEKS      # tek varlikli yontemde kaydiricilar kapali, nedeni altinda yazar
         risk = st.select_slider(t("bud_risk"), options=list(O.RISK_AGIRLIK), value="Orta", format_func=lambda k: t("risk_" + k), key="bud_risk_v", disabled=tek_fon)
-        max_varlik = st.slider(t("bud_max"), min_value=2, max_value=30, value=5, step=1, help=t("bud_max_help"), key="bud_max_v", disabled=tek_fon or dengeli)
-        if tek_fon or dengeli:
-            st.caption(t("bud_idx_kapali" if tek_fon else "bud_den_kapali"))
+        max_varlik = st.slider(t("bud_max"), min_value=2, max_value=30, value=5, step=1, help=t("bud_max_help"), key="bud_max_v", disabled=tek_fon)
+        if tek_fon:
+            st.caption(t("bud_idx_kapali"))
         st.markdown(f"**{t('strat_title')}**")
         strateji = st.radio("strateji", list(O.STRATEJILER), format_func=lambda k: t("strat_" + k) + (t("strat_default_tag") if k == O.VARSAYILAN_STRATEJI else ""),
                             captions=[t("strat_cap_" + k) + "  \n" + t("strat_olcek_esit" if k == "esit_agirlik" else "strat_olcek_pay" if k in O.PAYLI else "strat_olcek_puan") for k in O.STRATEJILER], label_visibility="collapsed", key="strateji_v")
@@ -472,7 +472,7 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
         st.info(t("bud_empty"))
         return None
     st.markdown("<style>@media (min-width: 769px){.block-container{padding-left:1rem!important;padding-right:1rem!important;max-width:100%!important;}}</style>", unsafe_allow_html=True)
-    st.subheader(t("bud_title_idx", butce=n(butce, 0)) if strateji == O.ENDEKS else t("bud_title_den", butce=n(butce, 0), risk=t("risk_" + risk)) if strateji == O.DENGELI else t("bud_title", butce=n(butce, 0), risk=t("risk_" + risk), max=max_varlik))
+    st.subheader(t("bud_title_idx", butce=n(butce, 0)) if strateji == O.ENDEKS else t("bud_title_den", butce=n(butce, 0), risk=t("risk_" + risk), max=max_varlik) if strateji == O.DENGELI else t("bud_title", butce=n(butce, 0), risk=t("risk_" + risk), max=max_varlik))
     st.caption(t("bud_note" if strateji == "trend_risk" else "bud_note_" + strateji))
     with st.spinner(t("loading")):
         d, gun = evren_kisisel()
@@ -493,19 +493,21 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
         if strateji in O.KLASIK:
             st.caption(u_)
     if not rows:
-        st.warning(t("bud_idx_min" if endeks else "bud_den_min", f=n(s["asgari"])) if s.get("asgari") else t("no_data"))
+        st.warning(t("bud_idx_min", f=n(s["asgari"])) if s.get("asgari") else t("no_data"))
         return None
     if endeks:
-        st.info(t("bud_idx_tek"))
+        st.caption(t("bud_idx_tek"))
     if dengeli:
-        pay = ", ".join(f"{t('bud_den_f' + str(i))} %{n(w * 100, 0)}" if L == "tr" else f"{t('bud_den_f' + str(i))} {n(w * 100, 0)}{' ' if L == 'de' else ''}%" for i, w in enumerate(O.DENGELI_PAY[risk], 1) if w > 0)
-        g = O.DENGELI_GECMIS[risk]
-        st.info(t("bud_den_gecmis", risk=t("risk_" + risk), pay=pay, y=n(g[0], 1), dd=g[1], z=g[2]))
+        pay = ", ".join(f"{t('bud_den_' + g)} " + (f"%{n(s['grup'][g] * 100, 0)}" if L == "tr" else n(s["grup"][g] * 100, 0) + (" %" if L == "de" else "%")) for g in "has" if s["grup"].get(g, 0) > 0)
+        g_ = O.DENGELI_GECMIS[risk].get(len(rows))
+        st.info(t("bud_den_pay", risk=t("risk_" + risk), pay=pay) + (" " + t("bud_den_gecmis", adet=len(rows), y=n(g_[0], 1), dd=g_[1], z=g_[2]) if g_ else ""))
+        if s["sapma"] > .10:
+            st.warning(t("bud_den_sapma"))
     yk = "ycol_" + strateji if strateji in O.SABIT else "bud_col_trs"
     tablo = pd.DataFrame({
         t("bud_col_cat"): [t("cat_" + r["cat"]) for r in rows],
         t("col_ticker"): [r["ticker"] for r in rows],
-        t("col_name"): [r["ad"] for r in rows],
+        t("col_name"): [t("den_" + r["fon"]) if dengeli else r["ad"] for r in rows],
         t("bud_col_r3"): [pc(r["ret3m"]) for r in rows],
         t("bud_col_r1"): [pc(r["ret1m"]) for r in rows],
         "RSI": [n(r["rsi"], 1) for r in rows],
@@ -537,8 +539,8 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
         st.caption(t("bud_idx_left"))
     elif dengeli:
         st.caption(t("bud_den_left"))
-        for ad_, f_ in s["alinamayan"]:
-            st.caption(t("bud_den_eksik", ad=ad_, f=n(f_)))
+        if len(rows) < max_varlik:
+            st.caption(t("bud_den_encok", n=s["en_cok"]) if len(rows) >= s["en_cok"] else t("bud_den_eksik", istenen=min(max_varlik, s["en_cok"]), verilen=len(rows)))
     elif len(rows) < max_varlik:
         neden = s.get("eksik_neden")
         if neden:

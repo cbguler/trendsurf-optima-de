@@ -70,18 +70,21 @@ for dil in ("tr", "de", "en"):
     at = AppTest.from_file("app.py", default_timeout=60)
     at.session_state["dil"] = dil
     at.run()
-    vt = [d.value for d in at.dataframe]
-    ok(not at.exception and len(vt[0]) == 1 and list(vt[0][I.t("ycol_dunya_endeksi", dil)]) == [I.sayi(100.0, 1, dil)] and any(I.t("bud_note_dunya_endeksi", dil) == c.value for c in at.caption)
-       and any(I.t("strat_idx_no_risk", dil) == c.value for c in at.caption) and not any("**5**" in c.value for c in at.caption), f"butce varsayilan {dil}: Dunya Endeksi, tek satir, pay 100, aciklama ve not")
     _kay = lambda: [x.disabled for x in list(at.slider) + list(at.select_slider) if x.key in ("bud_max_v", "bud_risk_v")]
-    ok(_kay() == [True, True] and any(I.t("bud_idx_kapali", dil) == c.value for c in at.caption) and any(I.t("bud_idx_tek", dil) == x.value for x in at.info), f"Dunya Endeksi {dil}: risk ve varlik sayisi kapali, nedeni ve tek satir aciklamasi yazar")
-    at.radio(key="strateji_v").set_value("dengeli_sepet").run()
+    _dy = I.t("ycol_dengeli_sepet", dil)
     _dt = at.dataframe[0].value
-    ok(not at.exception and list(_dt[I.t("ycol_dengeli_sepet", dil)]) == [I.sayi(x, 1, dil) for x in (60.0, 20.0, 20.0)] and [x.disabled for x in at.select_slider if x.key == "bud_risk_v"] == [False] and [x.disabled for x in at.slider if x.key == "bud_max_v"] == [True], f"Dengeli Sepet {dil}: uc fon, paylar 60/20/20, risk acik, varlik sayisi kapali")
-    ok(any(I.t("bud_note_dengeli_sepet", dil) == c.value for c in at.caption) and any(I.sayi(9.9, 1, dil) in x.value and "21" in x.value for x in at.info), f"Dengeli Sepet {dil}: aciklama ve secili riskin gecmisi yazar")
+    ok(not at.exception and len(_dt) == 5 and _dt[I.t("col_name", dil)].nunique() == 5 and I.t("den_4GLD", dil) in list(_dt[I.t("col_name", dil)]) and _kay() == [False, False], f"acilis {dil}: Dengeli Sepet, bes farkli varlik, iki kaydirici da acik")
+    ok(any(I.t("bud_note_dengeli_sepet", dil) == c.value for c in at.caption) and any(I.sayi(9.5, 1, dil) in x.value and "22" in x.value for x in at.info), f"Dengeli Sepet {dil}: aciklama ve secili ayarin gecmisi yazar")
+    at.slider(key="bud_max_v").set_value(3).run()
+    ok(not at.exception and list(at.dataframe[0].value[_dy]) == [I.sayi(x, 1, dil) for x in (60.0, 20.0, 20.0)], f"Dengeli Sepet {dil}: varlik sayisi 3 -> uc satir, 60/20/20")
     at.select_slider(key="bud_risk_v").set_value("Yüksek").run()
-    ok(not at.exception and list(at.dataframe[0].value[I.t("ycol_dengeli_sepet", dil)]) == [I.sayi(x, 1, dil) for x in (80.0, 20.0)], f"Dengeli Sepet {dil}: Yuksek riskte 80/20")
+    ok(not at.exception and list(at.dataframe[0].value[_dy]) == [I.sayi(x, 1, dil) for x in (75.0, 10.0, 15.0)], f"Dengeli Sepet {dil}: Yuksek riskte paylar degisir (75/10/15)")
     at.select_slider(key="bud_risk_v").set_value("Orta").run()
+    at.slider(key="bud_max_v").set_value(5).run()
+    at.radio(key="strateji_v").set_value("dunya_endeksi").run()
+    vt = [d.value for d in at.dataframe]
+    ok(not at.exception and len(vt[0]) == 1 and list(vt[0][I.t("ycol_dunya_endeksi", dil)]) == [I.sayi(100.0, 1, dil)] and _kay() == [True, True] and any(I.t("bud_idx_kapali", dil) == c.value for c in at.caption)
+       and any(I.t("bud_idx_tek", dil) == c.value for c in at.caption) and not any("1.250" in x.value or "1,250" in x.value for x in list(at.info) + list(at.caption)), f"Dunya Endeksi {dil}: tek varlik oldugu acikca yazar, sirket sayisiyla cesitlilik iddiasi yok")
     at.radio(key="strateji_v").set_value("maks_sharpe").run()
     vt = [d.value for d in at.dataframe]
     vtab = vt[0] if vt else None
@@ -91,7 +94,7 @@ for dil in ("tr", "de", "en"):
         _w = vtab[agir_et].map(lambda v: float(str(v).replace(",", ".") if dil != "en" else str(v)))
         ok(float(_w.sum()) <= 100.01 and float(_w.max()) <= 40.01, f"butce varsayilan {dil}: agirliklar toplami <= 100 ve tek varlik <= %40 ({_w.sum():.1f} / {_w.max():.1f})")
     ok(any(I.t("strat_no_risk", dil) == c.value for c in at.caption), f"butce varsayilan {dil}: risk profili kullanilmaz notu")
-    ok(_kay() == [False, False] and not any(I.t("bud_idx_tek", dil) == x.value for x in at.info), f"baska strateji {dil}: kaydiricilar yeniden acik, tek satir aciklamasi yok")
+    ok(_kay() == [False, False] and not any(I.t("bud_idx_tek", dil) == x.value for x in at.caption), f"baska strateji {dil}: kaydiricilar yeniden acik, tek satir aciklamasi yok")
     at.slider(key="bud_max_v").set_value(9).run()
     at.radio(key="strateji_v").set_value("dunya_endeksi").run()
     at.radio(key="strateji_v").set_value("maks_sharpe").run()
@@ -236,7 +239,7 @@ for dil in ("tr", "de", "en"):
     at.session_state["dil"] = dil
     at.run()
     rad = [r for r in at.sidebar.radio if r.key == "strateji_v"]
-    ok(len(rad) == 1 and len(rad[0].options) == 10 and rad[0].value == "dunya_endeksi", f"strateji radyosu {dil}: 10 secenek, varsayilan Dunya Endeksi")
+    ok(len(rad) == 1 and len(rad[0].options) == 10 and rad[0].value == "dengeli_sepet", f"strateji radyosu {dil}: 10 secenek, varsayilan Dengeli Sepet")
     sonuc = {}
     for k in ("trend_risk", "kuresel", "kategori_guvenceli", "maks_sharpe", "risk_paritesi", "min_varyans", "esit_agirlik", "optima_skor"):
         rad[0].set_value(k).run()
@@ -753,7 +756,7 @@ ok(not at2.exception and at2.session_state["dil"] == "de", "giris: kayitli dil t
 at2.sidebar.radio[0].set_value("home").run()
 ok(not at2.exception and at2.radio(key="strateji_v").value == "kuresel", "giris: kayitli varsayilan strateji ana sayfada secili")
 # kayitli tercihi olmayan kullanici (veritabaninda eski varsayilan 'trend_risk') urun varsayilanini, tercih kaydedenler kendi stratejisini gorur
-for _kayit, _beklenen in ((False, "dunya_endeksi"), (True, "trend_risk")):
+for _kayit, _beklenen in ((False, "dengeli_sepet"), (True, "trend_risk")):
     _at = AppTest.from_file("app.py", default_timeout=60)
     _at.session_state["kullanici"] = dict(_TEST_KUL, strategy="trend_risk", ayar={"tercih_kayitli": True} if _kayit else {})
     _at.run()

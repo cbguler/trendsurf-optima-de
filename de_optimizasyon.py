@@ -30,16 +30,34 @@ KLASIK = ("maks_sharpe", "risk_paritesi", "min_varyans", "esit_agirlik")
 ENDEKS = "dunya_endeksi"
 ENDEKS_ISIN = "IE00B4L5Y983"             # iShares Core MSCI World UCITS ETF (EUNL); de_sim_veri.ISIN_MSCI ile ayni
 SIM_YONTEMLER = ("min_varyans", "risk_paritesi", "trend_risk", "maks_sharpe", "esit_agirlik", "kategori_guvenceli", "kuresel", "optima_skor")   # varlik secen 8 yontem; sira = 1.01.2027 calismasinda ortalama 6 aylik getiri (maliyetli), yuksekten dusuge
-# DENGELI: sabit paylı al-tut sepeti (dunya hisseleri, altin, para piyasasi); paylari Risk Toleransi belirler. Kod -> (dunya, altin, para piyasasi)
+# DENGELI: farkli varlik turlerinden al-tut sepeti. Uc grup: h = hisse, a = altin, s = savunma (para piyasasi ve tahvil). Grup paylarini Risk Toleransi, kac fona bolunecegini Max Varlik Sayisi belirler.
 DENGELI = "dengeli_sepet"
-DENGELI_ISIN = (ENDEKS_ISIN, "DE000A0S9GB0", "LU0290358497")   # EUNL, 4GLD (Xetra-Gold), XEON (Xtrackers II EUR Overnight Rate Swap)
-DENGELI_PAY = {"Çok Düşük": (0.20, 0.20, 0.60), "Düşük": (0.40, 0.20, 0.40), "Orta": (0.60, 0.20, 0.20), "Yüksek": (0.80, 0.20, 0.0), "Çok Yüksek": (1.0, 0.0, 0.0)}
-# Gecmis: 13.11.2009 - 30.12.2026, Xetra kapanislari (Yahoo), yilda bir dengeleme, taraf basina %0,25; (yillik getiri %, en derin dusus %, zararla biten 12 aylik donem %). 2.01.2027'de hesaplandi.
-DENGELI_GECMIS = {"Çok Düşük": (5.0, 8, 12), "Düşük": (7.5, 15, 8), "Orta": (9.9, 21, 8), "Yüksek": (12.3, 27, 8), "Çok Yüksek": (12.7, 34, 13)}
-SABIT = (ENDEKS, DENGELI)                # varlik puanlamayan, fonu sabit yontemler
+# kod -> (ISIN, grup, grup ici agirlik); sira = varlik sayisi arttikca sepete giris sirasi. ISIN'ler 2.01.2027'de Xetra "allTradableInstruments" dosyasindan dogrulandi.
+DENGELI_FON = {
+    "EUNL": (ENDEKS_ISIN, "h", 6),               # gelismis ulkeler (MSCI World); cekirdek
+    "XEON": ("LU0290358497", "s", 1),            # avro para piyasasi (gecelik faiz)
+    "4GLD": ("DE000A0S9GB0", "a", 1),            # Xetra-Gold
+    "EUNM": ("IE00B4L5YC18", "h", 1),            # gelismekte olan ulkeler (MSCI EM)
+    "EUN5": ("IE00B3F81R35", "s", 1),            # avro sirket tahvilleri
+    "IQQ6": ("IE00B1FZS350", "h", 1),            # gayrimenkul sirketleri (gelismis ulkeler)
+    "EUNH": ("IE00B4WXJJ64", "s", 1),            # avro devlet tahvilleri
+    "EXSA": ("DE0002635307", "h", 1),            # Avrupa hisseleri (STOXX Europe 600)
+    "IUS3": ("IE00B2QWCY14", "h", 1),            # ABD kucuk sirketleri (S&P SmallCap 600)
+}
+DENGELI_PAY = {"Çok Düşük": {"h": .20, "a": .20, "s": .60}, "Düşük": {"h": .40, "a": .20, "s": .40}, "Orta": {"h": .60, "a": .20, "s": .20},
+               "Yüksek": {"h": .75, "a": .15, "s": .10}, "Çok Yüksek": {"h": .90, "a": .10, "s": .0}}
+# risk -> {varlik sayisi: (yillik getiri %, en derin dusus %, zararla biten 12 aylik donem %)}; 13.11.2009 - 30.12.2026, sepet_gecmis.py ile hesaplanir
+DENGELI_GECMIS = {
+    "Çok Düşük": {2: (3.1, 7, 12), 3: (5.0, 8, 12), 4: (4.8, 8, 13), 5: (5.1, 12, 16), 6: (5.0, 12, 16), 7: (5.0, 12, 19), 8: (5.0, 12, 19), 9: (5.0, 12, 18)},
+    "Düşük": {2: (5.5, 14, 12), 3: (7.5, 15, 8), 4: (7.1, 14, 9), 5: (7.3, 17, 11), 6: (7.1, 17, 13), 7: (7.1, 17, 12), 8: (7.0, 17, 12), 9: (7.1, 18, 11)},
+    "Orta": {2: (8.0, 21, 12), 3: (9.9, 21, 8), 4: (9.4, 21, 8), 5: (9.5, 22, 9), 6: (9.2, 23, 11), 7: (9.2, 22, 11), 8: (9.0, 23, 10), 9: (9.1, 23, 10)},
+    "Yüksek": {2: (9.8, 26, 12), 3: (11.2, 26, 9), 4: (10.6, 26, 10), 5: (10.6, 26, 10), 6: (10.2, 27, 10), 7: (10.2, 27, 10), 8: (10.0, 27, 11), 9: (10.2, 27, 11)},
+    "Çok Yüksek": {2: (12.5, 31, 10), 3: (11.8, 30, 11), 4: (11.3, 31, 12), 5: (11.0, 31, 12), 6: (11.2, 32, 14)},
+}
+SABIT = (DENGELI, ENDEKS)                # varlik puanlamayan, fonu sabit yontemler
 STRATEJILER = SABIT + SIM_YONTEMLER      # menudeki sira; simulasyon sayfasinda endeks zaten kiyas cizgisidir
 PAYLI = KLASIK + SABIT                   # sutununda puan degil butce payi (%) yazan yontemler
-VARSAYILAN_STRATEJI = ENDEKS             # URUN varsayilani (Bahri onayi 2.01.2027). Degistirmek icin tek satir.
+VARSAYILAN_STRATEJI = DENGELI            # URUN varsayilani (Bahri 2.01.2027: tek varlik varsayilan olmasin). Degistirmek icin tek satir.
 VARSAYILAN_BUTCE = 1000                  # EUR (Bahri 2.01.2027: 500 -> 1000; Dengeli Sepet tam adetle 500 EUR'ya sigmiyor)
 MOTOR_VARSAYILANI = "trend_risk"         # optimize() cagrisinda strateji verilmezse ya da gecersizse (eski davranis; kullanici varsayilani degil)
 PAY_ALT = 0.01                           # klasik yontemlerde bunun altindaki agirlik 'pay cikmadi' sayilir (en iyileyici sifir yerine cok kucuk sayi dondurebilir)
@@ -619,43 +637,80 @@ def _optimize_endeks(d_evren, butce, en_yeni_gun) -> dict:
     return sonuc
 
 
-def _optimize_dengeli(d_evren, butce, risk, en_yeni_gun) -> dict:
-    """Dengeli Sepet: risk profilinin sabit paylariyla (DENGELI_PAY) en cok uc fon, TAM ADET. Once payin alti tam adet; kalan parayla hic alinamayan ya da payinin yarim adetten cok gerisinde
-    kalan fondan birer adet eklenir. Satirdaki 'agirlik' HEDEF paydir. 'alinamayan': butcesi bir adede yetmeyen fonlar [(ad, fiyat)]; 'veri_yok': evrende olmayan / fiyati eski fon varsa oneri bos."""
-    sonuc = {"secilenler": [], "yer_sayilari": {}, "havuz_sayilari": {}, "elenen": [], "karsilanamayan": [], "nakit_yedek": 0,
-             "kalan_butce": float(butce or 0), "uyarilar": [], "strateji": DENGELI, "trend_elenen": {}, "sat_elenen": {}, "asgari": None, "alinamayan": []}
-    if not butce or butce <= 0 or d_evren is None or d_evren.empty or "isin" not in d_evren.columns:
+def dengeli_adaylar(risk) -> list:
+    """Risk basamaginda payi olan fonlar, sepete giris sirasiyla."""
+    return [k for k, (_, g, _) in DENGELI_FON.items() if DENGELI_PAY[risk][g] > 0]
+
+
+def dengeli_paylar(risk, kodlar) -> dict:
+    """{kod: hedef pay}, toplam 1. Grup payi grubun fonlarina agirliklariyla bolunur; sepette fonu olmayan grubun payi savunmaya, savunma da yoksa kalan gruplara oranla gecer."""
+    grup = {k: DENGELI_FON[k][1] for k in kodlar}
+    var = {g: w for g, w in DENGELI_PAY[risk].items() if g in grup.values()}
+    bos = 1 - sum(var.values())
+    if var.get("s"):
+        var["s"] += bos
+    else:
+        var = {g: w / (1 - bos) for g, w in var.items()}
+    top = {g: sum(DENGELI_FON[k][2] for k in kodlar if grup[k] == g) for g in var}
+    return {k: var[grup[k]] * DENGELI_FON[k][2] / top[grup[k]] for k in kodlar}
+
+
+def _optimize_dengeli(d_evren, butce, risk, max_assets, en_yeni_gun) -> dict:
+    """Dengeli Sepet: risk basamaginin grup paylariyla en cok max_assets farkli fon, TAM ADET. Fonlar DENGELI_FON sirasiyla eklenir; eklenince herhangi bir fonun payi YARIM adedin altina
+    dusuyorsa o fon atlanir ('alinamayan') ve siradaki denenir, boylece kucuk butcede hedef paylar bozulmaz. Adet: payin alti tam adet, sonra kalan parayla once hic alinmamis, sonra payinin
+    yarim adetten cok gerisindeki fonlardan birer adet. Satirdaki 'agirlik' HEDEF paydir; 'grup' hedef grup paylari; 'sapma' hisse ve altin payinin risk basamagindaki hedeften en buyuk farki (ekran %10'un ustunde uyarir); 'en_cok' bu riskte kullanilabilen fon sayisi. Fiyati olmayan/eski fon atlanir;
+    cekirdek fon (EUNL) yoksa oneri bos; butce cekirdek fonun bir adedine yetmiyorsa 'asgari'."""
+    b, adaylar = float(butce or 0), dengeli_adaylar(risk)
+    sonuc = {"secilenler": [], "yer_sayilari": {}, "havuz_sayilari": {}, "elenen": [], "karsilanamayan": [], "nakit_yedek": 0, "kalan_butce": b, "uyarilar": [],
+             "strateji": DENGELI, "trend_elenen": {}, "sat_elenen": {}, "asgari": None, "alinamayan": [], "grup": {}, "en_cok": len(adaylar), "sapma": 0.0}
+    if b <= 0 or d_evren is None or d_evren.empty or "isin" not in d_evren.columns:
         return sonuc
-    secim = []
-    for isin, w in zip(DENGELI_ISIN, DENGELI_PAY[risk]):
-        if w <= 0:
-            continue
-        d = d_evren[(d_evren["isin"] == isin) & (d_evren["Son_Fiyat"].map(_sayi).fillna(0) > 0)]
-        if "fiyat_tarihi" in d.columns and en_yeni_gun is not None:
-            d = d[d["fiyat_tarihi"].notna() & ((pd.to_datetime(en_yeni_gun) - pd.to_datetime(d["fiyat_tarihi"])).dt.days <= MAX_VERI_YASI_GUN)]
-        if d.empty:
-            return sonuc                         # sepet eksik fonla onerilmez
-        secim.append((d.iloc[0], w, float(d.iloc[0]["Son_Fiyat"])))
-    b = float(butce)
-    adet = [int(w * b / f + 1e-9) for _, w, f in secim]
-    kalan = b - sum(a * f for a, (_, _, f) in zip(adet, secim))
+    d = d_evren[d_evren["isin"].isin([v[0] for v in DENGELI_FON.values()]) & (d_evren["Son_Fiyat"].map(_sayi).fillna(0) > 0)]
+    if "fiyat_tarihi" in d.columns and en_yeni_gun is not None:
+        d = d[d["fiyat_tarihi"].notna() & ((pd.to_datetime(en_yeni_gun) - pd.to_datetime(d["fiyat_tarihi"])).dt.days <= MAX_VERI_YASI_GUN)]
+    satir = {r["isin"]: r for _, r in d.iterrows()}
+    satir = {k: satir[DENGELI_FON[k][0]] for k in adaylar if DENGELI_FON[k][0] in satir}
+    fiyat = {k: float(r["Son_Fiyat"]) for k, r in satir.items()}
+    cekirdek = adaylar[0]
+    if cekirdek not in satir:
+        return sonuc
+    if fiyat[cekirdek] > b:
+        sonuc["asgari"] = fiyat[cekirdek]
+        return sonuc
+    sec = [cekirdek]
+    for k in (k for k in adaylar[1:] if k in satir):
+        if len(sec) >= max_assets:
+            break
+        w = dengeli_paylar(risk, sec + [k])
+        if all(w[x] * b >= fiyat[x] / 2 for x in w):
+            sec.append(k)
+        else:
+            sonuc["alinamayan"].append(k)
+    w = dengeli_paylar(risk, sec)
+    adet = {k: int(w[k] * b / fiyat[k] + 1e-9) for k in sec}
+    kalan = b - sum(adet[k] * fiyat[k] for k in sec)
     while True:
-        acik = [(w * b - a * f) / f for a, (_, w, f) in zip(adet, secim)]
-        aday = [i for i, (_, _, f) in enumerate(secim) if f <= kalan + 1e-9 and (adet[i] == 0 or acik[i] > 0.5)]
+        acik = {k: w[k] * b / fiyat[k] - adet[k] for k in sec}
+        aday = [k for k in sec if fiyat[k] <= kalan + 1e-9 and (adet[k] == 0 or acik[k] > .5)]
         if not aday:
             break
-        i = min(aday, key=lambda i: (adet[i] > 0, -acik[i]))
-        adet[i] += 1
-        kalan -= secim[i][2]
-    for a, (r, w, f) in zip(adet, secim):
-        if a <= 0:
-            sonuc["alinamayan"].append((str(r.get("Ad", r["Ticker"])), f))
+        k = min(aday, key=lambda x: (adet[x] > 0, -acik[x]))
+        adet[k] += 1
+        kalan -= fiyat[k]
+    for k in sec:
+        if adet[k] <= 0:
+            sonuc["alinamayan"].append(k)
             continue
-        x = _tutardan_satirlar([(r["Kategori"], r, 1.0)], a * f * 1.000001)[0]
-        x["agirlik"] = float(w)
+        x = _tutardan_satirlar([(satir[k]["Kategori"], satir[k], 1.0)], adet[k] * fiyat[k] * 1.000001)[0]
+        x.update(agirlik=float(w[k]), fon=k)
         sonuc["secilenler"].append(x)
-    if not sonuc["secilenler"]:
-        sonuc["asgari"] = min(f for _, _, f in secim)
+    hedef, gercek = {}, {}
+    for k in sec:
+        g = DENGELI_FON[k][1]
+        hedef[g] = hedef.get(g, 0) + w[k]
+        gercek[g] = gercek.get(g, 0) + adet[k] * fiyat[k] / b
+    sonuc["grup"] = hedef
+    sonuc["sapma"] = max([abs(gercek.get(g, 0) - w_) for g, w_ in {**{"h": 0, "a": 0}, **DENGELI_PAY[risk]}.items() if g != "s" and (g in hedef or len(sec) < max_assets)], default=0.0)      # nakit savunma sayilir
     sonuc["kalan_butce"] = round(b - sum(r["gercek"] for r in sonuc["secilenler"]), 2)
     return sonuc
 
@@ -680,14 +735,14 @@ def yontem_haritasi(d_evren: pd.DataFrame, butce: float, max_assets: int, en_yen
 
 
 def optimize(d_evren: pd.DataFrame, butce: float, risk_agirlik: dict, max_assets: int, en_yeni_gun=None, strateji: str = MOTOR_VARSAYILANI, gecmis_fn=None) -> dict:
-    """Strateji dagitici. 'dunya_endeksi': tek fon (MSCI World ETF'i). 'dengeli_sepet': sabit paylı uc fon (risk adi risk_agirlik'ten bulunur; tanimsizsa Orta). Kategori/risk paylı: 'trend_risk' (motor varsayilani), 'kuresel' (Optimal Dagilim), 'kategori_guvenceli' (Kategorik Dagilim).
+    """Strateji dagitici. 'dunya_endeksi': tek fon (MSCI World ETF'i). 'dengeli_sepet': farkli varlik turlerinden 2-9 fon (risk adi risk_agirlik'ten bulunur; tanimsizsa Orta). Kategori/risk paylı: 'trend_risk' (motor varsayilani), 'kuresel' (Optimal Dagilim), 'kategori_guvenceli' (Kategorik Dagilim).
     Kategori kisitsiz (risk profili payi KULLANILMAZ): 'maks_sharpe', 'risk_paritesi', 'min_varyans', 'esit_agirlik' (fiyat gecmisi icin gecmis_fn) ve 'optima_skor'. Gecersiz ad MOTOR_VARSAYILANI'na duser."""
     if strateji not in STRATEJILER:
         strateji = MOTOR_VARSAYILANI
     if strateji == ENDEKS:
         return _optimize_endeks(d_evren, butce, en_yeni_gun)
     if strateji == DENGELI:
-        return _optimize_dengeli(d_evren, butce, next((k for k, v in RISK_AGIRLIK.items() if v == risk_agirlik), "Orta"), en_yeni_gun)
+        return _optimize_dengeli(d_evren, butce, next((k for k, v in RISK_AGIRLIK.items() if v == risk_agirlik), "Orta"), max_assets, en_yeni_gun)
     if strateji == "trend_risk":
         return _optimize_trend_risk(d_evren, butce, risk_agirlik, max_assets, en_yeni_gun)
     if strateji in KLASIK:

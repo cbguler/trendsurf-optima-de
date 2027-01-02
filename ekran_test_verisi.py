@@ -181,6 +181,10 @@ def yukle(dsn, seed=7):
     cur.execute("update instruments set isin = 'IE00B4L5Y983' where instrument_id = 36")      # Dunya Endeksi fonu (de_optimizasyon.ENDEKS_ISIN)
     cur.execute("update instruments set isin = 'DE000A0S9GB0' where instrument_id = 42")      # Dengeli Sepet: altin
     cur.execute("update instruments set isin = 'LU0290358497' where instrument_id = 41")      # Dengeli Sepet: para piyasasi
+    for _no, _isin in ((37, "IE00B4L5YC18"), (38, "IE00B3F81R35"), (39, "IE00B1FZS350"), (40, "IE00B4WXJJ64")):      # Dengeli Sepet: gelismekte olan ulkeler, sirket tahvili, gayrimenkul, devlet tahvili
+        cur.execute("update instruments set isin = %s where instrument_id = %s", (_isin, _no))
+    for _no, _k in ((36, .5), (38, .5), (39, .1), (40, .35)):      # birim fiyatlar gercek fonlarin duzeyine yakin olsun (1.000 EUR ile sepet kurulabilsin)
+        cur.execute("update prices set close = close * %s where instrument_id = %s", (_k, _no))
     cur.execute(oran_hesapla.GORUNUM_SQL)
     conn.commit()
     cur.execute("select count(*), count(*) filter (where reliable), count(pe), count(pb) from valuation_current")
