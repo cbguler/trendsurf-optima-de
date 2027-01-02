@@ -1178,3 +1178,10 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - `DENGELI_GECMIS` artik bu kuralin sonucudur (12 ay ortalama %, zararla biten %, en kotu kayip %); `sepet_gecmis.py` ekranla ayni `_dengeli_hedef` islevini kullanir.
 - **Ek (ayni gun):** kural Optimal Dagilim, Kategorik Dagilim, Saf Optima'ya ve Trend-Risk'in nakit dolgusuna da kondu (`skor_havuzu`, `_nakit_yedek`). On stratejinin hicbiri AL disinda varlik onermez; test_de_optimizasyon ve test_ekran bunu denetler. 1.01.2027 calismasi bu uc yontemin ESKI (TUT alabilen) halidir; ekranda yazar.
 - **SAT sinyalinin anlami (ayni fonlar, 2009-2026):** SAT'in ilk gununden sonra dip garantisi yok: 1 ay icinde denemelerin %15-25'inde, 6 ay icinde %31-50'sinde fiyat %5'ten fazla daha dustu. Ortalama getiri SAT'tan sonra AL'dan sonrakinden dusuk CIKMADI (EUNL 6 ay: 8,6 / 5,5); yani sinyal bu fonlarda yonu iyi ayirt etmiyor. Hisselerde sinanmadi.
+
+### 2.01.2027: AL VE TUT calismasi (simulasyon_tut.py; run 53297737695, gecici dal karar-tut)
+- **Neden:** Bahri'nin amaci ilk acilista en karli yontemin onermesi. 1.01.2027 calismasi yontemleri %1-%5 zarar-kes ile sinadi; ekrandaki oneride stop yok. Ayrica o calismanin ayari Yuksek risk / 10 varlikti, ekrana yanlislikla "Orta, 5 varlik" yazilmisti (duzeltildi).
+- **Ayar:** her ay baslayan 6 ay (39) ve 12 ay (33) pencere, Mayis 2023 - Aralik 2026; Orta, 5 varlik, 10.000 EUR, 1 EUR + %0,25; yalniz AL; satis yok.
+- **12 ay ortalama / en kotu / sepeti gecme %:** trend_risk 19,2 / -12,7 / 52; esit_agirlik 18,6 / -56,3 / 42; dunya_endeksi 16,8 / 3,9 / 61; maks_sharpe 15,3 / -3,4 / 42; risk_paritesi 15,1 / -7,5 / 33; dengeli_sepet 14,9 / 7,7; min_varyans 12,2 / 0,8 / 30; kuresel 8,7 / -11,6 / 18; optima_skor 7,7 / -32,7 / 33; kategori_guvenceli 3,2 / -19,7 / 9; para piyasasi 2,6.
+- **Karar (kural onceden sabitti):** hicbir yontem dort kosulun hepsini saglamadi (%60 kosulu) -> varsayilan Dengeli Sepet. Dunya Endeksi kosullari sagliyor ama tek varlik oldugu icin aday degil (Bahri). En iyi 3 pencere cikarilinca: trend_risk 14,4, sepet 14,0.
+- Menudeki yontem sirasi bu calismaya gore yenilendi. Gecici dal birlestirilmez.

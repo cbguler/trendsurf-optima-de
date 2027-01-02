@@ -172,7 +172,7 @@ import numpy as _np
 import de_simulasyon as _SM
 ok(_SM.agirliklar is O.agirliklar and _SM._sinirla is O._sinirla, "klasik yontemlerin agirlik hesabi simulasyonla ortak (ayni fonksiyon)")
 ok(O.VARSAYILAN_STRATEJI == O.DENGELI == O.STRATEJILER[0] and O.STRATEJILER[:2] == (O.DENGELI, O.ENDEKS) and len(O.STRATEJILER) == 10 and set(O.KLASIK) <= set(O.STRATEJILER), "urun varsayilani: Dengeli Sepet (listenin ilki), ardindan Dunya Endeksi, toplam on yontem")
-ok(O.SIM_YONTEMLER == ("min_varyans", "risk_paritesi", "trend_risk", "maks_sharpe", "esit_agirlik", "kategori_guvenceli", "kuresel", "optima_skor") and O.STRATEJILER[2:] == O.SIM_YONTEMLER, "yontem sirasi: 1.01.2027 karar calismasinda ortalama getiriye gore en yuksekten en dusuge; simulasyon yalniz varlik secen 8 yontemi calistirir")
+ok(O.SIM_YONTEMLER == ("trend_risk", "esit_agirlik", "maks_sharpe", "risk_paritesi", "min_varyans", "kuresel", "optima_skor", "kategori_guvenceli") and O.STRATEJILER[2:] == O.SIM_YONTEMLER, "yontem sirasi: 2.01.2027 al-ve-tut calismasinda 12 aylik ortalama getiriye gore en yuksekten en dusuge; simulasyon yalniz varlik secen 8 yontemi calistirir")
 import de_auth as _AU
 import de_sim_veri as _SVR
 ok(set(_AU.STRATEJILER) == set(O.STRATEJILER) and O.ENDEKS_ISIN == _SVR.ISIN_MSCI, "hesap tercihleri butun yontemleri tanir; fon simulasyondaki kiyasla ayni")

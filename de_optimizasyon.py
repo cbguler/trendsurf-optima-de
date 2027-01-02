@@ -29,7 +29,7 @@ SAT_ESIK = 0.98
 KLASIK = ("maks_sharpe", "risk_paritesi", "min_varyans", "esit_agirlik")
 ENDEKS = "dunya_endeksi"
 ENDEKS_ISIN = "IE00B4L5Y983"             # iShares Core MSCI World UCITS ETF (EUNL); de_sim_veri.ISIN_MSCI ile ayni
-SIM_YONTEMLER = ("min_varyans", "risk_paritesi", "trend_risk", "maks_sharpe", "esit_agirlik", "kategori_guvenceli", "kuresel", "optima_skor")   # varlik secen 8 yontem; sira = 1.01.2027 calismasinda ortalama 6 aylik getiri (maliyetli), yuksekten dusuge
+SIM_YONTEMLER = ("trend_risk", "esit_agirlik", "maks_sharpe", "risk_paritesi", "min_varyans", "kuresel", "optima_skor", "kategori_guvenceli")   # varlik secen 8 yontem; sira = 2.01.2027 al-ve-tut calismasinda ortalama 12 aylik getiri (simulasyon_tut.py), yuksekten dusuge
 # DENGELI: farkli varlik turlerinden al-tut sepeti. Uc grup: h = hisse, a = altin, s = savunma (para piyasasi ve tahvil). Grup paylarini Risk Toleransi, kac fona bolunecegini Max Varlik Sayisi belirler.
 DENGELI = "dengeli_sepet"
 # kod -> (ISIN, grup, grup ici agirlik); sira = varlik sayisi arttikca sepete giris sirasi. ISIN'ler 2.01.2027'de Xetra "allTradableInstruments" dosyasindan dogrulandi.
