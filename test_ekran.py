@@ -69,6 +69,8 @@ for dil in ("tr", "de", "en"):
 import psycopg2
 with psycopg2.connect(DSN) as _c, _c.cursor() as _k0:
     _k0.execute("update scores set sinyal = case when instrument_id = 42 then 'SAT' else 'AL' end where instrument_id between 36 and 42")
+import streamlit as _stc
+_stc.cache_data.clear()                     # onceki sayfalarin onbellegindeki eski sinyaller kalmasin
 for dil in ("tr", "de", "en"):
     at = AppTest.from_file("app.py", default_timeout=60)
     at.session_state["dil"] = dil
@@ -786,6 +788,13 @@ for _sy in ("stocks", "funds", "metals", "crypto", "fx", "dividends"):
     ok(not at.exception and I.t("ycol_risk_paritesi", "tr") in _c and I.t("bud_col_trs", "tr") not in _c and not any(r.key == "strateji_v" for r in at.sidebar.radio), f"yontem {_sy}: Risk Paritesi sutunu var, Trend-Risk yok, strateji radyosu yok")
 at.sidebar.radio[0].set_value("home").run()
 ok(at.radio(key="strateji_v").value == "risk_paritesi", "yontem: ana sayfaya donunce secim korunur")
+for _k in ("dengeli_sepet", "dunya_endeksi", "min_varyans", "risk_paritesi", "trend_risk", "maks_sharpe", "esit_agirlik", "kategori_guvenceli", "kuresel", "optima_skor"):
+    _at = AppTest.from_file("app.py", default_timeout=60)
+    _at.session_state["dil"] = "tr"
+    _at.session_state["_strateji_sec"] = _k
+    _at.run()
+    _t = next((x.value for x in _at.dataframe if I.t("bud_col_amt", "tr") in x.value.columns), None)
+    ok(not _at.exception and (_t is None or set(_t[I.t("col_signal", "tr")]) == {I.t("sig_AL", "tr")}), f"oneri tablosu {_k}: yalniz AL sinyalli varlik ({0 if _t is None else len(_t)} satir)")
 for _k in ("kuresel", "optima_skor", "trend_risk", "dunya_endeksi", "dengeli_sepet", "maks_sharpe"):
     at.radio(key="strateji_v").set_value(_k).run()
     at.sidebar.radio[0].set_value("funds").run()

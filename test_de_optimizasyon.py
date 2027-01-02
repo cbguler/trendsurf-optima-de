@@ -127,7 +127,7 @@ d_el = evren([ssatir(f"A{i}", "Hisse", 20, ret3m=10.0 + i) for i in range(6)] + 
               ssatir("SAT", "Hisse", 20, ma20=0.97), ssatir("TREND", "Hisse", 20, ret3m=-5.0, sma60_alti=True), ssatir("TREND_USTU", "Hisse", 20, ret3m=-5.0, sma60_alti=False)])
 se = O.optimize(d_el, 10000.0, {"Hisse": 1.0}, 20, GUN, "kuresel")
 tk = {r["ticker"] for r in se["secilenler"]}
-ok(tk == {f"A{i}" for i in range(6)} | {"TREND_USTU"}, f"kuresel elemeleri: skor<60, 1A<=0, SAT, dusus trendi disarida ({sorted(tk)})")
+ok(tk == {f"A{i}" for i in range(6)}, f"kuresel elemeleri: skor<60, 1A<=0, SAT ve TUT disarida ({sorted(tk)})")
 ok(se["trend_elenen"] == {"Hisse": 1} and se["sat_elenen"] == {"Hisse": 1}, "kuresel: elenen adetleri sayilir")
 # kategorik: aday olan her kategoriye yer
 dk = evren([ssatir(f"H{i}", "Hisse", 20, skor=95 - i) for i in range(6)] + [ssatir("E0", "ETF", 30, skor=61), ssatir("T0", "Tahvil", 40, skor=62), ssatir("K0", "Kripto", 0.5, skor=63)])
@@ -188,6 +188,23 @@ _e = O.optimize(_ed, 100.0, O.RISK_AGIRLIK["Orta"], 5, dt.date(2026, 12, 31), O.
 ok(_e["secilenler"] == [] and _e["asgari"] == 133.38, "butce bir adede yetmezse bos ve asgari tutar")
 ok(O.optimize(_ed, 500.0, O.RISK_AGIRLIK["Orta"], 5, dt.date(2027, 1, 20), O.ENDEKS)["secilenler"] == [] and O.optimize(_ed.iloc[1:], 500.0, O.RISK_AGIRLIK["Orta"], 5, _eg, O.ENDEKS)["secilenler"] == [], "eski fiyat ya da fon yoksa oneri yok")
 ok(O.yontem_haritasi(_ed, 500.0, 5, _eg, O.ENDEKS, O.RISK_AGIRLIK["Orta"]) == {}, "varlik sayfalari: endekste ozel sutun yok, Trend-Risk kullanilir")
+# Butun stratejiler: oneride AL disinda varlik olamaz (skor_motoru.get_signal ile ayni kosul)
+import skor_motoru as S
+_rg, _U = np.random.default_rng(11), []
+for _i in range(160):
+    _kt = ("Hisse", "ETF", "Tahvil", "Nakit", "ETC", "Kripto")[_i % 6]
+    _sm, _r3, _ma = bool(_rg.integers(0, 2)), float(_rg.normal(3, 12)), float(_rg.normal(1.0, .03))
+    _x = ssatir(f"R{_i}", _kt, float(_rg.uniform(5, 90)), skor=float(_rg.uniform(60, 95)), ret1m=float(_rg.uniform(.1, 9)), ret3m=_r3, sma60_alti=_sm, ma20=_ma)
+    _x["sinyal"] = S.get_signal(_ma, S.trend_risk_uygun_mu(_sm, _r3)); _U.append(_x)
+_ud, _gor = evren(_U), {}
+for _s in ("trend_risk", "kuresel", "kategori_guvenceli", "optima_skor"):
+    for _r in O.RISK_AGIRLIK:
+        for _k in (3, 10, 30):
+            for _x in O.optimize(_ud, 5000.0, O.RISK_AGIRLIK[_r], _k, GUN, _s)["secilenler"]:
+                _gor.setdefault(_s, set()).add(_x["sinyal"])
+ok(_gor == {k: {"AL"} for k in ("trend_risk", "kuresel", "kategori_guvenceli", "optima_skor")}, f"Trend-Risk, Optimal, Kategorik, Saf Optima: 60 durumda oneride yalniz AL ({_gor})")
+_hs = evren([ssatir("S1", "Hisse", 20, ma20=.9), ssatir("S2", "Nakit", 20, ma20=.9)])
+ok(all(O.optimize(_hs, 1000.0, O.RISK_AGIRLIK["Orta"], 5, GUN, _s)["secilenler"] == [] for _s in ("trend_risk", "kuresel", "kategori_guvenceli", "optima_skor")), "butun adaylar SAT ise oneri bos, hata yok")
 # Dengeli Sepet: farkli varlik turleri, yalniz AL sinyalliler
 ok(O.VARSAYILAN_BUTCE == 1000 and O.VARSAYILAN_STRATEJI == O.DENGELI and set(O.DENGELI_PAY) == set(O.DENGELI_GECMIS) == set(O.RISK_AGIRLIK) and all(abs(sum(w.values()) - 1) < 1e-9 for w in O.DENGELI_PAY.values()), "dengeli: varsayilan strateji; her risk basamaginin payi (toplam 1) ve gecmisi var")
 ok([O.DENGELI_PAY[r]["h"] for r in O.RISK_AGIRLIK] == [.2, .4, .6, .75, .9] and all(list(O.DENGELI_GECMIS[r]) == list(range(2, len(O.dengeli_adaylar(r)) + 1)) for r in O.RISK_AGIRLIK), "dengeli: risk arttikca hisse payi artar; her varlik sayisinin gecmisi var")

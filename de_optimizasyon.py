@@ -188,8 +188,7 @@ def havuz(d_evren: pd.DataFrame, cat: str, en_yeni_gun=None) -> pd.DataFrame:
     d = _on_suz(d_evren, cat, en_yeni_gun)
     if d.empty:
         return d
-    d = d[[not _sat_mi(o) for o in d["MA20_Oran"]]]
-    d = d[[_uygun_mu(a, r) for a, r in zip(d["SMA60_Alti"], d["Ret3M"])]]
+    d = d[[not _sat_mi(o) and _uygun_mu(a, r) for o, a, r in zip(d["MA20_Oran"], d["SMA60_Alti"], d["Ret3M"])]]
     if d.empty:
         return d
     d = d.assign(_m=_risk_basina_getiri(d))
@@ -198,12 +197,11 @@ def havuz(d_evren: pd.DataFrame, cat: str, en_yeni_gun=None) -> pd.DataFrame:
 
 
 def _nakit_yedek(d_evren: pd.DataFrame, en_yeni_gun=None) -> pd.DataFrame:
-    """Dolmayan yerler icin: on suzgec + SAT suzgeci gecen nakit ETF'leri, Ret3M bilinenler, _m sirasiyla (vol tabani 0,5)."""
+    """Dolmayan yerler icin: on suzgeci gecen, sinyali AL olan nakit ETF'leri, _m sirasiyla (vol tabani 0,5)."""
     d = _on_suz(d_evren, "Nakit", en_yeni_gun)
     if d.empty:
         return d
-    d = d[[not _sat_mi(o) for o in d["MA20_Oran"]]]
-    d = d[d["Ret3M"].map(_sayi).notna()]
+    d = d[[not _sat_mi(o) and _uygun_mu(a, r) for o, a, r in zip(d["MA20_Oran"], d["SMA60_Alti"], d["Ret3M"])]]
     if d.empty:
         return d
     d = d.assign(_m=_risk_basina_getiri(d, vol_taban=0.5))
@@ -315,7 +313,7 @@ def _dusus_trendinde(sma60_alti, ret3m, ortanca) -> bool:
 
 
 def skor_havuzu(d_evren: pd.DataFrame, cat: str, en_yeni_gun=None, ortancalar=None, sayac=None) -> pd.DataFrame:
-    """Bir kategorinin skor tabanli aday havuzu: Skor >= 60, Ret1M > 0, dusus trendinde degil, SAT sinyalinde degil; _skor azalan, Ticker artan.
+    """Bir kategorinin skor tabanli aday havuzu: Skor >= 60, Ret1M > 0, sinyali AL (Bahri 2.01.2027: oneri listesine SAT ve TUT girmez; onceden TUT girebiliyordu); _skor azalan, Ticker artan.
     `sayac` verilirse {'trend': {kat: n}, 'sat': {kat: n}} elenen adetleri yazilir."""
     d = _on_suz(d_evren, cat, en_yeni_gun)
     if d.empty:
@@ -335,6 +333,9 @@ def skor_havuzu(d_evren: pd.DataFrame, cat: str, en_yeni_gun=None, ortancalar=No
         if sayac is not None:
             sayac["sat"][cat] = int(sm.sum())
         d = d[~sm]
+    if d.empty:                                # bos listeyle d[[]] sutun secimi sayilir, sutunlar kaybolurdu
+        return d
+    d = d[[_uygun_mu(a, r) for a, r in zip(d["SMA60_Alti"], d["Ret3M"])]]      # SAT degil + bu kosul = AL (skor_motoru.get_signal)
     return d.sort_values(["_skor", "Ticker"], ascending=[False, True], kind="mergesort")
 
 
