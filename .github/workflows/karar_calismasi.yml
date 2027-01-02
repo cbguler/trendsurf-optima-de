@@ -4,7 +4,7 @@ name: Karar Calismasi
 on:
   push:
     branches: ["karar-**"]
-    paths: ["simulasyon_karar.py", ".github/workflows/karar_calismasi.yml"]
+    paths: ["simulasyon_karar.py", "simulasyon_tut.py", ".github/workflows/karar_calismasi.yml"]
 concurrency:
   group: karar-calismasi
   cancel-in-progress: true
@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pandas numpy scipy psycopg2-binary
-      - run: python test_simulasyon_karar.py && python simulasyon_karar.py
+      - run: python test_simulasyon_tut.py && python simulasyon_tut.py
         env:
           NEON_DB_URL: ${{ secrets.NEON_DB_URL }}
           OMP_NUM_THREADS: "1"          # cekirdekler surec basina bolunur (simulasyon_karar.py)
@@ -26,8 +26,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: karar-rapor
+          name: tut-rapor
           path: |
-            karar_rapor.txt
-            karar_sonuc.json
-            karar_ham.csv
+            tut_rapor.txt
+            tut_sonuc.json
+            tut_ham.csv
