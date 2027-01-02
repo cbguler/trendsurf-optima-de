@@ -399,11 +399,14 @@ def butce_girisleri():
             butce = int(st.session_state.get("butce_val", 500))
         if butce > 0:
             st.caption(t("bud_selected", tutar=n(butce, 0)))
-        risk = st.select_slider(t("bud_risk"), options=list(O.RISK_AGIRLIK), value="Orta", format_func=lambda k: t("risk_" + k), key="bud_risk_v")
-        max_varlik = st.slider(t("bud_max"), min_value=2, max_value=30, value=5, step=1, help=t("bud_max_help"), key="bud_max_v")
-        st.markdown(f"**{t('strat_title')}**")
         if "strateji_v" not in st.session_state:
             st.session_state["strateji_v"] = st.session_state.get("_strateji_sec") or etkin_strateji()      # onceki secim, yoksa kayitli tercih ya da urun varsayilani
+        tek_fon = st.session_state["strateji_v"] == O.ENDEKS               # tek fonlu yontemde risk ve varlik sayisi kullanilmaz: kaydiricilar kapali, nedeni altinda yazar
+        risk = st.select_slider(t("bud_risk"), options=list(O.RISK_AGIRLIK), value="Orta", format_func=lambda k: t("risk_" + k), key="bud_risk_v", disabled=tek_fon)
+        max_varlik = st.slider(t("bud_max"), min_value=2, max_value=30, value=5, step=1, help=t("bud_max_help"), key="bud_max_v", disabled=tek_fon)
+        if tek_fon:
+            st.caption(t("bud_idx_kapali"))
+        st.markdown(f"**{t('strat_title')}**")
         strateji = st.radio("strateji", list(O.STRATEJILER), format_func=lambda k: t("strat_" + k) + (t("strat_default_tag") if k == O.VARSAYILAN_STRATEJI else ""),
                             captions=[t("strat_cap_" + k) + "  \n" + t("strat_olcek_esit" if k == "esit_agirlik" else "strat_olcek_pay" if k in O.PAYLI else "strat_olcek_puan") for k in O.STRATEJILER], label_visibility="collapsed", key="strateji_v")
         with st.expander(t("strat_help_title")):
@@ -490,6 +493,8 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
     if not rows:
         st.warning(t("bud_idx_min", f=n(s["asgari"])) if s.get("asgari") else t("no_data"))
         return None
+    if endeks:
+        st.info(t("bud_idx_tek"))
     yk = "ycol_" + O.ENDEKS if endeks else "bud_col_trs"
     tablo = pd.DataFrame({
         t("bud_col_cat"): [t("cat_" + r["cat"]) for r in rows],
@@ -507,6 +512,8 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
     })
     sag = ("bud_col_r3", "bud_col_r1", "bud_col_opt", yk, "bud_col_qty", "bud_col_price", "bud_col_amt")
     kolon_ayar = {t(k): st.column_config.TextColumn(t(k), width="small", alignment="right") for k in sag}
+    if endeks:
+        kolon_ayar[t(yk)] = st.column_config.TextColumn(t(yk), width=145, alignment="right", help=t("bud_idx_pay_help"))
     kolon_ayar["RSI"] = st.column_config.TextColumn("RSI", width="small", alignment="right")
     kolon_ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), width="small", alignment="center")
     kolon_ayar[t("bud_col_cat")] = st.column_config.TextColumn(t("bud_col_cat"), width="small")

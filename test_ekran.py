@@ -73,6 +73,8 @@ for dil in ("tr", "de", "en"):
     vt = [d.value for d in at.dataframe]
     ok(not at.exception and len(vt[0]) == 1 and list(vt[0][I.t("ycol_dunya_endeksi", dil)]) == [I.sayi(100.0, 1, dil)] and any(I.t("bud_note_dunya_endeksi", dil) == c.value for c in at.caption)
        and any(I.t("strat_idx_no_risk", dil) == c.value for c in at.caption) and not any("**5**" in c.value for c in at.caption), f"butce varsayilan {dil}: Dunya Endeksi, tek satir, pay 100, aciklama ve not")
+    _kay = lambda: [x.disabled for x in list(at.slider) + list(at.select_slider) if x.key in ("bud_max_v", "bud_risk_v")]
+    ok(_kay() == [True, True] and any(I.t("bud_idx_kapali", dil) == c.value for c in at.caption) and any(I.t("bud_idx_tek", dil) == x.value for x in at.info), f"Dunya Endeksi {dil}: risk ve varlik sayisi kapali, nedeni ve tek satir aciklamasi yazar")
     at.radio(key="strateji_v").set_value("maks_sharpe").run()
     vt = [d.value for d in at.dataframe]
     vtab = vt[0] if vt else None
@@ -82,6 +84,12 @@ for dil in ("tr", "de", "en"):
         _w = vtab[agir_et].map(lambda v: float(str(v).replace(",", ".") if dil != "en" else str(v)))
         ok(float(_w.sum()) <= 100.01 and float(_w.max()) <= 40.01, f"butce varsayilan {dil}: agirliklar toplami <= 100 ve tek varlik <= %40 ({_w.sum():.1f} / {_w.max():.1f})")
     ok(any(I.t("strat_no_risk", dil) == c.value for c in at.caption), f"butce varsayilan {dil}: risk profili kullanilmaz notu")
+    ok(_kay() == [False, False] and not any(I.t("bud_idx_tek", dil) == x.value for x in at.info), f"baska strateji {dil}: kaydiricilar yeniden acik, tek satir aciklamasi yok")
+    at.slider(key="bud_max_v").set_value(9).run()
+    at.radio(key="strateji_v").set_value("dunya_endeksi").run()
+    at.radio(key="strateji_v").set_value("maks_sharpe").run()
+    ok(at.slider(key="bud_max_v").value == 9 and _kay() == [False, False], f"kaydirici {dil}: Dunya Endeksi'ne gidip donunce secilen sayi korunur")
+    at.slider(key="bud_max_v").set_value(5).run()
     at.radio(key="strateji_v").set_value("trend_risk").run()
     basliklar = [x.value for x in at.subheader]
     tablolar = [d.value for d in at.dataframe]
@@ -121,7 +129,7 @@ for dil in ("tr", "de", "en"):
 at = AppTest.from_file("app.py", default_timeout=60)
 at.run()
 ok(not any("stSidebar\"]:hover" in m.value for m in at.markdown), "kenar cubugu ilk acilista tam genislikte (gizleme CSS yok)")
-at.sidebar.slider[0].set_value(12).run()
+at.sidebar.text_input(key="butce_input").set_value("600").run()
 ok(any("stSidebar\"]:hover" in m.value for m in at.markdown), "ilk etkilesimden sonra otomatik gizleme CSS'i eklenir")
 
 # Degerli Madenler ve Kriptolar sayfalari: tablo, filtre, satir secimi, her dilde

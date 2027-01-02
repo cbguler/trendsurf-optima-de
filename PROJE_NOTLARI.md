@@ -1151,3 +1151,8 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - KARAR (Bahri, 2.01.2027): Dunya Endeksi varsayilan. `de_optimizasyon.ENDEKS / SIM_YONTEMLER / STRATEJILER / PAYLI`, `_optimize_endeks` (tek fon, tam adet; sinyal/skor/risk/varlik sayisi kullanilmaz). Diger 8 yontem calismadaki siraya gore menude. Simulasyon sayfasi yalniz 8 yontemi calistirir (endeks zaten kiyas satiri). Bu yontem seciliyken varlik sayfalari Trend-Risk sutununu gosterir. Ayarlar'da strateji KAYDETMIS kullanicida kayitli tercih gecerlidir.
 - `xetra_takvim.py`: Xetra tatilleri hesapla bulunur (2025 ve 2026 yayimlanan takvimle sinandi). Ana Sayfa'da kapali gunde son/sonraki islem gunu notu; mum grafiginin altinda son 45 gunun hafta ici tatilleri (Bahri: "data eksikligi var").
 - SIRADAKI: AV deneme portfoyleri (secilen yontemler, MSCI World, para piyasasi fonu yan yana).
+
+### 2.01.2027: Dunya Endeksi ekrani anlasilir hale getirildi (kullanici bildirimi)
+- Tek fonlu yontemde Risk Toleransi ve Max Varlik Sayisi kaydiricilari KAPALI (hesapta zaten kullanilmiyordu); nedeni altinda yazar. Baska strateji secilince acilir, secilen degerler korunur.
+- Sutun basligi "Dunya Endeksi %" (diger klasik yontemlerle ayni kalip: yontem adi + %). Deger butce payidir, puan degildir; aciklama basligin ipucunda.
+- Tablonun ustunde "tek satir normaldir" kutusu. Sirket sayisi (yaklasik 1.250) iShares sayfasindan, 18.11.2026 tarihli, SABIT METIN: yilda bir elle guncellenir (de_i18n.py bud_idx_tek).
