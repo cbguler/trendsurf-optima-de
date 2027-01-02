@@ -75,6 +75,13 @@ for dil in ("tr", "de", "en"):
        and any(I.t("strat_idx_no_risk", dil) == c.value for c in at.caption) and not any("**5**" in c.value for c in at.caption), f"butce varsayilan {dil}: Dunya Endeksi, tek satir, pay 100, aciklama ve not")
     _kay = lambda: [x.disabled for x in list(at.slider) + list(at.select_slider) if x.key in ("bud_max_v", "bud_risk_v")]
     ok(_kay() == [True, True] and any(I.t("bud_idx_kapali", dil) == c.value for c in at.caption) and any(I.t("bud_idx_tek", dil) == x.value for x in at.info), f"Dunya Endeksi {dil}: risk ve varlik sayisi kapali, nedeni ve tek satir aciklamasi yazar")
+    at.radio(key="strateji_v").set_value("dengeli_sepet").run()
+    _dt = at.dataframe[0].value
+    ok(not at.exception and list(_dt[I.t("ycol_dengeli_sepet", dil)]) == [I.sayi(x, 1, dil) for x in (60.0, 20.0, 20.0)] and [x.disabled for x in at.select_slider if x.key == "bud_risk_v"] == [False] and [x.disabled for x in at.slider if x.key == "bud_max_v"] == [True], f"Dengeli Sepet {dil}: uc fon, paylar 60/20/20, risk acik, varlik sayisi kapali")
+    ok(any(I.t("bud_note_dengeli_sepet", dil) == c.value for c in at.caption) and any(I.sayi(9.9, 1, dil) in x.value and "21" in x.value for x in at.info), f"Dengeli Sepet {dil}: aciklama ve secili riskin gecmisi yazar")
+    at.select_slider(key="bud_risk_v").set_value("Yüksek").run()
+    ok(not at.exception and list(at.dataframe[0].value[I.t("ycol_dengeli_sepet", dil)]) == [I.sayi(x, 1, dil) for x in (80.0, 20.0)], f"Dengeli Sepet {dil}: Yuksek riskte 80/20")
+    at.select_slider(key="bud_risk_v").set_value("Orta").run()
     at.radio(key="strateji_v").set_value("maks_sharpe").run()
     vt = [d.value for d in at.dataframe]
     vtab = vt[0] if vt else None
@@ -100,10 +107,10 @@ for dil in ("tr", "de", "en"):
         ok(bas[3:9] == {"tr": ["3A %", "1A %", "RSI", "Optima", "Trend-Risk", "Sinyal"], "de": ["3M %", "1M %", "RSI", "Optima", "Trend-Risiko", "Signal"], "en": ["3M %", "1M %", "RSI", "Optima", "Trend-Risk", "Signal"]}[dil], f"butce tablosu {dil}: baslik sirasi")
         ok(bas[-3:] == {"tr": ["Birim", "Fiyat €", "Tutar €"], "de": ["Stück", "Kurs €", "Betrag €"], "en": ["Units", "Price €", "Amount €"]}[dil], f"butce tablosu {dil}: Birim, Fiyat, Tutar en sagda")
         tutar = bt[bt.columns[-1]].map(lambda v: float(str(v).replace(".", "").replace(",", ".") if dil != "en" else str(v).replace(",", "")))
-        ok(float(tutar.sum()) <= 500.0 + 1e-6, f"butce tablosu {dil}: toplam tutar butceyi asmaz ({tutar.sum():.2f})")
+        ok(float(tutar.sum()) <= 1000.0 + 1e-6, f"butce tablosu {dil}: toplam tutar butceyi asmaz ({tutar.sum():.2f})")
         ok(len(bt) <= 5, f"butce tablosu {dil}: varsayilan en cok 5 varlik ({len(bt)})")
-    ok([x.value for x in at.text_input if x.key == "butce_input"] == ["500"] and [x.value for x in at.slider if x.key == "bud_max_v"] == [5]
-       and [x.value for x in at.select_slider if x.key == "bud_risk_v"] == ["Orta"], f"varsayilanlar {dil}: butce 500, max varlik 5, risk Orta")
+    ok([x.value for x in at.text_input if x.key == "butce_input"] == ["1000"] and [x.value for x in at.slider if x.key == "bud_max_v"] == [5]
+       and [x.value for x in at.select_slider if x.key == "bud_risk_v"] == ["Orta"], f"varsayilanlar {dil}: butce 1000, max varlik 5, risk Orta")
 at = AppTest.from_file("app.py", default_timeout=60)
 at.run()
 ok(sum("<svg" in m.value for m in at.markdown) >= 2, "iki pasta grafik (kategori dagilimi, skor bilesimi) cizildi")
@@ -229,7 +236,7 @@ for dil in ("tr", "de", "en"):
     at.session_state["dil"] = dil
     at.run()
     rad = [r for r in at.sidebar.radio if r.key == "strateji_v"]
-    ok(len(rad) == 1 and len(rad[0].options) == 9 and rad[0].value == "dunya_endeksi", f"strateji radyosu {dil}: 9 secenek, varsayilan Dunya Endeksi")
+    ok(len(rad) == 1 and len(rad[0].options) == 10 and rad[0].value == "dunya_endeksi", f"strateji radyosu {dil}: 10 secenek, varsayilan Dunya Endeksi")
     sonuc = {}
     for k in ("trend_risk", "kuresel", "kategori_guvenceli", "maks_sharpe", "risk_paritesi", "min_varyans", "esit_agirlik", "optima_skor"):
         rad[0].set_value(k).run()
@@ -772,11 +779,11 @@ for _sy in ("stocks", "funds", "metals", "crypto", "fx", "dividends"):
     ok(not at.exception and I.t("ycol_risk_paritesi", "tr") in _c and I.t("bud_col_trs", "tr") not in _c and not any(r.key == "strateji_v" for r in at.sidebar.radio), f"yontem {_sy}: Risk Paritesi sutunu var, Trend-Risk yok, strateji radyosu yok")
 at.sidebar.radio[0].set_value("home").run()
 ok(at.radio(key="strateji_v").value == "risk_paritesi", "yontem: ana sayfaya donunce secim korunur")
-for _k in ("kuresel", "optima_skor", "trend_risk", "dunya_endeksi", "maks_sharpe"):
+for _k in ("kuresel", "optima_skor", "trend_risk", "dunya_endeksi", "dengeli_sepet", "maks_sharpe"):
     at.radio(key="strateji_v").set_value(_k).run()
     at.sidebar.radio[0].set_value("funds").run()
     _c = list(at.dataframe[0].value.columns)
-    _bek = I.t("bud_col_trs", "tr") if _k in ("trend_risk", "dunya_endeksi") else I.t("ycol_" + _k, "tr")
+    _bek = I.t("bud_col_trs", "tr") if _k in ("trend_risk", "dunya_endeksi", "dengeli_sepet") else I.t("ycol_" + _k, "tr")
     ok(not at.exception and _bek in _c, f"yontem funds: {_k} -> sutun '{_bek}'")
     at.sidebar.radio[0].set_value("home").run()
 # haritalar: klasik yontemde agirliklar toplami <= %100, skor yontemlerinde degerler 60-100

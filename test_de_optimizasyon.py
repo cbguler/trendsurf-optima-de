@@ -170,8 +170,8 @@ ok(len(O.havuz(evren([satir("USDEUR", "Döviz", 0.8, ret3m=2, vol=6, ciro=None),
 import numpy as _np
 import de_simulasyon as _SM
 ok(_SM.agirliklar is O.agirliklar and _SM._sinirla is O._sinirla, "klasik yontemlerin agirlik hesabi simulasyonla ortak (ayni fonksiyon)")
-ok(O.VARSAYILAN_STRATEJI == O.ENDEKS == O.STRATEJILER[0] and len(O.STRATEJILER) == 9 and set(O.KLASIK) <= set(O.STRATEJILER), "urun varsayilani: Dunya Endeksi (listenin ilki), dokuz yontem")
-ok(O.SIM_YONTEMLER == ("min_varyans", "risk_paritesi", "trend_risk", "maks_sharpe", "esit_agirlik", "kategori_guvenceli", "kuresel", "optima_skor") and O.STRATEJILER[1:] == O.SIM_YONTEMLER, "yontem sirasi: 1.01.2027 karar calismasinda ortalama getiriye gore en yuksekten en dusuge; simulasyon yalniz varlik secen 8 yontemi calistirir")
+ok(O.VARSAYILAN_STRATEJI == O.ENDEKS == O.STRATEJILER[0] and O.STRATEJILER[1] == O.DENGELI and len(O.STRATEJILER) == 10 and set(O.KLASIK) <= set(O.STRATEJILER), "urun varsayilani: Dunya Endeksi (listenin ilki), ardindan Dengeli Sepet, toplam on yontem")
+ok(O.SIM_YONTEMLER == ("min_varyans", "risk_paritesi", "trend_risk", "maks_sharpe", "esit_agirlik", "kategori_guvenceli", "kuresel", "optima_skor") and O.STRATEJILER[2:] == O.SIM_YONTEMLER, "yontem sirasi: 1.01.2027 karar calismasinda ortalama getiriye gore en yuksekten en dusuge; simulasyon yalniz varlik secen 8 yontemi calistirir")
 import de_auth as _AU
 import de_sim_veri as _SVR
 ok(set(_AU.STRATEJILER) == set(O.STRATEJILER) and O.ENDEKS_ISIN == _SVR.ISIN_MSCI, "hesap tercihleri butun yontemleri tanir; fon simulasyondaki kiyasla ayni")
@@ -187,6 +187,22 @@ _e = O.optimize(_ed, 100.0, O.RISK_AGIRLIK["Orta"], 5, dt.date(2026, 12, 31), O.
 ok(_e["secilenler"] == [] and _e["asgari"] == 133.38, "butce bir adede yetmezse bos ve asgari tutar")
 ok(O.optimize(_ed, 500.0, O.RISK_AGIRLIK["Orta"], 5, dt.date(2027, 1, 20), O.ENDEKS)["secilenler"] == [] and O.optimize(_ed.iloc[1:], 500.0, O.RISK_AGIRLIK["Orta"], 5, _eg, O.ENDEKS)["secilenler"] == [], "eski fiyat ya da fon yoksa oneri yok")
 ok(O.yontem_haritasi(_ed, 500.0, 5, _eg, O.ENDEKS, O.RISK_AGIRLIK["Orta"]) == {}, "varlik sayfalari: endekste ozel sutun yok, Trend-Risk kullanilir")
+# Dengeli Sepet
+ok(O.VARSAYILAN_BUTCE == 1000 and set(O.DENGELI_PAY) == set(O.DENGELI_GECMIS) == set(O.RISK_AGIRLIK) and all(abs(sum(w) - 1) < 1e-9 for w in O.DENGELI_PAY.values()), "dengeli: her risk basamaginin payi (toplam 1) ve gecmisi var; varsayilan butce 1000")
+ok([O.DENGELI_PAY[r][0] for r in O.RISK_AGIRLIK] == sorted(O.DENGELI_PAY[r][0] for r in O.RISK_AGIRLIK) and O.DENGELI_PAY["Çok Yüksek"] == (1.0, 0.0, 0.0), "dengeli: risk arttikca hisse payi artar, en yuksekte tamami dunya endeksi")
+_dd = pd.DataFrame({"instrument_id": [1, 2, 3, 4], "isin": list(O.DENGELI_ISIN) + ["XX"], "Ticker": ["EUNL", "4GLD", "XEON", "ZZZ"], "Ad": ["MSCI World", "Xetra-Gold", "Overnight", "Diger"], "Kategori": ["ETF", "ETC", "Nakit", "ETF"],
+                    "Son_Fiyat": [133.38, 106.99, 151.32, 10.0], "fiyat_tarihi": [_eg] * 4, "sinyal": ["SAT"] * 4, "Skor": [10.0] * 4})
+_dop = lambda b, r, d=_dd, g=_eg: O.optimize(d, float(b), O.RISK_AGIRLIK[r], 5, g, O.DENGELI)
+_oz = lambda s: [(r["ticker"], r["miktar"], r["agirlik"]) for r in s["secilenler"]]
+ok(_oz(_dop(1000, "Orta")) == [("EUNL", 4, .6), ("4GLD", 2, .2), ("XEON", 1, .2)], "dengeli 1000 EUR Orta: 4 + 2 + 1 adet, hedef paylar; SAT sinyali ve dusuk skor elemez")
+ok(all(sum(r["gercek"] for r in s["secilenler"]) <= b + .005 and abs(s["kalan_butce"] + sum(r["gercek"] for r in s["secilenler"]) - b) < .011 for b in (150, 500, 777, 1000, 2500, 50000) for r_ in O.RISK_AGIRLIK for s in [_dop(b, r_)]), "dengeli: butce asilmaz, kalan tutar dogru (30 durum)")
+ok(all(abs(r["gercek"] / 50000 - r["agirlik"]) < .004 for r_ in O.RISK_AGIRLIK for r in _dop(50000, r_)["secilenler"]), "dengeli: buyuk butcede gercek paylar hedefe esit")
+_d5 = _dop(500, "Orta")
+ok([r["ticker"] for r in _d5["secilenler"]] == ["EUNL", "4GLD"] and _d5["alinamayan"] == [("Overnight", 151.32)], "dengeli 500 EUR: para piyasasi fonu sigmaz, bildirilir")
+ok(_oz(_dop(1000, "Çok Yüksek")) == [(r["ticker"], r["miktar"], r["agirlik"]) for r in O.optimize(_dd, 1000.0, O.RISK_AGIRLIK["Çok Yüksek"], 5, _eg, O.ENDEKS)["secilenler"]], "dengeli en yuksek risk = Dunya Endeksi")
+ok(_dop(50, "Orta")["secilenler"] == [] and _dop(50, "Orta")["asgari"] == 106.99, "dengeli: butce hicbir fona yetmiyorsa en ucuz fonun fiyati bildirilir")
+ok(_dop(1000, "Orta", _dd.iloc[[0, 2, 3]])["secilenler"] == [] and _dop(1000, "Orta", _dd, dt.date(2027, 1, 20))["secilenler"] == [] and len(_dop(1000, "Çok Yüksek", _dd.iloc[[0]])["secilenler"]) == 1, "dengeli: gereken fon yoksa ya da fiyati eskiyse oneri yok")
+ok(O.yontem_haritasi(_dd, 1000.0, 5, _eg, O.DENGELI, O.RISK_AGIRLIK["Orta"]) == {}, "varlik sayfalari: dengeli sepette ozel sutun yok")
 ok(O.optimize(dsk, 10000.0, agirl, 10, GUN)["strateji"] == "trend_risk", "motor varsayilani (strateji verilmezse) eski davranis: trend_risk")
 _rng = _np.random.default_rng(7)
 _kl = []

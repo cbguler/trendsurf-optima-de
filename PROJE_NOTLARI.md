@@ -1156,3 +1156,9 @@ Istek (Bahri): her enstruman icin gunluk en yuksek/en dusuk fiyat da yuklensin; 
 - Tek fonlu yontemde Risk Toleransi ve Max Varlik Sayisi kaydiricilari KAPALI (hesapta zaten kullanilmiyordu); nedeni altinda yazar. Baska strateji secilince acilir, secilen degerler korunur.
 - Sutun basligi "Dunya Endeksi %" (diger klasik yontemlerle ayni kalip: yontem adi + %). Deger butce payidir, puan degildir; aciklama basligin ipucunda.
 - Tablonun ustunde "tek satir normaldir" kutusu. Sirket sayisi (yaklasik 1.250) iShares sayfasindan, 18.11.2026 tarihli, SABIT METIN: yilda bir elle guncellenir (de_i18n.py bud_idx_tek).
+
+### 2.01.2027: Dengeli Sepet, varsayilan butce 1.000 EUR, "cookie_manager" uyarisi
+- **Dengeli Sepet** (`de_optimizasyon.DENGELI`; Bahri'nin onayi): EUNL + 4GLD + XEON, sabit paylar (dunya/altin/para piyasasi): Cok Dusuk 20/20/60, Dusuk 40/20/40, Orta 60/20/20, Yuksek 80/20/0, Cok Yuksek 100/0/0 (= Dunya Endeksi). Tam adet; artan parayla eksik kalan fona birer adet. Varsayilan strateji DEGISMEDI (Dunya Endeksi).
+- Gecmis (13.11.2009 - 30.12.2026, Yahoo Xetra kapanisi, yilda bir esitleme, taraf basina %0,25; yillik getiri / en derin dusus / zararla biten 12 aylik donem): %5,0/-8/12; %7,5/-15/8; %9,9/-21/8; %12,3/-27/8; %12,7/-34/13. Ekrandaki sayilar `DENGELI_GECMIS` sabitidir, yilda bir elle guncellenir. Altin 2018 ortasina kadar yilda %4,2, sonra %14,2 getirdi: yakin donem sonucu guzellestiriyor.
+- **Varsayilan butce** 500 -> 1.000 EUR (`VARSAYILAN_BUTCE`).
+- **"Your app is having trouble loading ... cookie_manager"**: Streamlit, bir bilesen 60 sn icinde yuklenemezse bu kutuyu gosterir. Cerez bileseni her sayfada, giris yapilmisken de yukleniyordu. Artik cerez `st.context.cookies`'ten okunur; bilesen yalniz giris ekraninda ve cerez yazma/silme aninda (20 sn) yuklenir. `_cerez_isi` istegi 20 sn yinelenir. Gercek tarayicida 10 adim denendi: hatirla ile giris, yenileme, cikis, hatirlamadan giris, cikip hemen giris.

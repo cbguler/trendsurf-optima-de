@@ -9,7 +9,7 @@ import re
 import secrets
 
 PLANLAR = ("free", "premium")
-STRATEJILER = ("dunya_endeksi", "maks_sharpe", "risk_paritesi", "min_varyans", "kuresel", "kategori_guvenceli", "trend_risk", "esit_agirlik", "optima_skor")
+STRATEJILER = ("dunya_endeksi", "dengeli_sepet", "maks_sharpe", "risk_paritesi", "min_varyans", "kuresel", "kategori_guvenceli", "trend_risk", "esit_agirlik", "optima_skor")
 DILLER = ("tr", "de", "en")
 MIN_SIFRE = 8
 OTURUM_GUN = 7

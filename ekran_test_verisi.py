@@ -179,6 +179,8 @@ def yukle(dsn, seed=7):
     cur.execute("insert into depo_olcum (olculdu, db_bayt, fiyat_satir, son_fiyat_gunu) values (now() - interval '1 day', 700000000, 9000000, %s), (now(), 705000000, 9004000, %s)",
                 (son_gun, son_gun))
     cur.execute("update instruments set isin = 'IE00B4L5Y983' where instrument_id = 36")      # Dunya Endeksi fonu (de_optimizasyon.ENDEKS_ISIN)
+    cur.execute("update instruments set isin = 'DE000A0S9GB0' where instrument_id = 42")      # Dengeli Sepet: altin
+    cur.execute("update instruments set isin = 'LU0290358497' where instrument_id = 41")      # Dengeli Sepet: para piyasasi
     cur.execute(oran_hesapla.GORUNUM_SQL)
     conn.commit()
     cur.execute("select count(*), count(*) filter (where reliable), count(pe), count(pb) from valuation_current")
