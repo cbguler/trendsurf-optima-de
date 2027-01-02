@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Dengeli Sepet'in gecmisi: her risk basamagi ve varlik sayisi icin yillik getiri, en derin dusus, zararla biten 12 aylik donem orani.
+"""Dengeli Sepet'in gecmisi: her ay baslayan 12 aylik denemeler; risk basamagi ve varlik sayisi icin (ortalama getiri %, zararla biten %, en kotu %).
 Elle calistirilir (yilda bir); ciktisi de_optimizasyon.DENGELI_GECMIS'e yapistirilir. Veritabani gerekmez: python3 sepet_gecmis.py
-Veri: Yahoo Finance, Xetra duzeltilmis kapanis (temettu dahil); 13.11.2009'dan (Xetra-Gold'un ilk gunu). Yilda bir dengeleme, taraf basina %0,25."""
+Kural ekrandakiyle ayni: baslangicta yalniz sinyali AL olan fonlar; grubunda AL olmayanin payi para piyasasi fonunda (o da AL degilse getirisiz nakitte) bekler, ayda bir bakilir, gruptan AL
+veren ilk fon alinir; alinan fon sinyal yuzunden satilmaz. Tam adet yuvarlamasi yok; taraf basina %0,25. Sinyal bir onceki gunun kapanisindan, islem ayin ilk gununun kapanisindan.
+Veri: Yahoo Finance, Xetra duzeltilmis kapanis (temettu dahil); 13.11.2009'dan (Xetra-Gold'un ilk gunu)."""
 import json
 import urllib.request
 
@@ -22,26 +24,51 @@ def fiyat(kod):
     return x[(x / m - 1).abs() <= .15]            # tek gunluk hatali fiyat ayiklanir
 
 
-def sepet(P, w):
-    f, W = P[list(w)], np.array(list(w.values()))
-    ad, yil, out = W / f.iloc[0].to_numpy(), f.index[0].year, []
-    for t, p in zip(f.index, f.to_numpy()):
-        v = (ad * p).sum()
-        if t.year != yil:
-            v -= np.abs(v * W - ad * p).sum() * .0025
-            ad, yil = v * W / p, t.year
-        out.append(v)
-    return pd.Series(out, index=f.index)
+def sinyal_al(P):
+    """skor_motoru.get_signal'in AL kosulu: 20 gunluk ortalamanin %2'den fazla altinda degil, 60 gunluk ortalamanin altinda degil, 90 takvim gunluk getiri pozitif."""
+    r3 = P / P.shift(90, freq="D").reindex(P.index, method="ffill") - 1
+    return ((P / P.rolling(20).mean()).round(4) >= .98) & ~(P < P.rolling(60).mean()) & (r3 > 0)
 
 
-def ozet(v):
-    m = v.resample("ME").last()
-    a = (m / m.shift(12) - 1).dropna()
-    return (round(float(v.iloc[-1] ** (365.25 / (v.index[-1] - v.index[0]).days) - 1) * 100, 1), int(round(-(v / v.cummax() - 1).min() * 100)), int(round((a < 0).mean() * 100)))
+def deneme(P, A, risk, n, bas, son):
+    """bas gunu kurulan sepetin son gunundeki degeri (1'den)."""
+    t, aday = P.index, O.dengeli_adaylar(risk)
+    gruplar = {O.DENGELI_FON[k][1] for k in aday[:n]}
+    L = [k for k in aday if O.DENGELI_FON[k][1] in gruplar and A[k].iat[bas - 1]][:n]
+
+    def hedef(i):
+        w, b = O._dengeli_hedef(risk, L, gruplar)
+        if b > 0:
+            p = "XEON" if A["XEON"].iat[i - 1] else "NAKIT"
+            w[p] = w.get(p, 0) + b
+        return w, b
+    w, bek = hedef(bas)
+    v = 1 - sum(x for k, x in w.items() if k != "NAKIT") * .0025
+    h = {k: x * v for k, x in w.items()}
+    onceki = bas
+    for i in [i for i in range(bas + 1, son + 1) if t[i].month != t[i - 1].month or i == son]:
+        h = {k: x * (1 if k == "NAKIT" else P[k].iat[i] / P[k].iat[onceki]) for k, x in h.items()}
+        onceki = i
+        if i == son or bek <= 1e-9:
+            continue
+        yeni = [next((k for k in aday if O.DENGELI_FON[k][1] == g and A[k].iat[i - 1]), None) for g in gruplar if not any(O.DENGELI_FON[k][1] == g for k in L)]
+        if any(yeni):
+            L += [k for k in yeni if k]
+            tv = sum(h.values())
+            w, bek = hedef(i)
+            tv -= sum(abs(w.get(k, 0) * tv - h.get(k, 0)) for k in set(w) | set(h) if k != "NAKIT") * .0025
+            h = {k: x * tv for k, x in w.items()}
+    return sum(h.values())
 
 
 if __name__ == "__main__":
     P = pd.DataFrame({k: fiyat(k) for k in O.DENGELI_FON}).sort_index().ffill().loc[BAS:SON]
+    A = sinyal_al(P)
+    ay = [i for i in range(70, len(P)) if P.index[i].month != P.index[i - 1].month]
+    print(f"# {len(ay) - 12} deneme: {P.index[ay[0]].date()} - {P.index[ay[-13]].date()} arasi baslayan, {P.index[ay[-1]].date()}'da biten")
     for r in O.DENGELI_PAY:
-        L = O.dengeli_adaylar(r)
-        print(f'    "{r}": {{' + ", ".join(f"{k}: {ozet(sepet(P, O.dengeli_paylar(r, L[:k])))}" for k in range(2, len(L) + 1)) + "},")
+        o = {}
+        for n in range(2, len(O.dengeli_adaylar(r)) + 1):
+            g = np.array([deneme(P, A, r, n, ay[q], ay[q + 12]) - 1 for q in range(len(ay) - 12)]) * 100
+            o[n] = (round(float(g.mean()), 1), int(round((g < 0).mean() * 100)), int(round(-g.min())))
+        print(f'    "{r}": {{' + ", ".join(f"{n}: {x}" for n, x in o.items()) + "},", flush=True)

@@ -493,14 +493,17 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
         if strateji in O.KLASIK:
             st.caption(u_)
     if not rows:
-        st.warning(t("bud_idx_min", f=n(s["asgari"])) if s.get("asgari") else t("no_data"))
+        st.warning(t("bud_idx_bekle", s=sinyal_etiket(s["bekleyen_sinyal"])) if s.get("bekleyen_sinyal") else t("bud_den_al_yok") if dengeli and s["bekleyen"] and not s["al_var"]
+                   else t("bud_idx_min" if endeks else "bud_den_min", f=n(s["asgari"])) if s.get("asgari") else t("no_data"))
         return None
     if endeks:
         st.caption(t("bud_idx_tek"))
     if dengeli:
         pay = ", ".join(f"{t('bud_den_' + g)} " + (f"%{n(s['grup'][g] * 100, 0)}" if L == "tr" else n(s["grup"][g] * 100, 0) + (" %" if L == "de" else "%")) for g in "has" if s["grup"].get(g, 0) > 0)
-        g_ = O.DENGELI_GECMIS[risk].get(len(rows))
-        st.info(t("bud_den_pay", risk=t("risk_" + risk), pay=pay) + (" " + t("bud_den_gecmis", adet=len(rows), y=n(g_[0], 1), dd=g_[1], z=g_[2]) if g_ else ""))
+        g_ = O.DENGELI_GECMIS[risk].get(min(max_varlik, s["en_cok"]))
+        st.info(t("bud_den_pay", risk=t("risk_" + risk), pay=pay) + (" " + t("bud_den_gecmis", adet=min(max_varlik, s["en_cok"]), y=n(g_[0], 1), z=g_[1], dd=g_[2]) if g_ else ""))
+        for b_, uye_ in s["bekleyen"].items():
+            st.warning(t("bud_den_bekle", grup=t("bud_den_" + b_), pay=n(s["grup"][b_] * 100, 0), fon=", ".join(f"{t('den_' + k_)}: {sinyal_etiket(x_)}" for k_, x_ in uye_), yer=t("bud_den_yer_nakit" if s["nakit_bekleyen"] else "bud_den_yer_fon")))
         if s["sapma"] > .10:
             st.warning(t("bud_den_sapma"))
     yk = "ycol_" + strateji if strateji in O.SABIT else "bud_col_trs"

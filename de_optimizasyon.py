@@ -46,13 +46,13 @@ DENGELI_FON = {
 }
 DENGELI_PAY = {"Çok Düşük": {"h": .20, "a": .20, "s": .60}, "Düşük": {"h": .40, "a": .20, "s": .40}, "Orta": {"h": .60, "a": .20, "s": .20},
                "Yüksek": {"h": .75, "a": .15, "s": .10}, "Çok Yüksek": {"h": .90, "a": .10, "s": .0}}
-# risk -> {varlik sayisi: (yillik getiri %, en derin dusus %, zararla biten 12 aylik donem %)}; 13.11.2009 - 30.12.2026, sepet_gecmis.py ile hesaplanir
+# risk -> {varlik sayisi: (12 ayda ortalama getiri %, zararla biten deneme %, en kotu 12 ay: kayip %)}; Mart 2010 - Aralik 2025 arasi her ay basi kurulan 190 sepet, "yalniz AL" kuraliyla; sepet_gecmis.py ile hesaplanir
 DENGELI_GECMIS = {
-    "Çok Düşük": {2: (3.1, 7, 12), 3: (5.0, 8, 12), 4: (4.8, 8, 13), 5: (5.1, 12, 16), 6: (5.0, 12, 16), 7: (5.0, 12, 19), 8: (5.0, 12, 19), 9: (5.0, 12, 18)},
-    "Düşük": {2: (5.5, 14, 12), 3: (7.5, 15, 8), 4: (7.1, 14, 9), 5: (7.3, 17, 11), 6: (7.1, 17, 13), 7: (7.1, 17, 12), 8: (7.0, 17, 12), 9: (7.1, 18, 11)},
-    "Orta": {2: (8.0, 21, 12), 3: (9.9, 21, 8), 4: (9.4, 21, 8), 5: (9.5, 22, 9), 6: (9.2, 23, 11), 7: (9.2, 22, 11), 8: (9.0, 23, 10), 9: (9.1, 23, 10)},
-    "Yüksek": {2: (9.8, 26, 12), 3: (11.2, 26, 9), 4: (10.6, 26, 10), 5: (10.6, 26, 10), 6: (10.2, 27, 10), 7: (10.2, 27, 10), 8: (10.0, 27, 11), 9: (10.2, 27, 11)},
-    "Çok Yüksek": {2: (12.5, 31, 10), 3: (11.8, 30, 11), 4: (11.3, 31, 12), 5: (11.0, 31, 12), 6: (11.2, 32, 14)},
+    "Çok Düşük": {2: (2.6, 22, 11), 3: (4.4, 18, 6), 4: (4.4, 17, 7), 5: (4.4, 18, 7), 6: (4.4, 18, 7), 7: (4.4, 18, 7), 8: (4.4, 18, 7), 9: (4.4, 18, 7)},
+    "Düşük": {2: (4.4, 21, 10), 3: (6.2, 15, 6), 4: (6.2, 15, 6), 5: (6.1, 15, 6), 6: (6.1, 16, 6), 7: (6.1, 15, 6), 8: (6.1, 15, 6), 9: (6.1, 15, 6)},
+    "Orta": {2: (6.3, 19, 10), 3: (8.1, 15, 8), 4: (8.0, 15, 7), 5: (7.9, 16, 7), 6: (7.8, 15, 7), 7: (7.8, 16, 7), 8: (7.8, 15, 7), 9: (7.8, 15, 7)},
+    "Yüksek": {2: (7.7, 19, 11), 3: (9.0, 16, 9), 4: (8.9, 18, 9), 5: (8.8, 18, 9), 6: (8.7, 17, 9), 7: (8.6, 18, 9), 8: (8.6, 17, 9), 9: (8.6, 17, 9)},
+    "Çok Yüksek": {2: (10.1, 18, 10), 3: (9.7, 18, 11), 4: (9.5, 18, 11), 5: (9.5, 20, 11), 6: (9.5, 19, 12)},
 }
 SABIT = (DENGELI, ENDEKS)                # varlik puanlamayan, fonu sabit yontemler
 STRATEJILER = SABIT + SIM_YONTEMLER      # menudeki sira; simulasyon sayfasinda endeks zaten kiyas cizgisidir
@@ -616,7 +616,7 @@ def _optimize_optima_skor(d_evren, butce, max_assets, en_yeni_gun) -> dict:
 
 
 def _optimize_endeks(d_evren, butce, en_yeni_gun) -> dict:
-    """Dunya Endeksi: butcenin tamami MSCI World ETF'ine, TAM ADET. Sinyal, skor, risk profili ve varlik sayisi kullanilmaz (calismada al-tut olarak sinandi; satis kurali yok).
+    """Dunya Endeksi: butcenin tamami MSCI World ETF'ine, TAM ADET. Skor, risk profili ve varlik sayisi kullanilmaz. Fonun sinyali AL degilse oneri bos, sinyal 'bekleyen_sinyal' alaninda (calismada sinyalsiz al-tut olarak sinandi; satis kurali yok).
     Fon evrende yoksa ya da fiyati MAX_VERI_YASI_GUN'den eskiyse bos doner; butce bir adede yetmiyorsa 'asgari' alaninda bir adedin fiyati yazar."""
     sonuc = {"secilenler": [], "yer_sayilari": {}, "havuz_sayilari": {}, "elenen": [], "karsilanamayan": [], "nakit_yedek": 0,
              "kalan_butce": float(butce or 0), "uyarilar": [], "strateji": ENDEKS, "trend_elenen": {}, "sat_elenen": {}, "asgari": None}
@@ -628,6 +628,9 @@ def _optimize_endeks(d_evren, butce, en_yeni_gun) -> dict:
     if d.empty:
         return sonuc
     r = d.iloc[0]
+    if r.get("sinyal") != "AL":                  # oneri = bugun alinacaklar: AL disindaki varlik onerilmez (Bahri 2.01.2027)
+        sonuc["bekleyen_sinyal"] = r.get("sinyal")
+        return sonuc
     rows = _tutardan_satirlar([(r["Kategori"], r, 1.0)], butce)
     if not rows:
         sonuc["asgari"] = float(r["Son_Fiyat"])
@@ -655,62 +658,97 @@ def dengeli_paylar(risk, kodlar) -> dict:
     return {k: var[grup[k]] * DENGELI_FON[k][2] / top[grup[k]] for k in kodlar}
 
 
+def _dengeli_hedef(risk, kodlar, gruplar) -> tuple:
+    """({kod: hedef pay}, bekleyen pay). gruplar: sepette yer almasi gereken gruplar; icinde AL veren fonu olmayan grubun payi 'bekleyen'dir (para piyasasi fonuna ya da nakde gider).
+    Varlik sayisi yuzunden hic yer almayan grubun payi dengeli_paylar'daki gibi savunmaya, savunma yoksa kalanlara gecer."""
+    temsil = {g: next(k for k, v in DENGELI_FON.items() if v[1] == g) for g in gruplar}
+    tam = {DENGELI_FON[k][1]: w for k, w in dengeli_paylar(risk, list(temsil.values())).items()}
+    w, bekleyen = {}, 0.0
+    for g, pay in tam.items():
+        uye = [k for k in kodlar if DENGELI_FON[k][1] == g]
+        if not uye:
+            bekleyen += pay
+            continue
+        top = sum(DENGELI_FON[k][2] for k in uye)
+        w.update({k: pay * DENGELI_FON[k][2] / top for k in uye})
+    return w, bekleyen
+
+
 def _optimize_dengeli(d_evren, butce, risk, max_assets, en_yeni_gun) -> dict:
-    """Dengeli Sepet: risk basamaginin grup paylariyla en cok max_assets farkli fon, TAM ADET. Fonlar DENGELI_FON sirasiyla eklenir; eklenince herhangi bir fonun payi YARIM adedin altina
-    dusuyorsa o fon atlanir ('alinamayan') ve siradaki denenir, boylece kucuk butcede hedef paylar bozulmaz. Adet: payin alti tam adet, sonra kalan parayla once hic alinmamis, sonra payinin
-    yarim adetten cok gerisindeki fonlardan birer adet. Satirdaki 'agirlik' HEDEF paydir; 'grup' hedef grup paylari; 'sapma' hisse ve altin payinin risk basamagindaki hedeften en buyuk farki (ekran %10'un ustunde uyarir); 'en_cok' bu riskte kullanilabilen fon sayisi. Fiyati olmayan/eski fon atlanir;
-    cekirdek fon (EUNL) yoksa oneri bos; butce cekirdek fonun bir adedine yetmiyorsa 'asgari'."""
+    """Dengeli Sepet: risk basamaginin grup paylariyla (hisse / altin / savunma) en cok max_assets farkli fon, TAM ADET. Oneri "bugun alinacaklar"dir: yalniz sinyali AL olan fonlar girer
+    (Bahri 2.01.2027). Grubunda AL veren fon yoksa grubun payi para piyasasi fonunda (XEON), o da AL degilse nakitte bekler ve 'bekleyen' alaninda bildirilir: {grup: [(kod, sinyal), ...]}.
+    Fonlar DENGELI_FON sirasiyla eklenir; eklenince bir fonun payi YARIM adedin altina dusuyorsa atlanir ('alinamayan'), siradaki denenir. Adet: payin alti tam adet, sonra kalan parayla
+    once hic alinmamis, sonra payinin yarim adetten cok gerisindeki fonlardan birer adet. Satirdaki 'agirlik' HEDEF paydir (bekleyen pay dahil); 'grup' bekleme olmasaydi hedef grup paylari;
+    'nakit_bekleyen' nakitte duran bekleyen pay; 'en_cok' bu riskteki fon sayisi; 'sapma' AL veren gruplarin gercek payinin hedeften en buyuk farki. Hicbir fona yetmiyorsa 'asgari'."""
     b, adaylar = float(butce or 0), dengeli_adaylar(risk)
     sonuc = {"secilenler": [], "yer_sayilari": {}, "havuz_sayilari": {}, "elenen": [], "karsilanamayan": [], "nakit_yedek": 0, "kalan_butce": b, "uyarilar": [],
-             "strateji": DENGELI, "trend_elenen": {}, "sat_elenen": {}, "asgari": None, "alinamayan": [], "grup": {}, "en_cok": len(adaylar), "sapma": 0.0}
+             "strateji": DENGELI, "trend_elenen": {}, "sat_elenen": {}, "asgari": None, "alinamayan": [], "grup": {}, "en_cok": len(adaylar), "sapma": 0.0,
+             "bekleyen": {}, "nakit_bekleyen": 0.0, "al_var": False}
     if b <= 0 or d_evren is None or d_evren.empty or "isin" not in d_evren.columns:
         return sonuc
     d = d_evren[d_evren["isin"].isin([v[0] for v in DENGELI_FON.values()]) & (d_evren["Son_Fiyat"].map(_sayi).fillna(0) > 0)]
     if "fiyat_tarihi" in d.columns and en_yeni_gun is not None:
         d = d[d["fiyat_tarihi"].notna() & ((pd.to_datetime(en_yeni_gun) - pd.to_datetime(d["fiyat_tarihi"])).dt.days <= MAX_VERI_YASI_GUN)]
-    satir = {r["isin"]: r for _, r in d.iterrows()}
-    satir = {k: satir[DENGELI_FON[k][0]] for k in adaylar if DENGELI_FON[k][0] in satir}
+    isinden = {r["isin"]: r for _, r in d.iterrows()}
+    satir = {k: isinden[v[0]] for k, v in DENGELI_FON.items() if v[0] in isinden}
+    if not satir:
+        return sonuc
     fiyat = {k: float(r["Son_Fiyat"]) for k, r in satir.items()}
-    cekirdek = adaylar[0]
-    if cekirdek not in satir:
-        return sonuc
-    if fiyat[cekirdek] > b:
-        sonuc["asgari"] = fiyat[cekirdek]
-        return sonuc
-    sec = [cekirdek]
-    for k in (k for k in adaylar[1:] if k in satir):
-        if len(sec) >= max_assets:
+    al = {k for k, r in satir.items() if r.get("sinyal") == "AL"}
+    park = "XEON" if "XEON" in al else None                                    # bekleyen payin duracagi fon; yoksa nakit
+    gruplar = list(dict.fromkeys(DENGELI_FON[k][1] for k in [k for k in adaylar if k in satir][:max_assets]))      # sepette yeri olan gruplar (giris sirasiyla)
+    for g in gruplar:
+        uye = [k for k in adaylar if k in satir and DENGELI_FON[k][1] == g]
+        if not any(k in al for k in uye):
+            sonuc["bekleyen"][g] = [(k, satir[k].get("sinyal")) for k in uye]
+    sonuc["al_var"] = any(k in al and DENGELI_FON[k][1] in gruplar for k in adaylar)
+
+    def hedef(kodlar):
+        w, bekleyen = _dengeli_hedef(risk, kodlar, gruplar)
+        gercek_bekleyen = sum(pay for g, pay in _grup_paylari.items() if g in sonuc["bekleyen"])
+        if park and gercek_bekleyen > 0:
+            w[park] = w.get(park, 0) + gercek_bekleyen
+            bekleyen -= gercek_bekleyen
+        return w, bekleyen
+    _grup_paylari = {DENGELI_FON[k][1]: w for k, w in dengeli_paylar(risk, [next(k for k, v in DENGELI_FON.items() if v[1] == g) for g in gruplar]).items()}
+    sonuc["grup"] = _grup_paylari
+    yer = max_assets - (1 if park and sonuc["bekleyen"] and "XEON" not in adaylar else 0)      # bekleyen pay icin eklenecek para piyasasi fonu da bir yer tutar
+    sec = []
+    for k in (k for k in adaylar if k in al and DENGELI_FON[k][1] in gruplar):
+        if len(sec) >= yer:
             break
-        w = dengeli_paylar(risk, sec + [k])
-        if all(w[x] * b >= fiyat[x] / 2 for x in w):
+        w, _ = hedef(sec + [k])
+        if all(w[x] * b >= fiyat[x] / 2 for x in sec + [k]):
             sec.append(k)
         else:
             sonuc["alinamayan"].append(k)
-    w = dengeli_paylar(risk, sec)
-    adet = {k: int(w[k] * b / fiyat[k] + 1e-9) for k in sec}
-    kalan = b - sum(adet[k] * fiyat[k] for k in sec)
+    w, _ = hedef(sec)
+    w = {k: w[k] for k in DENGELI_FON if w.get(k, 0) > 0}
+    adet = {k: int(w[k] * b / fiyat[k] + 1e-9) for k in w}
+    kalan = b - sum(adet[k] * fiyat[k] for k in w)
     while True:
-        acik = {k: w[k] * b / fiyat[k] - adet[k] for k in sec}
-        aday = [k for k in sec if fiyat[k] <= kalan + 1e-9 and (adet[k] == 0 or acik[k] > .5)]
+        acik = {k: w[k] * b / fiyat[k] - adet[k] for k in w}
+        aday = [k for k in w if fiyat[k] <= kalan + 1e-9 and acik[k] >= .5]
         if not aday:
             break
         k = min(aday, key=lambda x: (adet[x] > 0, -acik[x]))
         adet[k] += 1
         kalan -= fiyat[k]
-    for k in sec:
+    gercek = {}
+    for k in w:
         if adet[k] <= 0:
-            sonuc["alinamayan"].append(k)
+            if k not in sonuc["alinamayan"]:
+                sonuc["alinamayan"].append(k)
             continue
         x = _tutardan_satirlar([(satir[k]["Kategori"], satir[k], 1.0)], adet[k] * fiyat[k] * 1.000001)[0]
         x.update(agirlik=float(w[k]), fon=k)
         sonuc["secilenler"].append(x)
-    hedef, gercek = {}, {}
-    for k in sec:
-        g = DENGELI_FON[k][1]
-        hedef[g] = hedef.get(g, 0) + w[k]
-        gercek[g] = gercek.get(g, 0) + adet[k] * fiyat[k] / b
-    sonuc["grup"] = hedef
-    sonuc["sapma"] = max([abs(gercek.get(g, 0) - w_) for g, w_ in {**{"h": 0, "a": 0}, **DENGELI_PAY[risk]}.items() if g != "s" and (g in hedef or len(sec) < max_assets)], default=0.0)      # nakit savunma sayilir
+        gercek[DENGELI_FON[k][1]] = gercek.get(DENGELI_FON[k][1], 0) + x["gercek"] / b
+    if not park:
+        sonuc["nakit_bekleyen"] = float(sum(_grup_paylari[g] for g in sonuc["bekleyen"]))
+    sonuc["sapma"] = max([abs(gercek.get(g, 0) - pay) for g, pay in _grup_paylari.items() if g != "s" and g not in sonuc["bekleyen"]], default=0.0)      # nakit savunma sayilir
+    if not sonuc["secilenler"] and sonuc["al_var"]:
+        sonuc["asgari"] = min(fiyat[k] for k in adaylar if k in al and DENGELI_FON[k][1] in gruplar)
     sonuc["kalan_butce"] = round(b - sum(r["gercek"] for r in sonuc["secilenler"]), 2)
     return sonuc
 

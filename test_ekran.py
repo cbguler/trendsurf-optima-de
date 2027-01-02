@@ -65,7 +65,10 @@ for dil in ("tr", "de", "en"):
             at.sidebar.radio[0].set_value(sayfa).run()
         ok(not at.exception and len(at.title) == 1, f"sayfa {dil}/{sayfa} hatasiz acilir")
 
-# butce bolumu: Ana Sayfa'da onerilen dagilim tablosu, her dilde
+# butce bolumu: Ana Sayfa'da onerilen dagilim tablosu, her dilde. Sepet fonlarinin sinyali sabitlenir: altin SAT, para piyasasi ve digerleri AL
+import psycopg2
+with psycopg2.connect(DSN) as _c, _c.cursor() as _k0:
+    _k0.execute("update scores set sinyal = case when instrument_id = 42 then 'SAT' else 'AL' end where instrument_id between 36 and 42")
 for dil in ("tr", "de", "en"):
     at = AppTest.from_file("app.py", default_timeout=60)
     at.session_state["dil"] = dil
@@ -73,12 +76,13 @@ for dil in ("tr", "de", "en"):
     _kay = lambda: [x.disabled for x in list(at.slider) + list(at.select_slider) if x.key in ("bud_max_v", "bud_risk_v")]
     _dy = I.t("ycol_dengeli_sepet", dil)
     _dt = at.dataframe[0].value
-    ok(not at.exception and len(_dt) == 5 and _dt[I.t("col_name", dil)].nunique() == 5 and I.t("den_4GLD", dil) in list(_dt[I.t("col_name", dil)]) and _kay() == [False, False], f"acilis {dil}: Dengeli Sepet, bes farkli varlik, iki kaydirici da acik")
-    ok(any(I.t("bud_note_dengeli_sepet", dil) == c.value for c in at.caption) and any(I.sayi(9.5, 1, dil) in x.value and "22" in x.value for x in at.info), f"Dengeli Sepet {dil}: aciklama ve secili ayarin gecmisi yazar")
+    ok(not at.exception and len(_dt) == 5 and _dt[I.t("col_name", dil)].nunique() == 5 and set(_dt[I.t("col_signal", dil)]) == {I.t("sig_AL", dil)} and I.t("den_4GLD", dil) not in list(_dt[I.t("col_name", dil)]) and _kay() == [False, False], f"acilis {dil}: Dengeli Sepet, bes farkli varlik, hepsi AL sinyalli, iki kaydirici da acik")
+    ok(any(I.t("den_4GLD", dil) in x.value and I.t("sig_SAT", dil) in x.value for x in at.warning), f"Dengeli Sepet {dil}: SAT veren altin tabloda degil, bekleyen olarak yazar")
+    ok(any(I.t("bud_note_dengeli_sepet", dil) == c.value for c in at.caption) and any(I.sayi(7.9, 1, dil) in x.value and "16" in x.value for x in at.info), f"Dengeli Sepet {dil}: aciklama ve secili ayarin gecmisi yazar")
     at.slider(key="bud_max_v").set_value(3).run()
-    ok(not at.exception and list(at.dataframe[0].value[_dy]) == [I.sayi(x, 1, dil) for x in (60.0, 20.0, 20.0)], f"Dengeli Sepet {dil}: varlik sayisi 3 -> uc satir, 60/20/20")
+    ok(not at.exception and list(at.dataframe[0].value[_dy]) == [I.sayi(x, 1, dil) for x in (51.4, 40.0, 8.6)], f"Dengeli Sepet {dil}: varlik sayisi 3 -> uc satir; altinin payi para piyasasinda (51,4/40/8,6)")
     at.select_slider(key="bud_risk_v").set_value("Yüksek").run()
-    ok(not at.exception and list(at.dataframe[0].value[_dy]) == [I.sayi(x, 1, dil) for x in (75.0, 10.0, 15.0)], f"Dengeli Sepet {dil}: Yuksek riskte paylar degisir (75/10/15)")
+    ok(not at.exception and list(at.dataframe[0].value[_dy]) == [I.sayi(x, 1, dil) for x in (64.3, 25.0, 10.7)], f"Dengeli Sepet {dil}: Yuksek riskte paylar degisir")
     at.select_slider(key="bud_risk_v").set_value("Orta").run()
     at.slider(key="bud_max_v").set_value(5).run()
     at.radio(key="strateji_v").set_value("dunya_endeksi").run()

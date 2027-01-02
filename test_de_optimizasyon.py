@@ -4,6 +4,7 @@ import importlib.util
 import os
 import sys
 
+import numpy as np
 import pandas as pd
 
 import de_optimizasyon as O
@@ -178,35 +179,59 @@ ok(set(_AU.STRATEJILER) == set(O.STRATEJILER) and O.ENDEKS_ISIN == _SVR.ISIN_MSC
 # Dunya Endeksi: tek fon, tam adet; sinyal/skor/risk/varlik sayisi etkilemez
 _eg = dt.date(2026, 12, 30)
 _ed = pd.DataFrame({"instrument_id": [1, 2], "isin": [O.ENDEKS_ISIN, "XX"], "Ticker": ["EUNL", "ZZZ"], "Ad": ["MSCI World", "Diger"], "Kategori": ["ETF", "ETF"], "Son_Fiyat": [133.38, 10.0], "fiyat_tarihi": [_eg, _eg],
-                    "Skor": [10.0, 99.0], "RSI": [50.0, 50.0], "Ret1M": [-5.0, 9.0], "Ret3M": [-9.0, 30.0], "sinyal": ["SAT", "AL"]})
+                    "Skor": [10.0, 99.0], "RSI": [50.0, 50.0], "Ret1M": [-5.0, 9.0], "Ret3M": [-9.0, 30.0], "sinyal": ["AL", "AL"]})
 _e = O.optimize(_ed, 500.0, O.RISK_AGIRLIK["Orta"], 5, dt.date(2026, 12, 31), O.ENDEKS)
-ok([(r["ticker"], r["miktar"], r["gercek"], r["agirlik"]) for r in _e["secilenler"]] == [("EUNL", 3, 400.14, 1.0)] and _e["kalan_butce"] == 99.86, "500 EUR: 3 adet, kalan nakit; SAT sinyali ve dusuk skor secimi etkilemez")
+ok([(r["ticker"], r["miktar"], r["gercek"], r["agirlik"]) for r in _e["secilenler"]] == [("EUNL", 3, 400.14, 1.0)] and _e["kalan_butce"] == 99.86, "500 EUR: 3 adet, kalan nakit; dusuk skor secimi etkilemez")
 _e2 = O.optimize(_ed, 500.0, O.RISK_AGIRLIK["Çok Düşük"], 30, dt.date(2026, 12, 31), O.ENDEKS)
 ok(_e2["secilenler"] == _e["secilenler"], "risk profili ve varlik sayisi sonucu degistirmez")
 _e = O.optimize(_ed, 100.0, O.RISK_AGIRLIK["Orta"], 5, dt.date(2026, 12, 31), O.ENDEKS)
 ok(_e["secilenler"] == [] and _e["asgari"] == 133.38, "butce bir adede yetmezse bos ve asgari tutar")
 ok(O.optimize(_ed, 500.0, O.RISK_AGIRLIK["Orta"], 5, dt.date(2027, 1, 20), O.ENDEKS)["secilenler"] == [] and O.optimize(_ed.iloc[1:], 500.0, O.RISK_AGIRLIK["Orta"], 5, _eg, O.ENDEKS)["secilenler"] == [], "eski fiyat ya da fon yoksa oneri yok")
 ok(O.yontem_haritasi(_ed, 500.0, 5, _eg, O.ENDEKS, O.RISK_AGIRLIK["Orta"]) == {}, "varlik sayfalari: endekste ozel sutun yok, Trend-Risk kullanilir")
-# Dengeli Sepet: farkli varlik turleri; iki kaydirici da calisir
+# Dengeli Sepet: farkli varlik turleri, yalniz AL sinyalliler
 ok(O.VARSAYILAN_BUTCE == 1000 and O.VARSAYILAN_STRATEJI == O.DENGELI and set(O.DENGELI_PAY) == set(O.DENGELI_GECMIS) == set(O.RISK_AGIRLIK) and all(abs(sum(w.values()) - 1) < 1e-9 for w in O.DENGELI_PAY.values()), "dengeli: varsayilan strateji; her risk basamaginin payi (toplam 1) ve gecmisi var")
 ok([O.DENGELI_PAY[r]["h"] for r in O.RISK_AGIRLIK] == [.2, .4, .6, .75, .9] and all(list(O.DENGELI_GECMIS[r]) == list(range(2, len(O.dengeli_adaylar(r)) + 1)) for r in O.RISK_AGIRLIK), "dengeli: risk arttikca hisse payi artar; her varlik sayisinin gecmisi var")
-ok(all(abs(sum(O.dengeli_paylar(r, L[:k]).values()) - 1) < 1e-9 for r in O.RISK_AGIRLIK for L in [O.dengeli_adaylar(r)] for k in range(1, len(L) + 1)), "dengeli: her durumda hedef paylar toplami 1")
-ok({k: round(v, 3) for k, v in O.dengeli_paylar("Orta", ["EUNL", "XEON"]).items()} == {"EUNL": .6, "XEON": .4}, "dengeli 2 varlik: olmayan altinin payi para piyasasina gecer, hisse payi artmaz")
 _df_ = {"EUNL": (133.38, "ETF"), "XEON": (151.32, "Nakit"), "4GLD": (106.99, "ETC"), "EUNM": (52.66, "ETF"), "EUN5": (117.71, "Tahvil"), "IQQ6": (23.6, "ETF"), "EUNH": (106.35, "Tahvil"), "EXSA": (65.55, "ETF"), "IUS3": (102.86, "ETF")}
-_dd = pd.DataFrame([{"instrument_id": i, "isin": O.DENGELI_FON[k][0], "Ticker": k, "Ad": k, "Kategori": c, "Son_Fiyat": f, "fiyat_tarihi": _eg, "sinyal": "SAT", "Skor": 5.0} for i, (k, (f, c)) in enumerate(_df_.items())]
-                   + [{"instrument_id": 99, "isin": "XX", "Ticker": "ZZZ", "Ad": "Diger", "Kategori": "ETF", "Son_Fiyat": 1.0, "fiyat_tarihi": _eg, "sinyal": "AL", "Skor": 99.0}])
+
+
+def _dveri(**sin):
+    return pd.DataFrame([{"instrument_id": i, "isin": O.DENGELI_FON[k][0], "Ticker": k, "Ad": k, "Kategori": c, "Son_Fiyat": f, "fiyat_tarihi": _eg, "sinyal": sin.get("G" if k == "4GLD" else k, "AL"), "Skor": 5.0} for i, (k, (f, c)) in enumerate(_df_.items())]
+                        + [{"instrument_id": 99, "isin": "XX", "Ticker": "ZZZ", "Ad": "Diger", "Kategori": "ETF", "Son_Fiyat": 1.0, "fiyat_tarihi": _eg, "sinyal": "AL", "Skor": 99.0}])
+
+
+_dd = _dveri()
+_bugun = _dveri(G="SAT", EUNM="TUT_IZLE")                                   # 30.12.2026 gercek sinyalleri
 _dop = lambda b, r, k=5, d=_dd, g=_eg: O.optimize(d, float(b), O.RISK_AGIRLIK[r], k, g, O.DENGELI)
 _say = lambda s: len(s["secilenler"])
-ok([(r["ticker"], r["miktar"]) for r in _dop(1000, "Orta")["secilenler"]] == [("EUNL", 3), ("XEON", 1), ("4GLD", 2), ("EUNM", 2), ("EUN5", 1)], "dengeli 1000 EUR, Orta, 5 varlik: bes farkli fon; SAT sinyali ve skor etkilemez")
+_ad = lambda s: [(r["ticker"], r["miktar"]) for r in s["secilenler"]]
+ok(_ad(_dop(1000, "Orta")) == [("EUNL", 3), ("XEON", 1), ("4GLD", 2), ("EUNM", 2), ("EUN5", 1)] and _dop(1000, "Orta")["bekleyen"] == {}, "dengeli: hepsi AL iken 1000 EUR, Orta, 5 varlik")
+_b = _dop(1000, "Orta", 5, _bugun)
+ok(sorted(_ad(_b)) == [("EUN5", 1), ("EUNH", 1), ("EUNL", 4), ("IQQ6", 3), ("XEON", 1)] and _b["bekleyen"] == {"a": [("4GLD", "SAT")]} and _b["nakit_bekleyen"] == 0, "dengeli: SAT veren altin ve TUT veren EUNM girmez, yerlerine AL verenler; altin bekleyen olarak bildirilir")
+ok(abs({r["ticker"]: r["agirlik"] for r in _b["secilenler"]}["XEON"] - (.2 + .2 / 3)) < 1e-9 and abs(sum(r["agirlik"] for r in _b["secilenler"]) - 1) < 1e-9, "dengeli: bekleyen pay para piyasasina eklenir, hisse payi buyumez")
+_sin = ("AL", "SAT", "TUT_IZLE", None)
+_rs = np.random.default_rng(7)
+_ok = True
+for _ in range(400):
+    _v = _dveri(**{k: _sin[_rs.integers(0, 4)] for k in ("EUNL", "XEON", "G", "EUNM", "EUN5", "IQQ6", "EUNH", "EXSA", "IUS3")})
+    _r, _k, _b2 = list(O.RISK_AGIRLIK)[_rs.integers(0, 5)], int(_rs.integers(2, 12)), float(_rs.choice([150, 500, 1000, 5000, 50000]))
+    _s = _dop(_b2, _r, _k, _v)
+    _t = sum(r["gercek"] for r in _s["secilenler"])
+    _ok &= all(r["sinyal"] == "AL" for r in _s["secilenler"]) and _say(_s) <= _k and _t <= _b2 + .005 and abs(_s["kalan_butce"] + _t - _b2) < .011 and sum(r["agirlik"] for r in _s["secilenler"]) <= 1 + 1e-9
+    _h = sum(r["gercek"] for r in _s["secilenler"] if O.DENGELI_FON[r["fon"]][1] == "h") / _b2
+    _ok &= _b2 < 50000 or _h <= O.DENGELI_PAY[_r]["h"] + .01 or _k == 2
+ok(_ok, "dengeli: rastgele 400 sinyal/risk/sayi/butce durumunda oneride AL disinda varlik yok; sayi ve butce asilmaz; bekleme yuzunden hisse payi artmaz")
+_x = _dop(1000, "Orta", 5, _dveri(G="SAT", XEON="TUT_IZLE"))
+ok(abs(_x["nakit_bekleyen"] - .2) < 1e-9 and "XEON" not in [t for t, _ in _ad(_x)], "dengeli: para piyasasi fonu da AL degilse bekleyen pay nakitte durur")
+_y = _dop(1000, "Orta", 5, _dveri(**{k: "SAT" for k in ("EUNL", "XEON", "G", "EUNM", "EUN5", "IQQ6", "EUNH", "EXSA", "IUS3")}))
+ok(_say(_y) == 0 and not _y["al_var"] and _y["asgari"] is None and _y["kalan_butce"] == 1000, "dengeli: hicbir fon AL degilse oneri yok")
 ok([_say(_dop(5000, "Orta", k)) for k in range(2, 10)] == list(range(2, 10)) and _say(_dop(5000, "Orta", 30)) == 9, "dengeli: varlik sayisi kaydiricisi 2'den 9'a kadar birebir uygulanir")
-ok(all(_say(_dop(1000, r)) == 5 and _dop(1000, r)["sapma"] <= .10 for r in O.RISK_AGIRLIK), "dengeli 1000 EUR, 5 varlik: her risk basamaginda bes varlik, paylar hedefe yakin")
-ok(_dop(5000, "Çok Yüksek", 30)["en_cok"] == 6 == _say(_dop(5000, "Çok Yüksek", 30)), "dengeli en yuksek risk: savunma yok, en cok 6 varlik; tek varliga dusmez")
-ok(all(sum(r["gercek"] for r in s["secilenler"]) <= b + .005 and abs(s["kalan_butce"] + sum(r["gercek"] for r in s["secilenler"]) - b) < .011 and len({r["ticker"] for r in s["secilenler"]}) == _say(s) <= k
-       for b in (150, 300, 500, 777, 1000, 2500, 50000) for r_ in O.RISK_AGIRLIK for k in (2, 3, 5, 9, 30) for s in [_dop(b, r_, k)]), "dengeli: butce ve istenen sayi asilmaz, kalan tutar dogru (175 durum)")
-ok(all(abs(r["gercek"] / 50000 - r["agirlik"]) < .004 for r_ in O.RISK_AGIRLIK for r in _dop(50000, r_, 9)["secilenler"]), "dengeli: buyuk butcede gercek paylar hedefe esit")
+ok({r["ticker"]: round(r["agirlik"], 3) for r in _dop(5000, "Orta", 2)["secilenler"]} == {"EUNL": .6, "XEON": .4}, "dengeli 2 varlik: yer almayan altinin payi para piyasasina gecer")
 ok(_dop(300, "Çok Düşük")["sapma"] > .10 and _dop(50000, "Çok Düşük")["sapma"] < .01, "dengeli: kucuk butcede risk payindan sapma bildirilir")
-ok(_say(_dop(100, "Orta")) == 0 and _dop(100, "Orta")["asgari"] == 133.38, "dengeli: butce cekirdek fona yetmiyorsa fiyati bildirilir")
-ok(_say(_dop(1000, "Orta", 5, _dd.iloc[1:])) == 0 and _say(_dop(1000, "Orta", 5, _dd, dt.date(2027, 1, 20))) == 0 and [r["ticker"] for r in _dop(5000, "Orta", 3, _dd[_dd.Ticker != "XEON"])["secilenler"]] == ["EUNL", "4GLD", "EUNM"], "dengeli: cekirdek fon yoksa/eskiyse oneri yok; baska fon eksikse siradaki alinir")
+ok(_say(_dop(20, "Orta")) == 0 and _dop(20, "Orta")["asgari"] == 23.6, "dengeli: butce hicbir fona yetmiyorsa en ucuz AL fonunun fiyati bildirilir")
+ok(_say(_dop(1000, "Orta", 5, _dd, dt.date(2027, 1, 20))) == 0, "dengeli: fiyatlar eskiyse oneri yok")
+_es = _ed.copy(); _es["sinyal"] = "SAT"
+_e2 = O.optimize(_es, 1000.0, O.RISK_AGIRLIK["Orta"], 5, _eg, O.ENDEKS)
+ok(_e2["secilenler"] == [] and _e2["bekleyen_sinyal"] == "SAT", "Dunya Endeksi: fonun sinyali AL degilse oneri yok")
 ok(O.yontem_haritasi(_dd, 1000.0, 5, _eg, O.DENGELI, O.RISK_AGIRLIK["Orta"]) == {}, "varlik sayfalari: dengeli sepette ozel sutun yok")
 ok(O.optimize(dsk, 10000.0, agirl, 10, GUN)["strateji"] == "trend_risk", "motor varsayilani (strateji verilmezse) eski davranis: trend_risk")
 _rng = _np.random.default_rng(7)
