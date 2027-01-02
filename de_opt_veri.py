@@ -3,7 +3,7 @@
 import pandas as pd
 
 EVREN_SQL = """
-select i.instrument_id, i.mnemonic, i.name, i.instrument_type, i.product_group_desc, i.currency,
+select i.instrument_id, i.isin, i.mnemonic, i.name, i.instrument_type, i.product_group_desc, i.currency,
        px.d as fiyat_tarihi, px.close as son_fiyat,
        c.ort_ciro,
        s.skor, s.sinyal, s.bayat, s.rsi, s.ret1m, s.ret3m, s.vol, s.ma20_oran, s.sma60_alti, s.veri_sinirli, s.gecmis_gun,

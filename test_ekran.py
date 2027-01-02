@@ -71,9 +71,13 @@ for dil in ("tr", "de", "en"):
     at.session_state["dil"] = dil
     at.run()
     vt = [d.value for d in at.dataframe]
+    ok(not at.exception and len(vt[0]) == 1 and list(vt[0][I.t("ycol_dunya_endeksi", dil)]) == [I.sayi(100.0, 1, dil)] and any(I.t("bud_note_dunya_endeksi", dil) == c.value for c in at.caption)
+       and any(I.t("strat_idx_no_risk", dil) == c.value for c in at.caption) and not any("**5**" in c.value for c in at.caption), f"butce varsayilan {dil}: Dunya Endeksi, tek satir, pay 100, aciklama ve not")
+    at.radio(key="strateji_v").set_value("maks_sharpe").run()
+    vt = [d.value for d in at.dataframe]
     vtab = vt[0] if vt else None
     agir_et = I.t("ycol_maks_sharpe", dil)          # Sinyal'in solundaki sutun: secili yontemin agirligi
-    ok(not at.exception and vtab is not None and len(vtab) > 0 and agir_et in vtab.columns and len(vtab) <= 5, f"butce varsayilan (Maksimum Sharpe) {dil}: tablo ve agirlik sutunu")
+    ok(not at.exception and vtab is not None and len(vtab) > 0 and agir_et in vtab.columns and len(vtab) <= 5, f"butce Maksimum Sharpe {dil}: tablo ve agirlik sutunu")
     if vtab is not None and agir_et in vtab.columns:
         _w = vtab[agir_et].map(lambda v: float(str(v).replace(",", ".") if dil != "en" else str(v)))
         ok(float(_w.sum()) <= 100.01 and float(_w.max()) <= 40.01, f"butce varsayilan {dil}: agirliklar toplami <= 100 ve tek varlik <= %40 ({_w.sum():.1f} / {_w.max():.1f})")
@@ -217,7 +221,7 @@ for dil in ("tr", "de", "en"):
     at.session_state["dil"] = dil
     at.run()
     rad = [r for r in at.sidebar.radio if r.key == "strateji_v"]
-    ok(len(rad) == 1 and len(rad[0].options) == 8 and rad[0].value == "maks_sharpe", f"strateji radyosu {dil}: 8 secenek, varsayilan Maksimum Sharpe")
+    ok(len(rad) == 1 and len(rad[0].options) == 9 and rad[0].value == "dunya_endeksi", f"strateji radyosu {dil}: 9 secenek, varsayilan Dunya Endeksi")
     sonuc = {}
     for k in ("trend_risk", "kuresel", "kategori_guvenceli", "maks_sharpe", "risk_paritesi", "min_varyans", "esit_agirlik", "optima_skor"):
         rad[0].set_value(k).run()
@@ -734,7 +738,7 @@ ok(not at2.exception and at2.session_state["dil"] == "de", "giris: kayitli dil t
 at2.sidebar.radio[0].set_value("home").run()
 ok(not at2.exception and at2.radio(key="strateji_v").value == "kuresel", "giris: kayitli varsayilan strateji ana sayfada secili")
 # kayitli tercihi olmayan kullanici (veritabaninda eski varsayilan 'trend_risk') urun varsayilanini, tercih kaydedenler kendi stratejisini gorur
-for _kayit, _beklenen in ((False, "maks_sharpe"), (True, "trend_risk")):
+for _kayit, _beklenen in ((False, "dunya_endeksi"), (True, "trend_risk")):
     _at = AppTest.from_file("app.py", default_timeout=60)
     _at.session_state["kullanici"] = dict(_TEST_KUL, strategy="trend_risk", ayar={"tercih_kayitli": True} if _kayit else {})
     _at.run()
@@ -760,11 +764,11 @@ for _sy in ("stocks", "funds", "metals", "crypto", "fx", "dividends"):
     ok(not at.exception and I.t("ycol_risk_paritesi", "tr") in _c and I.t("bud_col_trs", "tr") not in _c and not any(r.key == "strateji_v" for r in at.sidebar.radio), f"yontem {_sy}: Risk Paritesi sutunu var, Trend-Risk yok, strateji radyosu yok")
 at.sidebar.radio[0].set_value("home").run()
 ok(at.radio(key="strateji_v").value == "risk_paritesi", "yontem: ana sayfaya donunce secim korunur")
-for _k in ("kuresel", "optima_skor", "trend_risk", "maks_sharpe"):
+for _k in ("kuresel", "optima_skor", "trend_risk", "dunya_endeksi", "maks_sharpe"):
     at.radio(key="strateji_v").set_value(_k).run()
     at.sidebar.radio[0].set_value("funds").run()
     _c = list(at.dataframe[0].value.columns)
-    _bek = I.t("bud_col_trs", "tr") if _k == "trend_risk" else I.t("ycol_" + _k, "tr")
+    _bek = I.t("bud_col_trs", "tr") if _k in ("trend_risk", "dunya_endeksi") else I.t("ycol_" + _k, "tr")
     ok(not at.exception and _bek in _c, f"yontem funds: {_k} -> sutun '{_bek}'")
     at.sidebar.radio[0].set_value("home").run()
 # haritalar: klasik yontemde agirliklar toplami <= %100, skor yontemlerinde degerler 60-100
@@ -804,9 +808,10 @@ ok(_bos and len(_sec()) == 15 and all(c.value for c in _a.checkbox), "cizim seci
 # Ana sayfa onerisi: Sinyal'in solundaki sutun secili yontemin sutunu (varsayilan Maks. Sharpe %), Agirlik % sutunu ayri yok
 at = AppTest.from_file("app.py", default_timeout=90)
 at.run()
+at.radio(key="strateji_v").set_value("maks_sharpe").run()
 _c = list(at.dataframe[0].value.columns)
 _i = _c.index(I.t("col_signal", "tr"))
-ok(_c[_i - 1] == I.t("ycol_maks_sharpe", "tr") and I.t("bud_col_w", "tr") not in _c, f"ana sayfa varsayilan: Sinyal'in solunda Maks. Sharpe % ({_c[_i - 1]}), ayri Agirlik % yok")
+ok(_c[_i - 1] == I.t("ycol_maks_sharpe", "tr") and I.t("bud_col_w", "tr") not in _c, f"ana sayfa maks_sharpe: Sinyal'in solunda Maks. Sharpe % ({_c[_i - 1]}), ayri Agirlik % yok")
 for _k, _ad in (("risk_paritesi", "ycol_risk_paritesi"), ("kuresel", "ycol_kuresel"), ("optima_skor", "ycol_optima_skor"), ("trend_risk", "bud_col_trs")):
     at.radio(key="strateji_v").set_value(_k).run()
     _c = list(at.dataframe[0].value.columns)
@@ -833,7 +838,7 @@ at.date_input(key="sim_bas").set_value(dt.date(2025, 1, 1)); at.date_input(key="
 [b for b in at.button if b.label == I.t("sim_run", "tr")][0].click().run()
 ok(any(I.t("sim_err_long", "tr", gun=366, ay=12) in e.value for e in at.error), "simulasyon: 366 gunden uzun aralik reddedilir")
 at.date_input(key="sim_bas").set_value(dt.date(2026, 6, 1)); at.date_input(key="sim_bit").set_value(_son)
-for _k in _O2.STRATEJILER:
+for _k in _O2.SIM_YONTEMLER:
     at.checkbox(key="sim_y_" + _k).uncheck()
 [b for b in at.button if b.label == I.t("sim_run", "tr")][0].click().run()
 ok(any(I.t("sim_err_methods", "tr") in e.value for e in at.error), "simulasyon: yontem secilmeden calismaz")
@@ -851,6 +856,8 @@ at.number_input(key="sim_stop").set_value(5.0)
 ok(not at.exception and any("Tamamlandı" in x.value for x in at.success), f"simulasyon: calisti ({[x.value[:60] for x in at.success]}, {[e.value[:80] for e in at.error]})")
 _sd = [d.value for d in at.dataframe]
 _mt = next((d for d in _sd if I.t("sim_c_method", "tr") in d.columns), None)
+ok(_mt is not None and I.t("sim_ref", "tr") in set(_mt[I.t("sim_c_method", "tr")]), "simulasyon: MSCI World kiyas satiri tabloda")
+_mt = _mt[_mt[I.t("sim_c_method", "tr")] != I.t("sim_ref", "tr")] if _mt is not None else None
 ok(_mt is not None and len(_mt) == 3 and set(_mt[I.t("sim_c_method", "tr")]) == {I.t("strat_maks_sharpe", "tr"), I.t("strat_trend_risk", "tr"), I.t("strat_esit_agirlik", "tr")}, "simulasyon: olcut tablosunda secilen 3 yontem")
 ok(_mt is not None and (_mt[I.t("sim_c_end", "tr")] > 0).all() and (_mt[I.t("sim_c_mdd", "tr")] <= 0).all(), "simulasyon: son deger pozitif, en buyuk dusus <= 0")
 _gt = list(_mt[I.t("sim_c_ret", "tr")]) if _mt is not None else []
@@ -860,7 +867,7 @@ ok(_it is not None and len(_it) > 0 and set(_it[I.t("sim_t_side", "tr")]) <= {I.
 ok(any(I.t("sim_notes", "tr") in c.value for c in at.caption), "simulasyon: varsayimlar notu")
 # baslik, kullanici tanimli stop, onay kutulari, gelisimis ayarlar
 ok(any(x.value == "Bütçe Dağılım Stratejileri Simülasyonu" for x in at.title), "simulasyon: sayfa basligi")
-ok(len(at.multiselect) == 0 and len([c for c in at.checkbox if c.key.startswith("sim_t_")]) == len(_O2.KATEGORILER) and len([c for c in at.checkbox if c.key.startswith("sim_y_")]) == len(_O2.STRATEJILER), "simulasyon: varlik turleri ve yontemler onay kutusu")
+ok(len(at.multiselect) == 0 and len([c for c in at.checkbox if c.key.startswith("sim_t_")]) == len(_O2.KATEGORILER) and len([c for c in at.checkbox if c.key.startswith("sim_y_")]) == len(_O2.SIM_YONTEMLER), "simulasyon: varlik turleri ve yontemler onay kutusu")
 ok(len([e for e in at.expander if I.t("sim_adv", "tr") in e.label]) == 1, "simulasyon: gelismis ayarlar kapali bolumde")
 ok(not any(x.key == "sim_stop_ozel" for x in at.number_input) and not any(x.key == "sim_stop" for x in at.selectbox), "simulasyon: stop secenek listesi yok, dogrudan rakam girilir")
 ok(any(x.key == "sim_stop" and x.label == I.t("sim_f_stop", "tr") for x in at.number_input) and any(x.key == "sim_stop_yok" for x in at.checkbox), "simulasyon: stop yuzdesi dogrudan yazilir, 'Stopsuz' onay kutusu var")

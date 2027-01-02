@@ -4,6 +4,7 @@ import datetime as dt
 import inspect
 import os
 import time
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -36,6 +37,7 @@ import de_portfoy as PF
 import de_kiyas as KI
 import de_sim_veri as SV
 import saklama
+import xetra_takvim as XT
 import de_tespit as TS
 import de_kalip_ayar as KA
 import de_uyari as UY
@@ -244,7 +246,7 @@ def ana_tablo(goster, ad, varlik, **kw):
     st.dataframe(goster, hide_index=True, width="stretch", on_select=degisti, selection_mode="single-row", key=tablo_anahtari(ad), **kw)
 
 @st.cache_data(ttl=BUYUK_TTL, show_spinner=False)
-def c_evren_ham(u): return OV.evren_oku(u)                                                       # tek okuma: butce evreni ve haber etkisi kategorileri ayni veriden
+def c_evren_ham(u): return OV.evren_oku(u)      # isin dahil (2.01.2027)                                                    # tek okuma: butce evreni ve haber etkisi kategorileri ayni veriden
 @st.cache_data(ttl=BUYUK_TTL, show_spinner=False)
 def c_opt_evren(u):
     """Butce optimizasyonu evreni (kategorili) ve evrenin en yeni fiyat gunu."""
@@ -356,7 +358,7 @@ st.session_state["_kenar_ilk_gecti"] = True
 def t(k, **kw):
     """Cevirmen. Ana sayfada secilen yontem Trend-Risk degilse varlik sayfalarindaki 'Trend-Risk' sutunu ve ilgili metinler yontemin kendi sutunuyla degisir."""
     s = st.session_state.get("_strateji_sec")
-    if s and s != "trend_risk" and k in ("bud_col_trs", "divp_h_trs", "no_al_note"):
+    if s and s not in ("trend_risk", O.ENDEKS) and k in ("bud_col_trs", "divp_h_trs", "no_al_note"):
         k = {"bud_col_trs": "ycol_" + s, "divp_h_trs": "yhelp_agirlik" if s in O.KLASIK else "yhelp_skor", "no_al_note": "yno_note"}[k]
     return I.t(k, L, **kw)
 def n(x, d=2): return I.sayi(x, d, L)
@@ -403,7 +405,7 @@ def butce_girisleri():
         if "strateji_v" not in st.session_state:
             st.session_state["strateji_v"] = st.session_state.get("_strateji_sec") or etkin_strateji()      # onceki secim, yoksa kayitli tercih ya da urun varsayilani
         strateji = st.radio("strateji", list(O.STRATEJILER), format_func=lambda k: t("strat_" + k) + (t("strat_default_tag") if k == O.VARSAYILAN_STRATEJI else ""),
-                            captions=[t("strat_cap_" + k) + "  \n" + t("strat_olcek_esit" if k == "esit_agirlik" else "strat_olcek_pay" if k in O.KLASIK else "strat_olcek_puan") for k in O.STRATEJILER], label_visibility="collapsed", key="strateji_v")
+                            captions=[t("strat_cap_" + k) + "  \n" + t("strat_olcek_esit" if k == "esit_agirlik" else "strat_olcek_pay" if k in O.PAYLI else "strat_olcek_puan") for k in O.STRATEJILER], label_visibility="collapsed", key="strateji_v")
         with st.expander(t("strat_help_title")):
             for k in O.STRATEJILER:
                 st.markdown(t("bud_note" if k == "trend_risk" else "bud_note_" + k))
@@ -456,7 +458,7 @@ def yontem_degeri(r, strateji):
     """Ana sayfa onerisinde Sinyal'in solundaki sutun (varlik sayfalariyla ayni): Trend-Risk puani, klasik yontemlerde agirlik (%), skor yontemlerinde Optima skoru."""
     if strateji == "trend_risk":
         return n(r["tr_puan"], 1) if r["tr_puan"] is not None else t("bud_cash_fill")
-    if strateji in O.KLASIK:
+    if strateji in O.PAYLI:
         return n(r["agirlik"] * 100, 1)
     return n(r["skor"], 1)
 
@@ -467,7 +469,7 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
         st.info(t("bud_empty"))
         return None
     st.markdown("<style>@media (min-width: 769px){.block-container{padding-left:1rem!important;padding-right:1rem!important;max-width:100%!important;}}</style>", unsafe_allow_html=True)
-    st.subheader(t("bud_title", butce=n(butce, 0), risk=t("risk_" + risk), max=max_varlik))
+    st.subheader(t("bud_title_idx", butce=n(butce, 0)) if strateji == O.ENDEKS else t("bud_title", butce=n(butce, 0), risk=t("risk_" + risk), max=max_varlik))
     st.caption(t("bud_note" if strateji == "trend_risk" else "bud_note_" + strateji))
     with st.spinner(t("loading")):
         d, gun = evren_kisisel()
@@ -477,14 +479,18 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
         return None
     s = O.optimize(d, float(butce), O.RISK_AGIRLIK[risk], max_varlik, gun, strateji, gecmis_fn=lambda ids: c_opt_gecmis(URL, tuple(sorted(ids))))
     rows = s["secilenler"]
+    endeks = strateji == O.ENDEKS
     if strateji in O.KLASIK or strateji == "optima_skor":
         st.caption(t("strat_no_risk"))
+    if endeks:
+        st.caption(t("strat_idx_no_risk"))
     for u_ in s.get("uyarilar", []):
         if strateji in O.KLASIK:
             st.caption(u_)
     if not rows:
-        st.warning(t("no_data"))
+        st.warning(t("bud_idx_min", f=n(s["asgari"])) if s.get("asgari") else t("no_data"))
         return None
+    yk = "ycol_" + O.ENDEKS if endeks else "bud_col_trs"
     tablo = pd.DataFrame({
         t("bud_col_cat"): [t("cat_" + r["cat"]) for r in rows],
         t("col_ticker"): [r["ticker"] for r in rows],
@@ -493,13 +499,13 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
         t("bud_col_r1"): [pc(r["ret1m"]) for r in rows],
         "RSI": [n(r["rsi"], 1) for r in rows],
         t("bud_col_opt"): [n(r["skor"], 1) for r in rows],
-        t("bud_col_trs"): [yontem_degeri(r, strateji) for r in rows],                       # Sinyal'in solundaki sutun: secili yontemin sutunu (Trend-Risk puani / agirlik % / Optima skoru)
+        t(yk): [yontem_degeri(r, strateji) for r in rows],                       # Sinyal'in solundaki sutun: secili yontemin sutunu (Trend-Risk puani / agirlik % / Optima skoru)
         t("col_signal"): [sinyal_etiket(r["sinyal"]) for r in rows],
         t("bud_col_qty"): [adet_metni(r["miktar"], r["kesirli"]) for r in rows],
         t("bud_col_price"): [n(r["fiyat"], 6 if r["fiyat"] < 0.01 else 4 if r["fiyat"] < 1 else 2) for r in rows],
         t("bud_col_amt"): [n(r["gercek"]) for r in rows],
     })
-    sag = ("bud_col_r3", "bud_col_r1", "bud_col_opt", "bud_col_trs", "bud_col_qty", "bud_col_price", "bud_col_amt")
+    sag = ("bud_col_r3", "bud_col_r1", "bud_col_opt", yk, "bud_col_qty", "bud_col_price", "bud_col_amt")
     kolon_ayar = {t(k): st.column_config.TextColumn(t(k), width="small", alignment="right") for k in sag}
     kolon_ayar["RSI"] = st.column_config.TextColumn("RSI", width="small", alignment="right")
     kolon_ayar[t("col_signal")] = st.column_config.TextColumn(t("col_signal"), width="small", alignment="center")
@@ -514,7 +520,9 @@ def butce_blogu(butce, risk, max_varlik, strateji="trend_risk"):
         f"&nbsp;&nbsp;|&nbsp;&nbsp;{t('bud_left')}: <b style='color:#1b2a4a;'>{n(s['kalan_butce'])} EUR</b></span>"
         f"<span style='font-size:14px;'>{t('bud_total_amt')}:&nbsp;&nbsp;<b style='color:#1b2a4a;'>{n(toplam)}</b></span></div>",
         unsafe_allow_html=True)
-    if len(rows) < max_varlik:
+    if endeks:
+        st.caption(t("bud_idx_left"))
+    elif len(rows) < max_varlik:
         neden = s.get("eksik_neden")
         if neden:
             st.caption(" ".join([t("bud_short_k", istenen=max_varlik, verilen=len(rows))] + [t("bud_short_" + k, n=neden[k]) for k in ("paysiz", "yetmedi", "aday") if neden[k]]))
@@ -857,6 +865,11 @@ def mum_paneli(iid, para, anahtar, ad=None, yahoo=None, ters=False):
     aralik = MUM.goster(fig, MUM_DONEMLER[secim], 380 + 130 * (len(paneller) - 1), "mum_" + anahtar, L, t("zoom_days"), t("zoom_on"), t("zoom_off"),
                         cizim=lambda a: yorum_cizimi(ohlc, anahtar, iid, a, MUM_DONEMLER[secim]))
     st.caption(f"{t('ccy_price', c=para)}  |  {t('candle_src_crypto') if pazar else t('candle_src')}")
+    if not pazar and not yahoo:                                      # Xetra urunu: son 45 gundeki tatiller grafikte bosluk birakir
+        bugun = dt.datetime.now(ZoneInfo("Europe/Berlin")).date()
+        tatil = XT.hafta_ici_tatiller(bugun - dt.timedelta(days=45), bugun)
+        if tatil:
+            st.caption(t("candle_closed", l=", ".join(dtm(x_) for x_ in tatil)))
     if "donuk" in ohlc:                                              # veritabanindaki kapanis da donmustur: mumlara oturtulmaz
         gercek = ohlc.loc[~ohlc["donuk"], "d"]
         st.caption(t("candle_frozen", d=dtm(gercek.max()) if len(gercek) else "-"))
@@ -1039,6 +1052,9 @@ def sayfa_home():
     b[1].metric(t("m_reliable"), n(int(h0["reliable"].sum()) if not h0.empty else 0, 0))
     b[2].metric(t("m_last_price"), dtm(o["son_fiyat"]))
     b[3].metric(t("m_last_fx"), dtm(o["son_kur"]))
+    bugun = dt.datetime.now(ZoneInfo("Europe/Berlin")).date()
+    if not XT.islem_gunu_mu(bugun):
+        st.caption(t("xetra_closed", son=dtm(XT.onceki_islem_gunu(bugun)), sonra=dtm(XT.sonraki_islem_gunu(bugun))))
     if not h.empty:
         son = h["price_date"].max()
         gh = h[h["reliable"] & (h["price_date"] == son) & h["d1"].notna()]
@@ -1092,7 +1108,7 @@ def tr_ekle(d, grup=None, uygun=None):
 def yontem_haritasi():
     """Ana sayfada secili yontemin {instrument_id: deger} haritasi; Trend-Risk seciliyse ya da hesaplanamazsa bos (sayfa kendi Trend-Risk puanini kullanir)."""
     s = st.session_state.get("_strateji_sec") or O.VARSAYILAN_STRATEJI
-    if s == "trend_risk":
+    if s in ("trend_risk", O.ENDEKS):
         return {}
     b, r, m = st.session_state.get("_ana_ayar", (500, "Orta", 5))
     try:
@@ -1102,9 +1118,9 @@ def yontem_haritasi():
 
 
 def yontem_uygula(d):
-    """Trend-Risk disinda bir yontem secildiyse 'tr_puan' sutunu yontemin degerleriyle degistirilir (yoksa NaN)."""
+    """Trend-Risk ve Dunya Endeksi (tek fon; varlik puani yok) disinda bir yontem secildiyse 'tr_puan' sutunu yontemin degerleriyle degistirilir (yoksa NaN)."""
     s = st.session_state.get("_strateji_sec") or O.VARSAYILAN_STRATEJI
-    if s == "trend_risk" or "instrument_id" not in d.columns:
+    if s in ("trend_risk", O.ENDEKS) or "instrument_id" not in d.columns:
         return d
     h = yontem_haritasi()
     d = d.copy()
@@ -1122,7 +1138,7 @@ def ortak_sutunlar(d, fiyat):
     Sutunlar SAYISALDIR (baslika tiklayinca dogru siralanir); gosterim bicimi `ortak_bicim` ile Styler'a verilir."""
     sayi = lambda k: pd.to_numeric(d[k], errors="coerce")
     sec = st.session_state.get("_strateji_sec") or O.VARSAYILAN_STRATEJI
-    if sec != "trend_risk":
+    if sec not in ("trend_risk", O.ENDEKS):
         b, _r, m = st.session_state.get("_ana_ayar", (500, "Orta", 5))
         st.caption(t("ynote_agirlik" if sec in O.KLASIK else "ynote_skor", kol=t("bud_col_trs"), yontem=t("strat_" + sec), butce=n(b, 0), n=m))
     return {t("col_rate"): sayi(fiyat), t("col_d1"): sayi("d1"), t("bud_col_r1"): sayi("ret1m"), t("bud_col_r3"): sayi("ret3m"), "RSI": sayi("rsi"),
@@ -1864,7 +1880,7 @@ def sayfa_sim():
     turler = [k for i, k in enumerate(O.KATEGORILER) if kolonlar[i % 4].checkbox(t("cat_" + k), value=True, key="sim_t_" + k)]
     st.markdown("**" + t("sim_f_methods") + "**")
     kolonlar = st.columns(4)
-    yontemler = [k for i, k in enumerate(O.STRATEJILER) if kolonlar[i % 4].checkbox(t("strat_" + k), value=k in ("maks_sharpe", "risk_paritesi", "trend_risk"), key="sim_y_" + k)]
+    yontemler = [k for i, k in enumerate(O.SIM_YONTEMLER) if kolonlar[i % 4].checkbox(t("strat_" + k), value=k in ("maks_sharpe", "risk_paritesi", "trend_risk"), key="sim_y_" + k)]
     st.caption(t("sim_risk_note"))
     with st.expander(t("sim_adv")):
         liq = st.checkbox(t("sim_f_liq"), key="sim_liq", help=t("sim_liq_help"))
@@ -1892,7 +1908,7 @@ def sayfa_sim():
         else:
             stop = None if stop_yok else float(stop_yuzde) / 100.0
             ayar = {"stop": stop, "max_varlik": int(mv), "risk": risk, "turler": set(turler), "ciro_esik": 100000.0 if liq else None, "gecikme": 1 if gec else 0, "bekleme": int(bek), "kayma": float(kayma) / 100.0, "ucret": float(ucret), "spread": float(spread) / 100.0}
-            st.session_state["sim_sonuc"] = sim_calistir(bas, bit, float(sermaye), ayar, [y for y in O.STRATEJILER if y in yontemler])
+            st.session_state["sim_sonuc"] = sim_calistir(bas, bit, float(sermaye), ayar, [y for y in O.SIM_YONTEMLER if y in yontemler])
     res = st.session_state.get("sim_sonuc")
     if res:
         sim_goster(res)
